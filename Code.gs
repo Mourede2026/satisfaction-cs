@@ -1691,7 +1691,7 @@ function suiviPersonnel_(act, c) {
   var eff = suiviRows_(EFF_SHEET, EFF_HEADERS).filter(function (r) { return String(r.v[0]) === act.id; });
   var structs = [], globalEff = 0;
   eff.forEach(function (r) { var n = Number(r.v[2]) || 0, st = String(r.v[1] || '').trim(); if (!st) globalEff = n; else structs.push({ structure: st, effectif: n, repondu: 0, key: strip_(st) }); });
-  var ss = SpreadsheetApp.getActiveSpreadsheet(), sh = ss.getSheetByName(act.level === 'hopital' ? SHEET_PERSONNELS_H : SHEET_PERSONNELS), repondu = 0, autres = 0;
+  var ss = SpreadsheetApp.getActiveSpreadsheet(), sh = ss.getSheetByName(act.level === 'hopital' ? SHEET_PERSONNELS_H : SHEET_PERSONNELS), repondu = 0, autres = 0, parStr = {};
   if (sh && sh.getLastRow() > 1) {
     var hm = buildHeaderMap_(sh).map, scol = act.level === 'hopital' ? 'fs' : 'Structure', st = readColumn_(sh, hm, scol), days = rowDays_(sh, hm);
     var ck = act.level === 'hopital' ? strip_(act.cible) : '', hasCk = ck && st.some(function (v) { var k = strip_(v); return k && (k.indexOf(ck) > -1 || ck.indexOf(k) > -1); });
@@ -1701,13 +1701,18 @@ function suiviPersonnel_(act, c) {
       var d = days[i] || ''; if (from && (!d || d < from)) continue; if (d > to) continue;
       if (hasCk && !(k.indexOf(ck) > -1 || ck.indexOf(k) > -1)) continue;
       repondu++;
+      var pk = k || '(non renseigné)', pe = parStr[pk] = parStr[pk] || { structure: String(st[i] || '').trim() || '(non renseigné)', soumis: 0 }; pe.soumis++;
       var hit = false; structs.forEach(function (x) { if (!hit && k && x.key === k) { x.repondu++; hit = true; } });
       if (!hit) autres++;
     }
   }
   var sumEff = structs.reduce(function (s, x) { return s + x.effectif; }, 0), effTotal = globalEff || sumEff;
   structs.forEach(function (x) { x.taux = x.effectif > 0 ? Math.round(x.repondu / x.effectif * 1000) / 10 : null; delete x.key; });
-  return { effectif: effTotal, repondu: repondu, taux: effTotal > 0 ? Math.round(repondu / effTotal * 1000) / 10 : null, structures: structs, autres: autres, defini: effTotal > 0 };
+  // Détail : toutes les structures (centres) qui ont soumis, avec le nombre de questionnaires du personnel soumis par structure
+  var effByKey = {}; structs.forEach(function (x) { effByKey[strip_(x.structure)] = x.effectif; });
+  var soumis = Object.keys(parStr).map(function (pk) { var e = parStr[pk], ef = effByKey[pk]; return { structure: e.structure, soumis: e.soumis, effectif: ef === undefined ? null : ef, listee: ef !== undefined }; });
+  soumis.sort(function (a, b) { return b.soumis - a.soumis || String(a.structure).localeCompare(String(b.structure), 'fr'); });
+  return { effectif: effTotal, repondu: repondu, taux: effTotal > 0 ? Math.round(repondu / effTotal * 1000) / 10 : null, structures: structs, autres: autres, defini: effTotal > 0, soumis: soumis, nbStructuresSoumis: soumis.length };
 }
 function handleSuiviGet(token, actId) {
   var c = suiviAccess_(token, actId); if (!c.ok) return c;

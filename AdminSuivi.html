@@ -377,6 +377,12 @@
      (p.autres?'<tr><td><i>Autres structures (non listées)</i></td><td class="n">—</td><td class="n">'+num(p.autres)+'</td><td class="n">—</td><td></td></tr>':'')+'</tbody></table></div>';
    }
   }
+  if(p.soumis&&p.soumis.length){
+   h+='<div class="box" style="margin-top:12px"><h2>Centres ayant soumis</h2><p class="hint"><b>'+num(p.nbStructuresSoumis)+'</b> centre(s) / structure(s) ont soumis au moins un questionnaire du personnel, pour un total de <b>'+num(p.repondu)+'</b> questionnaire(s) sur la période.</p>'+
+    '<div class="scroll"><table><thead><tr><th>#</th><th>Centre / structure</th><th class="n">Questionnaires soumis</th><th class="n">Effectif attendu</th><th>Participation</th></tr></thead><tbody>'+
+    p.soumis.map(function(x,i){var tx=(x.effectif>0)?Math.round(x.soumis/x.effectif*1000)/10:null;return '<tr><td>'+(i+1)+'</td><td>'+esc(x.structure)+(x.listee?'':' <small style="color:#6b7280">(non listée)</small>')+'</td><td class="n"><b>'+num(x.soumis)+'</b></td><td class="n">'+(x.effectif!=null?num(x.effectif):'—')+'</td><td>'+(tx!=null?bar(tx,barColor(tx))+'<small>'+num(tx,1)+' %</small>':'—')+'</td></tr>';}).join('')+
+    '<tr style="font-weight:700;background:#fafbfc"><td></td><td>Ensemble</td><td class="n">'+num(p.repondu)+'</td><td class="n">'+(p.defini?num(p.effectif):'—')+'</td><td></td></tr></tbody></table></div></div>';
+  }
   h+='</div><div class="foot">Généré le '+frDT(d.generatedAt)+' · Suivi de la collecte</div>';
   $('report').innerHTML=h;
  }
