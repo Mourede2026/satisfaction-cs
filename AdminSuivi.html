@@ -112,7 +112,7 @@
  </div>
 </main>
 <div id="toast"></div>
-<script src="config.js"></script>
+<script src="config.js"></script><script src="sidebar.js"></script>
 <script src="hlabels.js"></script>
 <script src="hz_textes.js"></script>
 <script src="rapport.js"></script>
@@ -352,21 +352,22 @@
   var pm=d.paiement||{};
   h+='<div class="sec" id="sec-paiement"><div class="secHead"><h2>💰 Paiement des enquêteurs (per diem)</h2><button class="alt no-export secImgBtn" onclick="exportSectionImg(\'sec-paiement\',\'paiement\',this)">📷 Image</button></div>';
   h+=centresHtml(d.centresStats);
+  h+=payKpis(d);
   if(pm.defini&&pm.mode==='centre'){
    h+='<div class="kpis"><div class="kpi"><b>'+num(pm.montantCentre)+'</b><span>Montant d\'un centre complet (FCFA)</span></div><div class="kpi"><b>'+Object.keys(pm.quotas).map(function(k){return pm.quotas[k]+' '+(FORM_LBL[k]||k);}).join(' + ')+'</b><span>Quota par centre</span></div><div class="kpi"><b>'+num(pm.totalDu)+'</b><span>Total dû selon le réalisé (FCFA)</span></div><div class="kpi"><b>'+num(pm.centresComplets)+' / '+num(pm.centresTouches)+(pm.nbCentresPrevus?' sur '+num(pm.nbCentresPrevus):'')+'</b><span>Centres complets / enquêtés'+(pm.nbCentresPrevus?' / prévus':'')+'</span></div>'+(pm.nbCentresPrevus?'<div class="kpi"><b>'+num(pm.budgetPrevu)+'</b><span>Budget prévu si tous les centres sont faits (FCFA)</span></div>':'')+'</div>';
-   h+='<div class="scroll"><table><thead><tr><th>N°</th><th>Enquêteur</th><th class="n">Téléphones</th><th class="n">Centres enquêtés</th><th class="n">Questionnaires retenus</th><th class="n">Montant à payer (FCFA)</th></tr></thead><tbody>';
+   h+='<div class="scroll"><table><thead><tr><th>N°</th><th>Enquêteur</th><th class="n">Téléphones</th><th class="n">Centres enquêtés</th><th class="n">Questionnaires retenus</th><th class="n">Montant à payer (FCFA)</th>'+payHead(d)+'</tr></thead><tbody>';
    d.enqueteurs.filter(function(e){return e.inscrit;}).slice().sort(function(a,b){return String(a.numero).localeCompare(String(b.numero),'fr',{numeric:true});}).forEach(function(e){
-    h+='<tr><td>'+esc(e.numero)+'</td><td><b>'+esc(e.name)+'</b> <small style="color:#6b7280">'+esc(e.nom)+'</small>'+((e.centresDetail||[]).length?'<br><small style="color:#6b7280">'+e.centresDetail.map(function(c){return esc(c.centre)+' ('+num(c.montant)+')'+(c.complet?' ✅':'');}).join(' · ')+'</small>':'')+'</td><td class="n">'+num(e.nbAppareils||0)+'</td><td class="n">'+num(e.nbCentres||0)+'</td><td class="n">'+num(e.retenu)+'</td><td class="n"><b>'+num(e.aPayer)+'</b></td></tr>';
+    h+='<tr><td>'+esc(e.numero)+'</td><td><b>'+esc(e.name)+'</b> <small style="color:#6b7280">'+esc(e.nom)+'</small>'+((e.centresDetail||[]).length?'<br><small style="color:#6b7280">'+e.centresDetail.map(function(c){return esc(c.centre)+' ('+num(c.montant)+')'+(c.complet?' ✅':'');}).join(' · ')+'</small>':'')+'</td><td class="n">'+num(e.nbAppareils||0)+'</td><td class="n">'+num(e.nbCentres||0)+'</td><td class="n">'+num(e.retenu)+'</td><td class="n"><b>'+num(e.aPayer)+'</b></td>'+payCells(d,e)+'</tr>';
    });
-   h+='<tr style="font-weight:700;background:#fafbfc"><td colspan="5">Total à payer</td><td class="n">'+num(pm.totalDu)+'</td></tr></tbody></table></div><p class="hint" style="margin-top:8px">Chaque centre enquêté rapporte le montant du centre s\'il atteint le quota de chaque cible, au prorata sinon. Au-delà du quota, le surplus n\'est pas payé. Seuls les questionnaires validés comptent.</p>';
+   h+='<tr style="font-weight:700;background:#fafbfc"><td colspan="5">Total à payer</td><td class="n">'+num(pm.totalDu)+'</td>'+payTotal(d)+'</tr></tbody></table></div><p class="hint" style="margin-top:8px">Chaque centre enquêté rapporte le montant du centre s\'il atteint le quota de chaque cible, au prorata sinon. Au-delà du quota, le surplus n\'est pas payé. Seuls les questionnaires validés comptent.</p>';
   } else if(!pm.defini){h+='<div class="empty">'+(pm.montant==null?'Montant total à payer non renseigné.':'Définissez l\'objectif par enquêteur et vérifiez qu\'au moins un enquêteur est inscrit.')+' Renseignez-les dans l\'onglet Configuration.</div>';}
   else{
    h+='<div class="kpis"><div class="kpi"><b>'+num(pm.montant)+'</b><span>Montant total à payer (FCFA)</span></div><div class="kpi"><b>'+num(pm.partParEnq)+'</b><span>Part par enquêteur si objectif atteint ('+pm.nbInscrits+' inscrits)</span></div><div class="kpi"><b>'+num(pm.tarif,2)+'</b><span>Tarif par questionnaire (FCFA)</span></div><div class="kpi"><b>'+num(pm.totalDu)+'</b><span>Total dû selon le réalisé</span></div><div class="kpi"><b>'+num(pm.reste)+'</b><span>Reste non versé (objectifs non atteints)</span></div></div>';
-   h+='<div class="scroll"><table><thead><tr><th>N°</th><th>Enquêteur</th><th class="n">Téléphones</th><th class="n">Questionnaires retenus</th><th class="n">Objectif</th><th style="min-width:110px">Taux</th><th class="n">Montant à payer (FCFA)</th></tr></thead><tbody>';
+   h+='<div class="scroll"><table><thead><tr><th>N°</th><th>Enquêteur</th><th class="n">Téléphones</th><th class="n">Questionnaires retenus</th><th class="n">Objectif</th><th style="min-width:110px">Taux</th><th class="n">Montant à payer (FCFA)</th>'+payHead(d)+'</tr></thead><tbody>';
    d.enqueteurs.filter(function(e){return e.inscrit;}).slice().sort(function(a,b){return String(a.numero).localeCompare(String(b.numero),'fr',{numeric:true});}).forEach(function(e){
-    h+='<tr><td>'+esc(e.numero)+'</td><td><b>'+esc(e.name)+'</b> <small style="color:#6b7280">'+esc(e.nom)+'</small></td><td class="n">'+num(e.nbAppareils||0)+'</td><td class="n">'+num(e.retenu)+'</td><td class="n">'+num(pm.objectifParEnq)+'</td><td>'+bar(e.pctPaye,barColor(e.pctPaye))+'<small>'+num(e.pctPaye,1)+' %</small></td><td class="n"><b>'+num(e.aPayer)+'</b></td></tr>';
+    h+='<tr><td>'+esc(e.numero)+'</td><td><b>'+esc(e.name)+'</b> <small style="color:#6b7280">'+esc(e.nom)+'</small></td><td class="n">'+num(e.nbAppareils||0)+'</td><td class="n">'+num(e.retenu)+'</td><td class="n">'+num(pm.objectifParEnq)+'</td><td>'+bar(e.pctPaye,barColor(e.pctPaye))+'<small>'+num(e.pctPaye,1)+' %</small></td><td class="n"><b>'+num(e.aPayer)+'</b></td>'+payCells(d,e)+'</tr>';
    });
-   h+='<tr style="font-weight:700;background:#fafbfc"><td colspan="6">Total à payer</td><td class="n">'+num(pm.totalDu)+'</td></tr></tbody></table></div><p class="hint" style="margin-top:8px">Montant à payer = tarif par questionnaire × questionnaires réalisés par l\'enquêteur (plafonnés à l\'objectif de chaque cible). Un enquêteur qui atteint son objectif perçoit sa part complète ; sinon, sa part est réduite au prorata.</p>';
+   h+='<tr style="font-weight:700;background:#fafbfc"><td colspan="6">Total à payer</td><td class="n">'+num(pm.totalDu)+'</td>'+payTotal(d)+'</tr></tbody></table></div><p class="hint" style="margin-top:8px">Montant à payer = tarif par questionnaire × questionnaires réalisés par l\'enquêteur (plafonnés à l\'objectif de chaque cible). Un enquêteur qui atteint son objectif perçoit sa part complète ; sinon, sa part est réduite au prorata.</p>';
   }
   h+='</div>';
   // personnel
@@ -512,7 +513,20 @@
   }).catch(function(e){btn.disabled=false;btn.textContent=old;err('Export impossible : '+(e&&e.message||e));});
  }
  /* Export d'une seule section du suivi (image indépendante, prête à partager) */
- function exportSectionImg(id,label,btn){
+ /* v47 : niveau de paiement des enquêteurs (visible pour l'administrateur) */
+function payOn(d){return d&&d.paiement&&d.paiement.totalPaye!=null;}
+function payHead(d){return payOn(d)?'<th>Paiement</th><th class="n">Montant payé (FCFA)</th>':'';}
+function payCells(d,e){
+ if(!payOn(d))return '';
+ if(e.paye){var dt=e.datePaye?new Date(e.datePaye).toLocaleDateString('fr-FR'):'';return '<td><span style="color:#0a7d33;font-weight:600">✅ Payé</span>'+(dt?'<br><small style="color:#6b7280">'+dt+'</small>':'')+'</td><td class="n"><b>'+num(e.montantPaye)+'</b></td>';}
+ return '<td><span style="color:#b42318;font-weight:600">⏳ Pas encore payé</span></td><td class="n">0</td>';
+}
+function payTotal(d){return payOn(d)?'<td>'+num(d.paiement.nbPayes)+' payé(s)</td><td class="n"><b>'+num(d.paiement.totalPaye)+'</b></td>':'';}
+function payKpis(d){
+ if(!payOn(d))return '';var p=d.paiement;
+ return '<div class="kpis"><div class="kpi"><b>'+num(p.totalPaye)+'</b><span>Déjà payé (FCFA)</span></div><div class="kpi"><b>'+num(p.resteAPayer)+'</b><span>Reste à payer (FCFA)</span></div><div class="kpi"><b>'+num(p.nbPayes)+'</b><span>Enquêteurs payés</span></div><div class="kpi"><b>'+num(p.nbNonPayes)+'</b><span>Enquêteurs pas encore payés</span></div></div>';
+}
+function exportSectionImg(id,label,btn){
   if(!data){toast('Rien à exporter');return;}
   var el=$(id);
   if(!el){toast('Section introuvable');return;}

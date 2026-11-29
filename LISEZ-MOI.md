@@ -1,3 +1,9 @@
+# Version v49 — nouveautés
+- **Panneau latéral gauche** (`sidebar.js`) sur les pages d'administration : apparaît après la connexion, rubriques selon le niveau du compte.
+- **Comptabilité** : bouton « Déjà payé » (montant et date libres) ; **Suivi** : niveau de paiement par enquêteur ; **Tableau de bord** : onglet « Paiements » par activité.
+- **Rapports** : cadre conceptuel et cadre d'étude dans le PowerPoint ; téléchargement du .pptx corrigé ; 8 structures préremplies dans `cadres_structures.js`.
+- Mise à jour : remplacer `Code.gs` dans Apps Script et déployer une **nouvelle version** ; déposer sur GitHub tous les autres fichiers (cache `sat-v49`).
+
 # Déploiement
 **URL du déploiement Apps Script actuel** (déjà intégrée dans `config.js`) :
 `https://script.google.com/macros/s/AKfycbxY-sGm3CvMKZd8tt5vMWdVJ8TUROwU9Wctk0swuHOZUccfKz3wgt_c9o0Gpk2YzY3o/exec`

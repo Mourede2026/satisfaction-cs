@@ -56,7 +56,8 @@ function doPost(e) {
     else if (action === "myCounts") out = handleMyCounts(d);
     else if (action === "setMomo") out = handleSetMomo(d);
     else if (action === "comptaGet") out = handleComptaGet(d.token, d.actId);
-    else if (action === "comptaPay") out = handleComptaPay(d.token, d.actId, d.enqId, d.paid);
+    else if (action === "comptaPay") out = handleComptaPay(d.token, d.actId, d.enqId, d.paid, d.montant, d.date, d.manuel);
+    else if (action === "payStats") out = handlePayStats(d.token);
     else if (action === "createAccountant") out = handleCreateAccountant(d.token, d.username, d.label, body.password);
     else if (action === "submitFacture") out = handleSubmitFacture(d);
     else if (action === "matchFactureCode") out = handleMatchFactureCode(d.text);
@@ -1721,6 +1722,14 @@ function handleSuiviGet(token, actId) {
   var r = suiviCompute_(act); r.ok = true; r.activity = actSummary_(act); r.personnel = suiviPersonnel_(act, r); r.generatedAt = new Date().toISOString();
   var sup = []; suiviRows_(AFF_SHEET, AFF_HEADERS).forEach(function (x) { if (String(x.v[0]) === act.id) { var f = findAccountRow_(x.v[1]); if (f) sup.push(String(f.data[6] || f.data[0])); } });
   r.supervisors = sup; r.viewer = c.label;
+  if (c.admin) { // v47 : niveau de paiement (montants versés par le comptable)
+    var pm_ = payMap_(act.id), tp = 0, np = 0, nnp = 0, rest = 0;
+    (r.enqueteurs || []).forEach(function (e) {
+      var p = e.id ? pm_[String(e.id)] : null; e.paye = !!p; e.montantPaye = p ? p.montant : 0; e.datePaye = p ? p.date : '';
+      var du = Math.round(Number(e.aPayer) || 0); if (p) { tp += p.montant; np++; } else if (e.inscrit && du > 0) { nnp++; rest += du; }
+    });
+    r.paiement = r.paiement || {}; r.paiement.totalPaye = tp; r.paiement.nbPayes = np; r.paiement.nbNonPayes = nnp; r.paiement.resteAPayer = rest;
+  }
   return r;
 }
 /** Satisfaction et description de la population d'UNE activité, en temps réel : même moteur que le rapport (repZone_ / repHospital_), limité à cette activité.
@@ -1884,8 +1893,10 @@ function handleComptaGet(token, actId) {
   out.enqueteurs.sort(function (x, y) { return (x.nom + ' ' + x.prenom).localeCompare(y.nom + ' ' + y.prenom); });
   return out;
 }
-/** Le comptable coche « paiement effectué » (ou annule) après le transfert MTN MoMo. Le montant est recalculé par le serveur. */
-function handleComptaPay(token, actId, enqId, paid) {
+/** Le comptable coche « paiement effectué » (ou annule) après le transfert MTN MoMo. Le montant est recalculé par le serveur.
+ *  v47 : « manuel » = paiement déjà effectué en dehors de l'application (facture non validée, MoMo absent, montant ajusté…) : aucune condition préalable ;
+ *  le comptable peut préciser le montant réellement versé et la date du versement. */
+function handleComptaPay(token, actId, enqId, paid, montant, date, manuel) {
   var c = comptaAccess_(token); if (!c.ok) return c; if (!c.canPay) return { ok: false, error: 'Seul le comptable peut enregistrer un paiement.' };
   var en = enqById_(actId, enqId); if (!en) return { ok: false, error: 'Enquêteur introuvable.' };
   var lock = LockService.getScriptLock(); lock.waitLock(30000);
@@ -1893,14 +1904,48 @@ function handleComptaPay(token, actId, enqId, paid) {
     var ex = paymentOf_(actId, enqId), sh = tsheet_(PAY_SHEET, PAY_HEADERS);
     if (!paid) { if (ex) sh.getRange(ex.row, 4, 1, 3).setNumberFormat('@').setValues([['ANNULE', new Date().toISOString(), c.label]]); SpreadsheetApp.flush(); return { ok: true }; }
     if (ex) return { ok: true, already: true };
-    if (!en.valide) return { ok: false, error: "La facture de cet enquêteur n'a pas encore été validée par l'administrateur." };
-    if (!cleanMomo_(en.momo)) return { ok: false, error: "Cet enquêteur n'a pas renseigné de numéro MTN MoMo valide (8 chiffres)." };
+    manuel = (manuel === true || manuel === 'true' || manuel === 1 || manuel === '1');
+    if (!manuel) {
+      if (!en.valide) return { ok: false, error: "La facture de cet enquêteur n'a pas encore été validée par l'administrateur." };
+      if (!cleanMomo_(en.momo)) return { ok: false, error: "Cet enquêteur n'a pas renseigné de numéro MTN MoMo valide (8 chiffres)." };
+    }
     var act = actById_(actId); if (!act) return { ok: false, error: 'Activité introuvable.' };
     var me = null; suiviCompute_(act).enqueteurs.forEach(function (e) { if (String(e.id) === String(enqId)) me = e; });
-    var montant = Math.round(Number(me && me.aPayer) || 0); if (montant <= 0) return { ok: false, error: 'Aucun montant à payer pour cet enquêteur.' };
-    sh.getRange(sh.getLastRow() + 1, 1, 1, PAY_HEADERS.length).setNumberFormat('@').setValues([[String(actId), String(enqId), String(montant), 'PAYE', new Date().toISOString(), c.label, en.momo]]);
-    SpreadsheetApp.flush(); return { ok: true, montant: montant };
+    var calc = Math.round(Number(me && me.aPayer) || 0), mt = calc;
+    if (manuel) { var m2 = Math.round(Number(String(montant == null ? '' : montant).replace(/\s/g, '').replace(',', '.'))); if (m2 > 0) mt = m2; }
+    if (mt <= 0) return { ok: false, error: manuel ? 'Indiquez le montant déjà versé à cet enquêteur.' : 'Aucun montant à payer pour cet enquêteur.' };
+    var when = new Date().toISOString(); if (manuel && /^\d{4}-\d{2}-\d{2}$/.test(String(date || ''))) when = String(date) + 'T12:00:00.000Z';
+    sh.getRange(sh.getLastRow() + 1, 1, 1, PAY_HEADERS.length).setNumberFormat('@').setValues([[String(actId), String(enqId), String(mt), 'PAYE', when, c.label + (manuel ? ' (déjà payé hors application)' : ''), en.momo || '']]);
+    SpreadsheetApp.flush(); return { ok: true, montant: mt };
   } finally { lock.releaseLock(); }
+}
+/** Paiements enregistrés (statut PAYE) d'une activité, indexés par id d'enquêteur. */
+function payMap_(actId) {
+  var m = {}; suiviRows_(PAY_SHEET, PAY_HEADERS).forEach(function (r) { if (String(r.v[0]) === String(actId) && String(r.v[3]) === 'PAYE') m[String(r.v[1])] = { montant: Number(r.v[2]) || 0, date: String(r.v[4]), par: String(r.v[5]), momo: String(r.v[6]) }; });
+  return m;
+}
+/** Tableau de bord des paiements : pour CHAQUE activité (toute activité ajoutée apparaît d'elle-même), montants dus / payés et liste de ceux qui n'ont pas encore reçu. Comptable et administrateur. */
+function handlePayStats(token) {
+  var c = comptaAccess_(token); if (!c.ok) return c;
+  var out = { ok: true, activities: [], generatedAt: new Date().toISOString() };
+  activitiesRows_().forEach(function (a) {
+    var comp; try { comp = suiviCompute_(a); } catch (e) { return; }
+    var pays = payMap_(a.id), enqById = {}; enqList_(a.id).forEach(function (e) { enqById[e.id] = e; });
+    var row = { id: a.id, name: a.name, cible: a.cible, level: a.level, debut: a.debut, fin: a.fin, nbADu: 0, nbPayes: 0, totalPaye: 0, reste: 0, totalDu: 0, nonPayes: [], payes: [] };
+    (comp.enqueteurs || []).forEach(function (e) {
+      var en = e.id ? enqById[e.id] : null; if (!en) return;
+      var du = Math.round(Number(e.aPayer) || 0), p = pays[String(e.id)] || null;
+      if (p) { row.nbPayes++; row.totalPaye += p.montant; row.payes.push({ nom: en.nom, prenom: en.prenom, numero: en.numero, montant: p.montant, date: p.date }); }
+      else if (du > 0) row.nonPayes.push({ nom: en.nom, prenom: en.prenom, numero: en.numero, momo: en.momo, montant: du, valide: !!en.valide });
+    });
+    row.nonPayes.forEach(function (x) { row.reste += x.montant; });
+    row.nbADu = row.nbPayes + row.nonPayes.length; row.totalDu = row.totalPaye + row.reste;
+    var srt = function (x, y) { return (x.nom + ' ' + x.prenom).localeCompare(y.nom + ' ' + y.prenom); };
+    row.nonPayes.sort(srt); row.payes.sort(srt);
+    out.activities.push(row);
+  });
+  out.activities.sort(function (x, y) { return (x.debut || '') < (y.debut || '') ? 1 : (x.debut || '') > (y.debut || '') ? -1 : 0; });
+  return out;
 }
 function handleSetSupervisorPassword(token, username, password) {
   var c = requireAdminSession_(token); if (!c.ok) return c;

@@ -67,7 +67,7 @@
   .qrow{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;align-items:center}
   .qrow input{width:110px;padding:9px;border:1px solid #dfe4ea;border-radius:10px;font-size:1rem}
 </style>
-<script src="config.js"></script>
+<script src="config.js"></script><script src="sidebar.js"></script>
 <link rel="manifest" href="manifest.json"><meta name="theme-color" content="#0f4c81"><link rel="icon" href="icon-192.png">
 </head>
 <body>
@@ -117,6 +117,7 @@
     <div class="tab" data-panel="p-cogecs" onclick="showPanel('p-cogecs', this)">👨‍👩‍👧‍👦 COGECS</div>
     <div class="tab" data-panel="p-hopital" onclick="showPanel('p-hopital', this)">🏥 Hôpitaux</div>
     <div class="tab" data-panel="p-trend" onclick="showPanel('p-trend', this)">📈 Évolution</div>
+    <div class="tab" data-panel="p-paiements" id="tabPaiements" style="display:none" onclick="showPanel('p-paiements', this); loadPay();">💰 Paiements</div>
     <div class="tab" data-panel="p-periodes" id="tabPeriodes" style="display:none" onclick="showPanel('p-periodes', this)">⚙️ Périodes</div>
   </div>
 
@@ -239,6 +240,15 @@
     <div class="card"><h2>Détail par période (réponses · satisfaction)</h2><div style="overflow-x:auto"><table id="tblTrend"></table></div></div>
   </div>
 
+  <div id="p-paiements" class="panel">
+    <div class="card">
+      <h2>💰 Paiement des enquêteurs, par activité</h2>
+      <div class="infoLine">Montants dus, montants déjà payés par le comptable et liste de ceux qui n'ont pas encore reçu leur argent. Toute nouvelle activité créée apparaît automatiquement ici.</div>
+      <div id="payBox"><div class="infoLine">Cliquez sur l'onglet pour charger.</div></div>
+      <button id="refreshBtn" style="margin-top:10px" onclick="loadPay()">↻ Actualiser</button>
+    </div>
+  </div>
+
   <div id="p-periodes" class="panel">
     <div class="card">
       <h2>Périodes de collecte</h2>
@@ -297,6 +307,43 @@ function showPanel(id, el){
   document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
   document.getElementById(id).classList.add('active');
   el.classList.add('active');
+}
+
+/* v47 : paiements des enquêteurs par activité */
+const payEsc = s => String(s==null?'':s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const payNum = n => Number(n||0).toLocaleString('fr-FR');
+function loadPay(){
+  const box = document.getElementById('payBox');
+  box.innerHTML = '<div class="infoLine">Chargement…</div>';
+  callApi('payStats', {token: tok}, '').then(r=>{
+    if (!r || !r.ok){ box.innerHTML = '<div class="infoLine">'+payEsc((r&&r.error)||'Erreur')+'</div>'; return; }
+    renderPay(r);
+  }).catch(()=>{ box.innerHTML = '<div class="infoLine">Erreur lors du chargement.</div>'; });
+}
+function renderPay(r){
+  const A = r.activities || [];
+  const T = A.reduce((t,a)=>({du:t.du+a.totalDu, paye:t.paye+a.totalPaye, reste:t.reste+a.reste, np:t.np+a.nonPayes.length, p:t.p+a.nbPayes}), {du:0,paye:0,reste:0,np:0,p:0});
+  let h = '<div class="kpis"><div class="kpi"><div class="num">'+payNum(T.paye)+'</div><div class="lbl">FCFA déjà payés</div></div>'
+        + '<div class="kpi"><div class="num">'+payNum(T.reste)+'</div><div class="lbl">FCFA restant à payer</div></div>'
+        + '<div class="kpi"><div class="num">'+payNum(T.p)+'</div><div class="lbl">Enquêteurs payés</div></div>'
+        + '<div class="kpi"><div class="num">'+payNum(T.np)+'</div><div class="lbl">Pas encore payés</div></div></div>';
+  if (!A.length){ document.getElementById('payBox').innerHTML = h + '<div class="infoLine">Aucune activité.</div>'; return; }
+  h += '<div style="overflow-x:auto"><table><thead><tr><th>Activité</th><th>Enquêteurs à payer</th><th>Payés</th><th>Pas encore payés</th><th>Dû (FCFA)</th><th>Payé (FCFA)</th><th>Reste (FCFA)</th><th>Niveau</th></tr></thead><tbody>';
+  A.forEach(a=>{
+    const pct = a.totalDu > 0 ? Math.round(a.totalPaye / a.totalDu * 100) : 0;
+    h += '<tr><td><b>'+payEsc(a.name)+'</b>'+(a.cible?'<br><small>'+payEsc(a.cible)+'</small>':'')+'</td><td>'+payNum(a.nbADu)+'</td><td>'+payNum(a.nbPayes)+'</td><td>'+payNum(a.nonPayes.length)+'</td><td>'+payNum(a.totalDu)+'</td><td>'+payNum(a.totalPaye)+'</td><td>'+payNum(a.reste)+'</td><td style="min-width:120px"><div style="background:#e5e7eb;border-radius:6px;height:10px"><div style="width:'+pct+'%;background:#16a34a;height:10px;border-radius:6px"></div></div><small>'+pct+' %</small></td></tr>';
+  });
+  h += '</tbody></table></div>';
+  A.forEach(a=>{
+    if (!a.nonPayes.length && !a.payes.length) return;
+    h += '<details style="margin-top:12px"><summary><b>'+payEsc(a.name)+'</b> — '+a.nonPayes.length+' pas encore payé(s), '+a.payes.length+' payé(s)</summary>';
+    if (a.nonPayes.length) h += '<div style="overflow-x:auto"><table><thead><tr><th>Pas encore payé</th><th>N°</th><th>MoMo</th><th>Montant dû (FCFA)</th><th>Facture</th></tr></thead><tbody>'
+      + a.nonPayes.map(x=>'<tr><td>'+payEsc(x.nom)+' '+payEsc(x.prenom)+'</td><td>'+payEsc(x.numero)+'</td><td>'+(x.momo?payEsc(x.momo):'—')+'</td><td>'+payNum(x.montant)+'</td><td>'+(x.valide?'validée':'non validée')+'</td></tr>').join('') + '</tbody></table></div>';
+    if (a.payes.length) h += '<div style="overflow-x:auto"><table><thead><tr><th>Déjà payé</th><th>N°</th><th>Montant (FCFA)</th><th>Date</th></tr></thead><tbody>'
+      + a.payes.map(x=>'<tr><td>'+payEsc(x.nom)+' '+payEsc(x.prenom)+'</td><td>'+payEsc(x.numero)+'</td><td>'+payNum(x.montant)+'</td><td>'+(x.date?new Date(x.date).toLocaleDateString('fr-FR'):'')+'</td></tr>').join('') + '</tbody></table></div>';
+    h += '</details>';
+  });
+  document.getElementById('payBox').innerHTML = h;
 }
 
 function loadData(first){
@@ -431,6 +478,7 @@ function setupForAccount(){
   document.querySelectorAll('.tab').forEach(t=>{
     const p = t.dataset.panel;
     if (p === 'p-periodes') t.style.display = lvl === 'admin' ? '' : 'none';
+    else if (p === 'p-paiements') t.style.display = ['admin','comptable'].includes(lvl) ? '' : 'none';
     else if (zoneTabs.includes(p)) t.style.display = showZone ? '' : 'none';
     else if (p === 'p-hopital') t.style.display = showHosp ? '' : 'none';
   });

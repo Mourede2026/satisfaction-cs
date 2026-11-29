@@ -124,7 +124,7 @@
 <div id="modal" onclick="if(event.target===this)this.style.display='none'"><div class="in"><div class="row" style="margin:0 0 8px"><b style="flex:1">Aperçu (exemple avec un nom fictif ou le premier enquêteur)</b><button class="alt" onclick="$('modal').style.display='none'">Fermer</button></div><canvas id="pv"></canvas></div></div>
 <div id="fmodal" onclick="if(event.target===this)closeFact()"><div class="in"><div class="row" style="margin:0 0 8px"><b style="flex:1" id="fmTitle">Facture</b><button class="alt" id="fmDl">⬇️ Télécharger</button><button class="alt" onclick="closeFact()">Fermer</button></div><iframe id="fmFrame" title="Aperçu de la facture"></iframe></div></div>
 <div id="toast"></div>
-<script src="config.js"></script>
+<script src="config.js"></script><script src="sidebar.js"></script>
 <script src="attestation.js"></script>
 <script>
  var tok='', acts=[], enq=[], cur='', openRows={};

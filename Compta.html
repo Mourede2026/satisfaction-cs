@@ -86,7 +86,7 @@
  </div>
 </main>
 <div id="toast"></div>
-<script src="config.js"></script>
+<script src="config.js"></script><script src="sidebar.js"></script>
 <script>
  var tok='',cur='',data=null,canPay=false;
  function $(i){return document.getElementById(i);}
@@ -127,11 +127,11 @@
  function draw(){
   var L=data.enqueteurs||[],due=0,paid=0,ready=0;
   L.forEach(function(e){if(e.paye)paid+=e.paiement.montant;else{due+=e.montant;if(status(e)[1]==='À payer')ready+=e.montant;}});
-  var h='<div class="kpis"><div class="kpi"><b>'+num(ready)+' FCFA</b><span>Prêt à payer (facture validée)</span></div><div class="kpi"><b>'+num(due)+' FCFA</b><span>Reste dû au total</span></div><div class="kpi"><b>'+num(paid)+' FCFA</b><span>Déjà payé</span></div></div>';
-  h+='<div class="box"><h2>Enquêteurs ('+L.length+')</h2><p class="hint">'+(canPay?'Le paiement n\'est possible que lorsque l\'administrateur a validé la facture de l\'enquêteur. Faites le transfert MTN MoMo vers le numéro indiqué, puis cliquez sur « Transfert effectué » : l\'enquêteur en est informé sur son téléphone.':'Consultation seulement : le paiement est réservé au comptable.')+'</p><div class="scroll"><table><thead><tr><th>Enquêteur</th><th>N°</th><th>N° MTN MoMo</th><th class="n">Montant (FCFA)</th><th>Statut</th><th></th></tr></thead><tbody>';
+  var h='<div class="kpis"><div class="kpi"><b>'+num(ready)+' FCFA</b><span>Prêt à payer (facture validée)</span></div><div class="kpi"><b>'+num(due)+' FCFA</b><span>Reste dû au total</span></div><div class="kpi"><b>'+num(paid)+' FCFA</b><span>Déjà payé</span></div><div class="kpi"><b>'+L.filter(function(x){return x.paye;}).length+' / '+L.length+'</b><span>Enquêteurs payés</span></div></div>';
+  h+='<div class="box"><h2>Enquêteurs ('+L.length+')</h2><p class="hint">'+(canPay?'Faites le transfert MTN MoMo vers le numéro indiqué (facture validée), puis cliquez sur « Transfert effectué » : l\'enquêteur en est informé sur son téléphone. Si l\'enquêteur a déjà été payé (hors application, facture non validée, montant différent), utilisez « Déjà payé » pour enregistrer le montant et la date.':'Consultation seulement : le paiement est réservé au comptable.')+'</p><div class="scroll"><table><thead><tr><th>Enquêteur</th><th>N°</th><th>N° MTN MoMo</th><th class="n">Montant (FCFA)</th><th>Statut</th><th></th></tr></thead><tbody>';
   h+=L.length?L.map(function(e){
    var st=status(e),ok=st[1]==='À payer';
-   var act=e.paye?(canPay?'<button class="alt" onclick="pay(\''+esc(e.id)+'\',false)">Annuler</button>':''):(ok&&canPay?'<button class="pri" onclick="pay(\''+esc(e.id)+'\',true)">✅ Transfert effectué</button>':'');
+   var act=e.paye?(canPay?'<button class="alt" onclick="pay(\''+esc(e.id)+'\',false)">Annuler</button>':''):(canPay?(ok?'<button class="pri" onclick="pay(\''+esc(e.id)+'\',true)">✅ Transfert effectué</button> ':'')+'<button class="alt" onclick="payManual(\''+esc(e.id)+'\')">💵 Déjà payé</button>':'');
    return '<tr><td><b>'+esc(e.nom)+'</b> '+esc(e.prenom)+'</td><td>'+esc(e.numero)+'</td><td>'+(e.momo?'<b>'+esc(e.momo)+'</b>':'—')+'</td><td class="n">'+num(e.paye?e.paiement.montant:e.montant)+'</td><td><span class="pill '+st[0]+'">'+st[1]+'</span>'+(e.paye?'<br><small style="color:#6b7280">'+frDT(e.paiement.date)+'</small>':'')+'</td><td>'+act+'</td></tr>';
   }).join(''):'<tr><td colspan="6" class="empty">Aucun enquêteur inscrit pour cette activité.</td></tr>';
   $('report').innerHTML=h+'</tbody></table></div></div>';
@@ -141,6 +141,16 @@
   var q=paid?'Confirmer : le transfert MTN MoMo de '+num(e.montant)+' FCFA vers le '+e.momo+' ('+e.prenom+' '+e.nom+') a bien été effectué ?':'Annuler le paiement enregistré pour '+e.prenom+' '+e.nom+' ?';
   if(!confirm(q))return;
   api('comptaPay',{actId:cur,enqId:id,paid:paid}).then(function(){toast(paid?'Paiement enregistré':'Paiement annulé');load();}).catch(function(e){err(e.message);load();});
+ }
+ function payManual(id){
+  var e=(data.enqueteurs||[]).filter(function(x){return x.id===id;})[0];if(!e)return;
+  var m=prompt('Montant déjà versé à '+e.prenom+' '+e.nom+' (FCFA) :',e.montant>0?e.montant:'');if(m===null)return;
+  m=String(m).replace(/\s/g,'').replace(',','.');if(!(Number(m)>0)){alert('Montant invalide.');return;}
+  var t=new Date(),def=t.getFullYear()+'-'+('0'+(t.getMonth()+1)).slice(-2)+'-'+('0'+t.getDate()).slice(-2);
+  var d=prompt('Date du paiement (AAAA-MM-JJ) :',def);if(d===null)return;d=String(d).trim();
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(d)){alert('Date invalide : utilisez le format AAAA-MM-JJ.');return;}
+  if(!confirm('Enregistrer « déjà payé » : '+num(Number(m))+' FCFA pour '+e.prenom+' '+e.nom+' (payé le '+d+') ?'))return;
+  api('comptaPay',{actId:cur,enqId:id,paid:true,manuel:true,montant:Number(m),date:d}).then(function(){toast('Paiement enregistré');load();}).catch(function(x){err(x.message);load();});
  }
  function exportCsv(){
   if(!data)return;var q=function(x){return '"'+String(x==null?'':x).replace(/"/g,'""')+'"';},L=[['Nom','Prénom','Numéro','MoMo','Montant','Facture validée','Statut','Payé le'].map(q).join(';')];
