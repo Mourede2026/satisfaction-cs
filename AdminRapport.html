@@ -3,7 +3,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Administration - Rapports et présentations</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/pptxgenjs/3.12.0/pptxgen.bundle.js"></script>
+<script src="pptxgen.bundle.js"></script>
+<script>if(!window.PptxGenJS){['https://cdnjs.cloudflare.com/ajax/libs/pptxgenjs/3.12.0/pptxgen.bundle.js','https://cdn.jsdelivr.net/npm/pptxgenjs@3.12.0/dist/pptxgen.bundle.js'].forEach(function(u){document.write('<scr'+'ipt src="'+u+'"><\/scr'+'ipt>');});}</script>
 <style>
  :root{--brand:#0f4c81}
  *{box-sizing:border-box}
@@ -178,6 +179,7 @@
 <script src="hlabels.js"></script>
 <script src="hz_textes.js"></script>
 <script src="cadre_img.js"></script>
+<script src="cadres_structures.js"></script>
 <script src="rapport.js"></script>
 <script>
  var tok='', opts=null, list=[], R=null, DATA=null, busy=false;
@@ -351,10 +353,20 @@
   var r=R.niveau==='hopital'?RapportHosp.recoList(DATA,p):RapportZone.recoList(RapportZone.ctx(DATA,p));
   $('f-reco').value=r.join('\n');toast('Recommandations automatiques insérées : modifiez-les à votre guise.');
  }
+ function noAcc(x){return String(x||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();}
+ function libFiche(niveau,struct){var L=(window.CADRES_LIB||{})[niveau]||[],t=' '+noAcc(struct).replace(/-/g,' ')+' ',i,j;
+  for(i=0;i<L.length;i++)for(j=0;j<L[i].keys.length;j++){var k=noAcc(L[i].keys[j]);if(k&&t.indexOf(' '+k+' ')>=0)return L[i];}
+  return null;}
  function importFiche(manual){
   var n=$('niveau').value,s=$('structure').value;
   var prev=list.filter(function(x){return x.niveau===n&&x.structure===s&&(!R||x.id!==R.id);}).sort(function(a,b){return a.modifie<b.modifie?1:-1;})[0];
-  if(!prev){if(manual)toast('Aucun rapport enregistré pour cette structure.');return;}
+  if(!prev){
+   var lib=libFiche(n,s);
+   if(!lib){if(manual)toast('Aucun rapport enregistré ni fiche en bibliothèque pour cette structure.');return;}
+   Object.keys(FM).forEach(function(k){var v=lib.p[FM[k]];if(v&&(manual||!$(k).value))$(k).value=v;});
+   if(lib.carte&&(manual||!R.carte))R.carte=lib.carte;if(lib.photo&&(manual||!R.photo))R.photo=lib.photo;
+   updDens();renderImgs();toast('Présentation reprise de la bibliothèque : '+lib.nom+'.');return;
+  }
   var p=prev.params||{},keys=['f-nom','f-pop','f-popc','f-sup','f-dep','f-quota','f-pub','f-priv','f-cons','f-cmd','f-pres','f-zs','f-cov','f-pz','f-ph'];
   keys.forEach(function(k){if(manual||!$(k).value)$(k).value=p[FM[k]]||$(k).value;});
   ['logo','carte','photo'].forEach(function(w){if(prev[w]&&(manual||!R[w]))R[w]=prev[w];});

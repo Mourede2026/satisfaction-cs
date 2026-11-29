@@ -186,7 +186,7 @@
   function cadre(M, c) {
     var P = c.P;
     M.h(1, "Cadre d'étude");
-    if (P.cadreTexte) { String(P.cadreTexte).split(/\n+/).forEach(function (x) { M.p(x); }); if (!/densit/i.test(P.cadreTexte) && B.chiffresCles(P)) M.p(B.chiffresCles(P)); B.extraFigs(M, P, 'cadre'); return; }
+    if (P.cadreTexte) { var cl = String(P.cadreTexte).split(/\n+/); cl.forEach(function (x, ix) { if (ix === cl.length - 1 && cl.length > 1 && P.carte) M.image('Carte sanitaire de la zone sanitaire ' + c.ZONE, P.carte); M.p(x); }); if (cl.length === 1 && P.carte) M.image('Carte sanitaire de la zone sanitaire ' + c.ZONE, P.carte); if (!/densit/i.test(P.cadreTexte) && B.chiffresCles(P)) M.p(B.chiffresCles(P)); B.extraFigs(M, P, 'cadre'); return; }
     var t = 'La zone sanitaire ' + c.zone + ' regroupe les communes de ' + (B.listFr(c.communes) || '—') + '.';
     if (P.superficie) t += ' Elle couvre une superficie estimée à ' + P.superficie + '.';
     if (P.population) { var dn = B.density(P); t += ' Sa population est estimée à ' + P.population + ' habitants' + (dn.dens ? ', soit une densité de ' + B.fN(dn.dens) + ' habitants par km²' : '') + '.'; }
