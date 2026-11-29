@@ -1976,11 +1976,12 @@ function repLoadZone_() {
     if (!sh || !t || sh.getLastRow() < 2) return;
     var hm = buildHeaderMap_(sh).map, rc = function (h) { return readColumn_(sh, hm, h); };
     var com = rc('Commune'), str = rc('Structure'), days = rowDays_(sh, hm), act = rc(ACT_ID_COL), age = rc('Âge'), sex = rc('Sexe'), sco = rc('Niveau de scolarité'), pro = rc('Profession'), ver = rc('Verbatims');
+    var cgD = rc('Quels sont, selon vous, les principaux défis rencontrés par le COGECS dans l’exercice de sa mission ?'), cgF = rc("Qu'est-ce qui vous frustre au sein de ce centre ?"), cgP = rc('Que proposez vous pour améliorer les prestations au sein de ce centre ?');
     var cs = computeCategoryScores_(t, d.cats, com.length);
     for (var i = 0; i < com.length; i++) {
       var c = String(com[i] || '').trim(); if (!c) continue;
       var dd = {}; o.names.forEach(function (n) { dd[n] = cs[n] ? cs[n][i] : null; });
-      o.rows.push({ com: c, str: String(str[i] || '').trim(), day: days[i] || '', act: String(act[i] || ''), age: age[i], sex: String(sex[i] || '').trim(), sco: String(sco[i] || '').trim(), pro: String(pro[i] || '').trim(), ver: String(ver[i] || '').trim(), d: dd });
+      o.rows.push({ com: c, str: String(str[i] || '').trim(), day: days[i] || '', act: String(act[i] || ''), age: age[i], sex: String(sex[i] || '').trim(), sco: String(sco[i] || '').trim(), pro: String(pro[i] || '').trim(), ver: String(ver[i] || '').trim(), tx: { defis: String(cgD[i] || '').trim(), frustre: String(cgF[i] || '').trim(), propose: String(cgP[i] || '').trim() }, d: dd });
     }
   });
   return out;
@@ -2054,9 +2055,16 @@ function repDemoZone_(sel, communes) {
   return out;
 }
 function repVerbatims_(sel) {
-  var out = [], seen = {};
-  sel.usagers.forEach(function (r) { var v = r.ver; if (v && v.length > 3 && !seen[v.toLowerCase()]) { seen[v.toLowerCase()] = 1; out.push({ commune: r.com, structure: r.str, texte: v.slice(0, 300) }); } });
-  return out.slice(0, 80);
+  /* Verbatims par cible : usagers (champ « Verbatims »), membres des COGECS (défis, frustrations, propositions). Le formulaire du personnel soignant n'a pas de champ libre. */
+  var out = { usagers: [], cogecs: [], personnels: [] }, seen = {};
+  function ok(v) { return v && v.length > 3 && !/^(rien|ras|néant|neant|non|aucun|aucune|r\.?a\.?s\.?)\.?$/i.test(v.trim()); }
+  (sel.usagers || []).forEach(function (r) { var v = r.ver; if (ok(v) && !seen['u' + v.toLowerCase()]) { seen['u' + v.toLowerCase()] = 1; out.usagers.push({ commune: r.com, structure: r.str, texte: v.slice(0, 300) }); } });
+  (sel.cogecs || []).forEach(function (r) {
+    var t = r.tx || {}, o = { commune: r.com, structure: r.str, defis: ok(t.defis) ? t.defis.slice(0, 300) : '', frustre: ok(t.frustre) ? t.frustre.slice(0, 300) : '', propose: ok(t.propose) ? t.propose.slice(0, 300) : '' };
+    if (o.defis || o.frustre || o.propose) out.cogecs.push(o);
+  });
+  out.usagers = out.usagers.slice(0, 400); out.cogecs = out.cogecs.slice(0, 200);
+  return out;
 }
 function repZone_(p) {
   var data = repLoadZone_(), ref = referentiel_(), communes = [];
@@ -2087,7 +2095,7 @@ function repLoadHosp_(key, hospName) {
   v[0].forEach(function (h, i) { var t = String(h || '').trim(); if (t && ci[t] === undefined) ci[t] = i; });
   var iH = ci[cfg.hosp]; if (iH === undefined) return { rows: rows, texts: texts };
   var i1 = ci[DATE_COLUMN], i2 = ci['today'], i3 = ci['start'], iA = ci[ACT_ID_COL], want = strip_(hospName);
-  var textCols = ['I4', 'I5'].filter(function (h) { return ci[h] !== undefined; }).concat(Object.keys(ci).filter(function (h) { return /pas_aim|recommand|am_lior|suggest|Qu_est_ce|plainte|Ce_que/i.test(h) && h !== 'I4' && h !== 'I5'; }));
+  var textCols = ['I4', 'I5', 'Q24'].filter(function (h) { return ci[h] !== undefined; }).concat(Object.keys(ci).filter(function (h) { return /pas_aim|recommand|am_lior|suggest|Qu_est_ce|plainte|Ce_que/i.test(h) && h !== 'I4' && h !== 'I5' && h !== 'Q24'; }));
   function g(row, name) { var k = ci[name]; return k === undefined || row[k] === null || row[k] === undefined ? '' : String(row[k]).trim(); }
   for (var r = 1; r < v.length; r++) {
     var row = v[r]; if (strip_(row[iH]) !== want) continue;

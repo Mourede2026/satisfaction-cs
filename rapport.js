@@ -159,8 +159,24 @@
     M.p("Dans ce contexte, l'enquête de satisfaction apparaît comme une démarche essentielle pour :");
     M.bullets(['recueillir la voix des usagers et du personnel ;', 'identifier les domaines critiques à améliorer ;', 'renforcer la redevabilité des structures sanitaires ;', "orienter les décisions locales vers des actions concrètes et ciblées."]);
     M.h(1, 'Cadre conceptuel');
-    M.p("La satisfaction des usagers en milieu de soins est une notion complexe, influencée par plusieurs facteurs qui interagissent tout au long du parcours de prise en charge. Elle n'est pas une donnée brute ou spontanée mais un résultat construit à partir des interactions entre le patient et ses caractéristiques, le service de santé et ses ressources, et les dimensions de la satisfaction (accueil, information, confidentialité, compétence, coût, environnement).");
-    M.p("Ce cadre sert de base méthodologique à l'élaboration des outils de mesure, à l'interprétation des résultats et à l'orientation des actions d'amélioration.");
+    M.p("La satisfaction des usagers en milieu de soins est une notion complexe, influencée par plusieurs facteurs qui interagissent tout au long du parcours de prise en charge. Pour en faciliter l’analyse et la compréhension, il est nécessaire de disposer d’un cadre conceptuel structuré, permettant de situer les éléments clés du processus et d’en clarifier les relations. Ce cadre sert de base méthodologique pour l’élaboration des outils de mesure, l’interprétation des résultats et l’orientation des actions d’amélioration. Il offre une lecture cohérente du cheminement qui conduit à la satisfaction, en tenant compte des influences croisées entre les différents niveaux d’intervention.");
+    M.h(2, 'Chaîne de production de la satisfaction', { noNum: false });
+    if (root.CADRE_IMG && root.CADRE_IMG.zone) M.image('Chaîne de production de la satisfaction', root.CADRE_IMG.zone);
+    M.h(2, 'Description du cadre conceptuel', { noNum: false });
+    M.p("Ce cadre repose sur une logique systémique, où la satisfaction n’est pas considérée comme une donnée brute ou spontanée, mais comme un **résultat construit** à partir d’interactions entre plusieurs groupes de variables. Il s’agit d’un modèle relationnel, dynamique et interprétatif, qui permet de comprendre comment les perceptions se forment et comment elles peuvent être influencées.");
+    M.bullets(["**Le patient et ses caractéristiques :** point d’entrée du système"]);
+    M.p("Le patient constitue le point de départ du processus. Il entre dans le système de soins avec un ensemble de caractéristiques personnelles, sociales, culturelles et comportementales qui façonnent ses attentes et sa manière d’interagir avec le service. Ces caractéristiques ne sont pas neutres : elles influencent la lecture que le patient fera de chaque situation, la sensibilité à certains détails, et la tolérance aux contraintes ou aux écarts.");
+    M.p("Mais cette influence n’est pas unidirectionnelle. Le patient **n’est pas un simple récepteur** : il interagit avec le service, pose des questions, exprime des besoins, réagit aux comportements du personnel. C’est pourquoi la relation entre le patient et le service de santé est représentée par une **flèche bidirectionnelle** : elle traduit une **interaction réciproque**, où chacun influence l’autre.");
+    M.bullets(["**Le service de santé :** dispositif institutionnel et espace d’interaction"]);
+    M.p("Le service de santé représente l’offre institutionnelle mise à disposition. Il est structuré autour d’un environnement physique, d’un plateau technique et d’un personnel soignant. Cette offre est conçue selon des normes, mais elle est **expérimentée** par le patient dans un contexte relationnel.");
+    M.p("L’interaction entre le patient et le service est donc centrale : elle constitue le **lieu de production de l’expérience vécue**. Le service ne se contente pas de délivrer des soins ; il les met en scène, les explique, les adapte. De son côté, le patient ne se contente pas de recevoir : il interprète, juge, et parfois même influence la manière dont le service est rendu.");
+    M.p("Cette interaction produit des **perceptions concrètes**, qui seront ensuite traduites en dimensions évaluatives.");
+    M.bullets(["**Les dimensions de la satisfaction :** grille perceptive de l’expérience"]);
+    M.p("Les dimensions de la satisfaction représentent les **éléments évalués** par le patient à partir de son expérience. Elles traduisent les points de contact entre le vécu du patient et l’organisation du service : accueil, information, confidentialité, efficacité, disponibilité, écoute, rapidité, sécurité, etc.");
+    M.p("Ces dimensions ne sont pas toutes perçues de la même manière, et leur importance peut varier selon le profil du patient. Mais leur ensemble constitue une **grille d’analyse** qui permet de structurer le jugement. Elles sont le produit de l’interaction, mais aussi le support de l’évaluation.");
+    M.bullets(["**La satisfaction globale :** résultat synthétique du processus"]);
+    M.p("La satisfaction globale est une **synthèse perceptive**. Elle ne se réduit pas à une seule dimension, mais elle résulte de l’évaluation cumulée de plusieurs aspects du service. Elle peut être exprimée spontanément ou mesurée à travers des outils standardisés.");
+    M.p("Elle est utile pour orienter les décisions institutionnelles, améliorer les pratiques, renforcer la confiance, et ajuster les dispositifs en fonction des attentes réelles des usagers.");
     M.h(1, 'Objectifs');
     M.h(2, 'Objectif général', { noNum: true });
     M.p("Évaluer le niveau de satisfaction des usagers, du personnel soignant et des membres des COGECS dans les formations sanitaires de la zone sanitaire " + c.zone + " (" + c.periode + ").");
@@ -244,6 +260,34 @@
     crossTable(M, 'Répartition du personnel soignant enquêté selon le sexe, par commune, zone sanitaire ' + c.ZONE + ', ' + c.edition, c.communes, ['Féminin', 'Masculin'], function (cn) { return d.personnels[cn].sexe; }, 'Sexe');
     crossTable(M, "Répartition du personnel soignant enquêté selon le niveau d'instruction, par commune, zone sanitaire " + c.ZONE + ', ' + c.edition, c.communes, ['Non scolarisé', 'Alphabétisé', 'Primaire', 'Secondaire', 'Universitaire'], function (cn) { return d.personnels[cn].scolarite; }, "Niveau d'instruction");
   }
+  /** Verbatims « ce que les gens n'ont pas aimé » (et propositions) d'une cible, pour une commune (cn) ou pour toute la zone (cn = null). */
+  function verbSection(M, c, k, cn) {
+    var V = (c.data && c.data.verbatims) || {}, L = Array.isArray(V) ? { usagers: V, cogecs: [], personnels: [] } : V, rows = (L[k] || []).filter(function (r) { return !cn || r.commune === cn; });
+    if (k === 'personnels') { return; }
+    if (!rows.length) return;
+    var who = k === 'usagers' ? 'les usagers' : 'les membres des COGECS', where = cn ? 'dans la commune ' + c.com(cn) : 'dans la zone sanitaire';
+    var q = function (t) { return '« ' + String(t).replace(/\s+/g, ' ').trim() + ' »'; };
+    M.h(4, 'Verbatims : ce que ' + who + ' n’ont pas aimé');
+    M.p('Les propos ci-dessous ont été recueillis tels que formulés par ' + who + ' ' + where + ', à la question ouverte du questionnaire. Ils sont regroupés ' + (cn ? 'par formation sanitaire.' : 'par commune.'));
+    var groups = {}, order = [], key = cn ? 'structure' : 'commune';
+    rows.forEach(function (r) { var g = r[key] || '—'; if (!groups[g]) { groups[g] = []; order.push(g); } groups[g].push(r); });
+    order.sort(function (a, z) { return a.localeCompare(z, 'fr'); });
+    order.forEach(function (g) {
+      var items = [], cap = cn ? 8 : 6;
+      groups[g].slice(0, cap).forEach(function (r) {
+        if (k === 'usagers') items.push(q(r.texte) + (cn ? '' : ' (' + (r.structure || '—') + ')'));
+        else {
+          if (r.frustre) items.push('Frustrations : ' + q(r.frustre) + (cn ? '' : ' (' + (r.structure || '—') + ')'));
+          if (r.defis) items.push('Défis rencontrés : ' + q(r.defis) + (cn ? '' : ' (' + (r.structure || '—') + ')'));
+        }
+      });
+      if (items.length) { M.p(b((cn ? '' : 'Commune de ') + g)); M.bullets(items); }
+    });
+    if (k === 'cogecs') {
+      var pr = rows.filter(function (r) { return r.propose; }).slice(0, cn ? 8 : 10).map(function (r) { return q(r.propose) + ' (' + (r.structure || '—') + ')'; });
+      if (pr.length) { M.p(b('Ce que les membres des COGECS proposent pour améliorer les prestations')); M.bullets(pr); }
+    }
+  }
   function communeSection(M, c, cn, idx) {
     var n = '2.' + (idx + 1), cm = c.main.byCommune[cn], fs = c.fsOf(cn), sub = 0;
     M.h(2, 'Présentation des données de satisfaction dans la commune ' + c.com(cn));
@@ -262,6 +306,7 @@
       M.h(3, 'Appréciation globale du niveau de satisfaction ' + DE[k] + ' dans la commune ' + c.com(cn));
       M.p(B.globalAppraisal('dans la commune ' + c.com(cn), 'communale', c.domains[k], scores));
       M.chart('Appréciation globale de la satisfaction ' + DEL[k] + ' par domaine, commune ' + c.com(cn) + ', ' + c.edition, { kind: 'bar', labels: c.domains[k].map(B.cleanDom), values: scores, mean: B.mean(scores), horizontal: true });
+      verbSection(M, c, k, cn);
     });
     // global commune
     M.h(3, 'Niveau de satisfaction globale de la commune ' + c.com(cn));
@@ -289,6 +334,7 @@
       M.h(3, 'Appréciation globale du niveau de satisfaction ' + DE[k] + ' dans la zone sanitaire');
       M.p(B.globalAppraisal('dans la zone sanitaire', 'de la zone', c.domains[k], scores));
       M.chart('Appréciation globale de la satisfaction ' + DEL[k] + ' par domaine, zone sanitaire ' + c.ZONE + ', ' + c.edition, { kind: 'bar', labels: c.domains[k].map(B.cleanDom), values: scores, mean: B.mean(scores), horizontal: true });
+      verbSection(M, c, k, null);
     });
   }
   function synthese(M, c) {
@@ -462,8 +508,8 @@
     if (T.intro1) M.p(c.sub(T.intro1));
     M.p("A cet effet, l'Hôpital de zone de " + c.nm + " a initié pour le compte de l'année " + Y + ", la réalisation d'une enquête de satisfaction des clients afin de prouver scientifiquement les faiblesses et les domaines de soins à améliorer pour le bien-être des populations. La présente enquête permettra aussi de voir non seulement le niveau de satisfaction chez les usagers mais également d'apprécier le niveau de motivation du personnel.");
     if (P.introExtra) M.p(P.introExtra);
-    M.h(1, 'Cadre conceptuel de la satisfaction des usagers en milieu de soin');
-    emit(M, c, T.cadre);
+    M.h(1, 'Chaîne de production de la satisfaction');
+    if (root.CADRE_IMG && root.CADRE_IMG.hopital) M.image('Chaîne de production de la satisfaction', root.CADRE_IMG.hopital);
     /* --- Objectifs --- */
     M.h(1, 'Objectifs');
     M.h(2, 'Objectif général');
@@ -547,10 +593,17 @@
         rows.push([cn].concat(sp ? [na(t.hospitalise.cats[cn]), na(t.ambulatoire.cats[cn])] : [], [f1(sc)]));
         M.table('Répartition ' + CAPW[k] + ' selon leur satisfaction sur « ' + cn + ' », ' + HZ + ' en ' + Y, [k === 'usagers' ? 'Client' : k === 'personnel' ? 'Personnel' : 'Communauté'].concat(sp ? ['Hospitalisés', 'Ambulatoires'] : [], ['Moyenne']), rows, { lastBold: true, note: sp ? 'NA : Données non prises en compte' : '' });
       });
-      if (k === 'usagers') {
-        var tx = t.texts || {}, nm = Object.keys(tx);
-        ['I4', 'I5'].forEach(function (col) { if (tx[col] && tx[col].length) { M.p(b(col === 'I4' ? 'Ce que les patients n’ont pas aimé' : 'Ce que les patients recommandent pour améliorer les prestations')); M.bullets(tx[col].slice(0, 12)); } });
-      }
+      (function () {
+        var tx = t.texts || {}, who = { usagers: 'les patients', personnel: 'le personnel', communaute: 'les communautés' }[k];
+        var dislike = [], reco = [];
+        Object.keys(tx).forEach(function (col) {
+          var arr = (tx[col] || []).filter(function (v) { return v && !/^(rien|ras|néant|neant|aucun|aucune)\.?$/i.test(String(v).trim()); });
+          if (/^I5$|recommand|am_lior|suggest|propos/i.test(col)) reco = reco.concat(arr); else dislike = dislike.concat(arr);
+        });
+        var q = function (v) { return '« ' + String(v).replace(/\s+/g, ' ').trim() + ' »'; };
+        if (dislike.length) { M.h(4, 'Verbatims : ce que ' + who + ' n’ont pas aimé'); M.p('Propos recueillis tels que formulés par ' + who + ' à la question ouverte du questionnaire.'); M.bullets(dislike.slice(0, 25).map(q)); }
+        if (reco.length) { M.p(b('Ce que ' + who + ' recommandent pour améliorer les prestations')); M.bullets(reco.slice(0, 15).map(q)); }
+      })();
       var sc = t.cats.map(function (n) { return t.all.cats[n]; }), avg = t.all.o, up = [], dn = [];
       t.cats.forEach(function (n, i) { if (!isNum(sc[i])) return; (sc[i] >= avg ? up : dn).push(n + ' (' + pc(sc[i]) + ')'); });
       M.h(3, globName[k]);
@@ -1083,7 +1136,8 @@
       var sub = function (t) { return c.sub(t); };
       divider('Introduction & Cadre conceptuel');
       textSlide('Introduction', [sub(T.intro1 || '').split('. ').slice(0, 4).join('. ') + '.', "L'Hôpital de zone de " + c.nm + ' a initié, pour le compte de l’année ' + Y + ', une enquête de satisfaction des clients afin de prouver scientifiquement les faiblesses et les domaines de soins à améliorer pour le bien-être des populations.']);
-      textSlide('Cadre conceptuel', (T.cadre || []).filter(function (x) { return x.t === 'p'; }).slice(0, 4).map(function (x) { return sub(x.text); }));
+      if (root.CADRE_IMG && root.CADRE_IMG.hopital) { var scc = frame('Chaîne de production de la satisfaction', null); try { scc.addImage({ data: root.CADRE_IMG.hopital, x: 1.6, y: 1.5, w: W - 3.2, h: 5.2, sizing: { type: 'contain', w: W - 3.2, h: 5.2 } }); } catch (er) {} }
+      else textSlide('Cadre conceptuel', (T.cadre || []).filter(function (x) { return x.t === 'p'; }).slice(0, 4).map(function (x) { return sub(x.text); }));
       divider('Objectifs');
       bullets('Objectifs', ['**Objectif général :** Evaluer la satisfaction des usagers à l’' + HZ + ' en ' + Y + '.', 'Déterminer le niveau de satisfaction des usagers (hospitalisés, ambulatoires et des communautés environnantes) sur les prestations de soins à l’' + HZ + ' ;', 'Déterminer les domaines d’insatisfaction des usagers ;', 'Analyser les variations de satisfaction dans le temps ;', 'Proposer des approches d’amélioration de la satisfaction.'], 16);
       divider('Méthodes');

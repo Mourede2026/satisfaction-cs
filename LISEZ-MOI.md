@@ -139,3 +139,8 @@ Nouvelle page (lien « 📑 Rapports » dans les pages admin) qui rédige le **r
 - Déploiement : remplacer `Code.gs` par la version fournie (nouvelle version du déploiement) ; déposer sur GitHub `AdminRapport.html`, `rapport.js`, `hlabels.js`, `hz_textes.js`, `sw.js`, le dossier `modele/` et les pages admin modifiées (cache `sat-v28`).
 - Barème d'appréciation : très satisfaisant ≥ 85 % ; satisfaisant 70–84,9 % ; moyennement satisfaisant 50–69,9 % ; insatisfaisant < 50 %. Commune = moyenne des centres ; zone = moyenne des communes ; score global = moyenne des cibles.
 
+
+## Rapport : cadre conceptuel en image et verbatims (v44)
+**Fichiers à remplacer / ajouter** : `Code.gs` (Apps Script, nouvelle version), puis sur GitHub `rapport.js`, `AdminRapport.html`, `sw.js` et le nouveau fichier `cadre_img.js` (schémas du cadre conceptuel).
+- **Cadre conceptuel** : rapport zone sanitaire = section « Cadre conceptuel » avec 2.1 *Chaîne de production de la satisfaction* (schéma en image, Figure 1) et 2.2 *Description du cadre conceptuel* (texte du canevas ZoBoZa 2026). Rapport hôpital = section *Chaîne de production de la satisfaction* (schéma hôpital, Figure 1) placée après l'introduction, comme dans le canevas Djidja 2026.
+- **Verbatims** : zone sanitaire = sous-titre « Verbatims : ce que … n'ont pas aimé » après l'appréciation globale de chaque cible, par commune puis pour la zone (usagers : champ *Verbatims* ; COGECS : frustrations, défis et propositions). Le formulaire du personnel soignant de zone n'a pas de question ouverte : aucun verbatim possible pour cette cible. Hôpital = verbatims pour patients, personnel et communautés (I4, Q24 et autres questions « pas aimé » ; recommandations I5).
