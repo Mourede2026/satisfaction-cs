@@ -63,6 +63,7 @@ function doPost(e) {
     else if (action === "getAttestation") out = handleGetAttestation(d);
     else if (action === "suiviList") out = handleSuiviList(d.token);
     else if (action === "suiviGet") out = handleSuiviGet(d.token, d.actId);
+    else if (action === "suiviSatisfaction") out = handleSuiviSatisfaction(d.token, d.actId);
     else if (action === "suiviDevices") out = handleSuiviDevices(d.token, d.actId);
     else if (action === "suiviDeviceDecision") out = handleSuiviDeviceDecision(d.token, d.actId, d.enqId, d.dev, d.decision);
     else if (action === "suiviConfig") out = handleSuiviConfig(d.token, d.actId);
@@ -1722,6 +1723,19 @@ function handleSuiviGet(token, actId) {
   r.supervisors = sup; r.viewer = c.label;
   return r;
 }
+/** Satisfaction et description de la population d'UNE activité, en temps réel : même moteur que le rapport (repZone_ / repHospital_), limité à cette activité.
+ *  Administrateur et superviseurs affectés. */
+function handleSuiviSatisfaction(token, actId) {
+  var c = suiviAccess_(token, actId); if (!c.ok) return c;
+  var act = actById_(actId); if (!act) return { ok: false, error: 'Activité introuvable.' };
+  try {
+    var p = { acts: [act.id], periods: [], compare: [] }, out;
+    if (act.level === 'hopital') { p.structure = act.cible || ''; out = repHospital_(p); }
+    else { p.zone = act.cible || ''; out = repZone_(p); }
+    out.ok = true; out.activity = actSummary_(act); out.generatedAt = new Date().toISOString();
+    return out;
+  } catch (e) { return { ok: false, error: 'Calcul de la satisfaction impossible : ' + e.message }; }
+}
 /** Configuration d'une activité : enquêteurs inscrits, objectif commun, montant total à payer (administrateur et superviseurs affectés) ;
  *  superviseurs, affectations et effectif du personnel : administrateur seulement. */
 /** Téléphones des enquêteurs d'une activité : demandes en attente et téléphones autorisés (administrateur seulement). */
@@ -1927,10 +1941,17 @@ function repAgeBucket_(a) { a = Number(a); if (!isFinite(a) || a <= 0) return ''
 function repFilter_(ids, acts) {
   var all = periodsList_(), rg = [];
   (ids || []).forEach(function (id) { all.forEach(function (q) { if (q.id === String(id)) rg.push(q); }); });
-  return { ranges: rg, acts: (acts || []).map(String) };
+  var al = (acts || []).map(String), win = [];
+  if (al.length) activitiesRows_().forEach(function (a) { if (al.indexOf(String(a.id)) >= 0) win.push({ debut: a.debut || '', fin: a.fin || '9999-12-31' }); });
+  return { ranges: rg, acts: al, actWin: win };
 }
-function repKeep_(f, day, actId) {
-  if (f.acts.length && f.acts.indexOf(String(actId || '')) < 0) return false;
+/** free = formulaire en accès libre (personnel) : sans code QR, la réponse n'a pas d'identifiant d'activité ; elle est rattachée à l'activité par sa date (début – fin). */
+function repKeep_(f, day, actId, free) {
+  if (f.acts.length) {
+    if (actId) { if (f.acts.indexOf(String(actId)) < 0) return false; }
+    else if (free) { var inWin = false; (f.actWin || []).forEach(function (w) { if (day && (!w.debut || day >= w.debut) && day <= w.fin) inWin = true; }); if (!inWin) return false; }
+    else return false;
+  }
   if (f.ranges.length) { var ok = false; f.ranges.forEach(function (r) { if (day && day >= r.start && day <= r.end) ok = true; }); if (!ok) return false; }
   return true;
 }
@@ -1970,7 +1991,7 @@ function repSummarizeZone_(data, f, communes) {
   var sel = {};
   REP_CIBLES.forEach(function (d) {
     var names = data[d.key].names;
-    sel[d.key] = data[d.key].rows.filter(function (r) { return (!communes || !communes.length || communes.indexOf(r.com) >= 0) && repKeep_(f, r.day, r.act); });
+    sel[d.key] = data[d.key].rows.filter(function (r) { return (!communes || !communes.length || communes.indexOf(r.com) >= 0) && repKeep_(f, r.day, r.act, d.key === 'personnels'); });
     res.n[d.key] = sel[d.key].length;
   });
   var comSet = {};
@@ -2045,7 +2066,7 @@ function repZone_(p) {
   var demo = repDemoZone_(sel, main.communes), verb = repVerbatims_(sel);
   var byPeriod = [];
   if (f.ranges.length > 1) f.ranges.forEach(function (r) {
-    var s = repSummarizeZone_(data, { ranges: [r], acts: f.acts }, communes); delete s._sel;
+    var s = repSummarizeZone_(data, { ranges: [r], acts: f.acts, actWin: f.actWin }, communes); delete s._sel;
     byPeriod.push({ id: r.id, label: r.label, start: r.start, end: r.end, sum: repPct_(s) });
   });
   var cmp = null;
@@ -2090,7 +2111,7 @@ function repLoadHosp_(key, hospName) {
   return { rows: rows, texts: texts };
 }
 function repSummarizeHosp_(key, rows, f) {
-  var cfg = HOSP_CFG[key], sel = rows.filter(function (r) { return repKeep_(f, r.day, r.act); });
+  var cfg = HOSP_CFG[key], sel = rows.filter(function (r) { return repKeep_(f, r.day, r.act, key === 'personnel'); });
   function agg(list) {
     var cats = {}, items = {};
     cfg.cats.forEach(function (cat) {
@@ -2129,7 +2150,7 @@ function repHospital_(p) {
   function combined(s) { return repRound1_(repMean_(kk.map(function (k) { return s[k] && s[k].all ? s[k].all.o : null; }))); }
   res.combined = combined(res.cibles);
   if (f.ranges.length > 1) f.ranges.forEach(function (r) {
-    var fr = { ranges: [r], acts: f.acts }, s = {}; kk.forEach(function (k) { var x = repSummarizeHosp_(k, all[k].rows, fr); s[k] = { n: x.n, o: x.all.o, cats: x.all.cats, hospitalise: x.hospitalise ? x.hospitalise.o : null, ambulatoire: x.ambulatoire ? x.ambulatoire.o : null }; });
+    var fr = { ranges: [r], acts: f.acts, actWin: f.actWin }, s = {}; kk.forEach(function (k) { var x = repSummarizeHosp_(k, all[k].rows, fr); s[k] = { n: x.n, o: x.all.o, cats: x.all.cats, hospitalise: x.hospitalise ? x.hospitalise.o : null, ambulatoire: x.ambulatoire ? x.ambulatoire.o : null }; });
     res.byPeriod.push({ id: r.id, label: r.label, start: r.start, end: r.end, cibles: s, combined: repRound1_(repMean_(kk.map(function (k) { return s[k].o; }))) });
   });
   if (p.compare && p.compare.length) {

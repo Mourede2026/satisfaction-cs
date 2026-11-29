@@ -96,11 +96,13 @@
     <button class="alt" id="shBtn" onclick="exportPng(true)" style="display:none">📤 Partager l'image</button>
    </div>
   </div>
-  <div class="tabs" id="tabs"><button id="t-suivi" class="on" onclick="tab('suivi')">📈 Suivi</button><button id="t-rej" onclick="tab('rej')">🚫 Rejets</button><button id="t-tel" style="display:none" onclick="tab('tel')">📱 Téléphones</button><button id="t-pt" style="display:none" onclick="tab('pt')">📷 Par téléphone</button><button id="t-conf" onclick="tab('conf')">⚙️ Configuration</button></div>
+  <div class="tabs" id="tabs"><button id="t-suivi" class="on" onclick="tab('suivi')">📈 Suivi</button><button id="t-rej" onclick="tab('rej')">🚫 Rejets</button><button id="t-sat" onclick="tab('sat')">😊 Satisfaction</button><button id="t-tel" style="display:none" onclick="tab('tel')">📱 Téléphones</button><button id="t-pt" style="display:none" onclick="tab('pt')">📷 Par téléphone</button><button id="t-conf" onclick="tab('conf')">⚙️ Configuration</button></div>
 
   <div id="v-suivi"><div id="report"><div class="empty">Chargement…</div></div></div>
 
   <div id="v-rej" style="display:none"></div>
+
+  <div id="v-sat" style="display:none"></div>
 
   <div id="v-tel" style="display:none"></div>
 
@@ -111,6 +113,9 @@
 </main>
 <div id="toast"></div>
 <script src="config.js"></script>
+<script src="hlabels.js"></script>
+<script src="hz_textes.js"></script>
+<script src="rapport.js"></script>
 <script>
  var tok='', me=null, acts=[], cur='', data=null, cfg=null, timer=null, view='suivi';
  var COLORS=['#0f4c81','#e67e22','#1a9e5c','#8e44ad','#c0392b','#16a5b8','#d4ac0d','#7f8c8d','#e84393','#2e86c1','#6c5b3e','#52be80'];
@@ -150,11 +155,11 @@
    pick(cur);
   }).catch(function(e){err(e.message);});
  }
- function pick(id){cur=id;cfg=null;data=null;if(view==='conf')loadConf();else refresh(true);}
+ function pick(id){cur=id;cfg=null;data=null;sat=null;if(view==='conf')loadConf();else refresh(true);}
  function tab(v){
-  view=v;['suivi','rej','tel','pt','conf'].forEach(function(k){$('t-'+k).className=v===k?'on':'';$('v-'+k).style.display=v===k?'block':'none';});
+  view=v;['suivi','rej','sat','tel','pt','conf'].forEach(function(k){$('t-'+k).className=v===k?'on':'';$('v-'+k).style.display=v===k?'block':'none';});
   $('expBtn').style.display=$('shBtn').style.display=(v==='suivi')?'':'none';if(v==='suivi'&&!(navigator.canShare&&navigator.share))$('shBtn').style.display='none';
-  if(v==='conf'&&!cfg)loadConf();else if(v==='suivi')refresh(true);else if(v==='tel')drawTel();else if(v==='pt'){if(data)drawPT();else refresh(true);}else if(v==='rej'){if(data)drawRej();else refresh(true);}
+  if(v==='conf'&&!cfg)loadConf();else if(v==='suivi')refresh(true);else if(v==='sat')loadSat();else if(v==='tel')drawTel();else if(v==='pt'){if(data)drawPT();else refresh(true);}else if(v==='rej'){if(data)drawRej();else refresh(true);}
  }
  function refresh(manual){
   if(!cur)return;
@@ -415,6 +420,79 @@
     (cen.length?cen.map(function(x){return '<tr><td>'+esc(x.centre)+'</td>'+fk.map(function(f){var q=(x.cibles||{})[f];return '<td class="n">'+(q?num(q.valid)+' / '+num(q.total)+(q.rej?' <span class="pill p-bad">'+num(q.rej)+'</span>':''):'—')+'</td>';}).join('')+'</tr>';}).join(''):'<tr><td colspan="'+(1+fk.length)+'" class="empty">Aucun centre renseigné.</td></tr>')+'</tbody></table></div></div>';
   });
   if(!shown)h+='<div class="box"><div class="empty">Aucun téléphone n\'a encore envoyé de réponse.</div></div>';
+  box.innerHTML=h;
+ }
+
+ /* ---------- Satisfaction et description de la population (temps réel, par activité) ---------- */
+ var sat=null;
+ var SAT_LBL={usagers:'Usagers',personnels:'Personnel soignant',cogecs:'COGECS',personnel:'Personnel',communaute:'Communauté'};
+ function satColor(p){return p>=85?'#1a7f4b':p>=70?'#2e86c1':p>=50?'#e69f1b':'#c0392b';}
+ function satAppr(p){return p==null?'—':p>=85?'Très satisfaisant':p>=70?'Satisfaisant':p>=50?'Moyennement satisfaisant':'Insatisfaisant';}
+ function satCell(p){return p==null?'—':'<b>'+num(p,1)+' %</b>'+bar(p,satColor(p))+'<small style="color:#6b7280">'+satAppr(p)+'</small>';}
+ function loadSat(){
+  var box=$('v-sat');if(!cur){box.innerHTML='<div class="empty">Choisissez une activité.</div>';return;}
+  if(sat){drawSat();return;}
+  box.innerHTML='<div class="empty">Calcul de la satisfaction en cours…</div>';
+  api('suiviSatisfaction',{actId:cur}).then(function(r){sat=r;err('');if(view==='sat')drawSat();}).catch(function(e){box.innerHTML='<div class="empty">'+esc(e.message)+'</div>';});
+ }
+ function mergeCnt(list,key){var o={};list.forEach(function(x){var m=(x&&x[key])||{};Object.keys(m).forEach(function(k){o[k]=(o[k]||0)+m[k];});});return o;}
+ function distBox(title,obj){
+  var ks=Object.keys(obj||{}),tot=ks.reduce(function(a,k){return a+obj[k];},0);if(!tot)return '';
+  ks.sort(function(a,b){return obj[b]-obj[a];});ks=ks.slice(0,12);
+  try{
+   var spec={kind:'bar',horizontal:true,labels:ks.map(function(k){return k+' ('+obj[k]+')';}),values:ks.map(function(k){return Math.round(obj[k]/tot*1000)/10;}),mean:null,max:100};
+   var im=RapportDoc.chartImage(spec,640);
+   return '<div class="box" style="margin-top:10px"><h3 style="margin:0 0 6px;font-size:.95rem">'+esc(title)+' <small style="color:#6b7280">(n = '+num(tot)+')</small></h3><img src="'+im.url+'" alt="" style="max-width:100%;height:auto"><div><a class="no-export" download="'+slug(title)+'.png" href="'+im.url+'">⬇️ PNG</a></div></div>';
+  }catch(e){}
+  return '<div class="box" style="margin-top:10px"><h3 style="margin:0 0 6px;font-size:.95rem">'+esc(title)+'</h3><table><tbody>'+ks.map(function(k){var pc=obj[k]/tot*100;return '<tr><td>'+esc(k)+'</td><td class="n">'+num(obj[k])+'</td><td style="min-width:120px">'+bar(pc,'#0f4c81')+'<small>'+num(pc,1)+' %</small></td></tr>';}).join('')+'</tbody></table></div>';
+ }
+ /* Les figures du rapport Word (mêmes graphiques, même numérotation), calculées sur les données de l'activité */
+ function satFigures(r){
+  try{
+   var yr=String(new Date(r.generatedAt||Date.now()).getFullYear()),res;
+   if(r.level==='hopital')res=RapportHosp.build(r,{nomHopital:r.hopital||'',edition:yr,statut:'brouillon'});
+   else res=RapportZone.build(r,{zone:r.zone||'',nomZone:r.zone||'',edition:yr,statut:'brouillon'});
+   var ch=res.model.blocks.filter(function(x){return x.t==='chart';});
+   if(!ch.length)return '<div class="empty">Aucune figure disponible : pas encore assez de réponses.</div>';
+   function card(x){var im=RapportDoc.chartImage(x.spec,900);return '<div class="box" style="margin-top:10px"><img src="'+im.url+'" alt="" style="max-width:100%;height:auto"><div style="font-size:.82rem;color:#374151;margin-top:4px"><b>Figure '+x.no+' :</b> '+esc(x.caption)+' <a class="no-export" style="margin-left:8px" download="figure_'+x.no+'.png" href="'+im.url+'">⬇️ PNG</a></div></div>';}
+   var main=ch.filter(function(x){return !/, commune d/i.test(x.caption);}),com=ch.filter(function(x){return /, commune d/i.test(x.caption);});
+   return main.map(card).join('')+(com.length?'<details style="margin-top:10px"><summary><b>Graphiques par commune ('+com.length+')</b></summary>'+com.map(card).join('')+'</details>':'');
+  }catch(e){return '<div class="empty">Graphiques indisponibles : '+esc(e.message)+'</div>';}
+ }
+ function demoBlock(lbl,n,ageMoy,parts){
+  var h='<div class="sec"><div class="secHead"><h2>'+esc(lbl)+' — description de la population</h2></div><p class="hint"><b>'+num(n)+'</b> répondant(s)'+(ageMoy!=null?' · âge moyen <b>'+num(ageMoy,1)+' ans</b>':'')+'</p>';
+  var b=parts.map(function(x){return distBox(x[0],x[1]);}).join('');
+  return h+(b||'<div class="empty">Pas encore de réponse.</div>')+'</div>';
+ }
+ function ageMoyenne(list){var s=0,w=0;list.forEach(function(x){if(x&&x.ageMoy!=null&&x.n){s+=x.ageMoy*x.n;w+=x.n;}});return w?s/w:null;}
+ function drawSat(){
+  var box=$('v-sat'),r=sat;if(!r){box.innerHTML='<div class="empty">Chargement…</div>';return;}
+  var h='<h1>Satisfaction et population enquêtée</h1><p class="sub">'+esc(r.activity.name)+' · calculé en temps réel au '+frDT(r.generatedAt)+'</p>';
+  h+='<div class="box no-export"><div class="row"><button class="alt" onclick="sat=null;loadSat()">↻ Recalculer</button><button class="alt" onclick="exportSectionImg(\'v-sat\',\'satisfaction\',this)">📷 Image de la page</button></div><p class="hint">Mêmes calculs que le rapport : score par domaine (0 à 100 %), moyenne par cible puis moyenne des cibles. Barème : très satisfaisant ≥ 85 % · satisfaisant 70–84,9 % · moyennement satisfaisant 50–69,9 % · insatisfaisant &lt; 50 %.</p></div>';
+  if(r.level==='hopital'){
+   var ks=['usagers','personnel','communaute'],C=r.cibles||{},tn=ks.reduce(function(a,k){return a+((C[k]&&C[k].n)||0);},0);
+   h+='<div class="sec" id="sat-glob"><div class="secHead"><h2>Satisfaction globale — '+esc(r.hopital||'hôpital')+'</h2></div><div class="kpis"><div class="kpi"><b>'+(r.combined!=null?num(r.combined,1)+' %':'—')+'</b><span>Score global (moyenne des cibles)</span></div><div class="kpi"><b>'+num(tn)+'</b><span>Questionnaires analysés</span></div></div>'+
+    '<div class="scroll"><table><thead><tr><th>Cible</th><th class="n">Réponses</th><th style="min-width:170px">Satisfaction</th></tr></thead><tbody>'+ks.map(function(k){var x=C[k];return '<tr><td>'+SAT_LBL[k]+'</td><td class="n">'+num(x?x.n:0)+'</td><td>'+satCell(x&&x.all?x.all.o:null)+'</td></tr>';}).join('')+'</tbody></table></div></div>'
+   h+='<div class="sec" id="sat-figs"><div class="secHead"><h2>📊 Graphiques du rapport</h2><button class="alt no-export secImgBtn" onclick="exportSectionImg(\'sat-figs\',\'satisfaction_graphiques\',this)">📷 Image</button></div>'+satFigures(r)+'</div>';
+   ks.forEach(function(k){var x=C[k];if(!x||!x.n)return;
+    h+='<div class="sec" id="sat-'+k+'"><div class="secHead"><h2>'+SAT_LBL[k]+' — satisfaction par rubrique</h2><button class="alt no-export secImgBtn" onclick="exportSectionImg(\'sat-'+k+'\',\'satisfaction_'+k+'\',this)">📷 Image</button></div>'+
+     '<div class="scroll"><table><thead><tr><th>Rubrique</th><th style="min-width:170px">Satisfaction</th></tr></thead><tbody>'+(x.cats||[]).map(function(n){return '<tr><td>'+esc(n)+'</td><td>'+satCell((x.all.cats||{})[n])+'</td></tr>';}).join('')+'</tbody></table></div>'+
+     (k==='usagers'&&x.hospitalise&&x.ambulatoire?'<p class="hint">Hospitalisés ('+num(x.hospitalise.n)+') : <b>'+(x.hospitalise.o!=null?num(x.hospitalise.o,1)+' %':'—')+'</b> · Ambulatoires ('+num(x.ambulatoire.n)+') : <b>'+(x.ambulatoire.o!=null?num(x.ambulatoire.o,1)+' %':'—')+'</b></p>':'')+
+     demoBlock(SAT_LBL[k],x.demo?x.demo.n:0,x.demo?x.demo.ageMoy:null,[['Sexe',(x.demo||{}).sexe],['Tranche d\'âge',(x.demo||{}).age],['Profession',(x.demo||{}).profession],['Niveau d\'instruction',(x.demo||{}).instruction],['Provenance',(x.demo||{}).provenance]])+'</div>';});
+  }else{
+   var ks=['usagers','personnels','cogecs'],Z=(r.main&&r.main.zone)||{},N=(r.main&&r.main.n)||{},tn=ks.reduce(function(a,k){return a+(N[k]||0);},0),D=r.domains||{};
+   h+='<div class="sec" id="sat-glob"><div class="secHead"><h2>Satisfaction globale — '+esc(r.zone||r.activity.cible||'zone')+'</h2><button class="alt no-export secImgBtn" onclick="exportSectionImg(\'sat-glob\',\'satisfaction_globale\',this)">📷 Image</button></div><div class="kpis"><div class="kpi"><b>'+(Z.combined!=null?num(Z.combined,1)+' %':'—')+'</b><span>Score global (moyenne des cibles)</span></div><div class="kpi"><b>'+num(tn)+'</b><span>Questionnaires analysés</span></div><div class="kpi"><b>'+num((r.communes||[]).length)+'</b><span>Communes couvertes</span></div></div>'+
+    '<div class="scroll"><table><thead><tr><th>Cible</th><th class="n">Réponses</th><th style="min-width:170px">Satisfaction</th></tr></thead><tbody>'+ks.map(function(k){return '<tr><td>'+SAT_LBL[k]+'</td><td class="n">'+num(N[k]||0)+'</td><td>'+satCell(Z[k]?Z[k].o:null)+'</td></tr>';}).join('')+'</tbody></table></div></div>'
+   h+='<div class="sec" id="sat-figs"><div class="secHead"><h2>📊 Graphiques du rapport</h2><button class="alt no-export secImgBtn" onclick="exportSectionImg(\'sat-figs\',\'satisfaction_graphiques\',this)">📷 Image</button></div>'+satFigures(r)+'</div>';
+   ks.forEach(function(k){if(!N[k])return;
+    h+='<div class="sec" id="sat-'+k+'"><div class="secHead"><h2>'+SAT_LBL[k]+' — satisfaction par domaine</h2><button class="alt no-export secImgBtn" onclick="exportSectionImg(\'sat-'+k+'\',\'satisfaction_'+k+'\',this)">📷 Image</button></div>'+
+     '<div class="scroll"><table><thead><tr><th>Domaine</th><th style="min-width:170px">Satisfaction</th></tr></thead><tbody>'+(D[k]||[]).map(function(n){return '<tr><td>'+esc(n)+'</td><td>'+satCell((Z[k].d||{})[n])+'</td></tr>';}).join('')+'</tbody></table></div>'+
+     (function(){var dm=(r.demo||{})[k]||{},L=Object.keys(dm).map(function(c){return dm[c];});
+      return demoBlock(SAT_LBL[k],N[k],ageMoyenne(L),[['Sexe',mergeCnt(L,'sexe')],['Tranche d\'âge',mergeCnt(L,'age')],['Niveau de scolarité',mergeCnt(L,'scolarite')],['Profession',mergeCnt(L,'profession')]]);})()+'</div>';});
+   var bc=r.main.byCommune||{},cl=(r.communes||[]);
+   if(cl.length)h+='<div class="sec" id="sat-com"><div class="secHead"><h2>Satisfaction par commune</h2><button class="alt no-export secImgBtn" onclick="exportSectionImg(\'sat-com\',\'satisfaction_communes\',this)">📷 Image</button></div><div class="scroll"><table><thead><tr><th>Commune</th>'+ks.map(function(k){return '<th class="n">'+SAT_LBL[k]+'</th>';}).join('')+'<th style="min-width:150px">Toutes cibles</th></tr></thead><tbody>'+cl.map(function(c){var x=bc[c]||{};return '<tr><td>'+esc(c)+'</td>'+ks.map(function(k){return '<td class="n">'+(x[k]&&x[k].n?num(x[k].n)+'<br><small>'+(x[k].o!=null?num(x[k].o,1)+' %':'—')+'</small>':'—')+'</td>';}).join('')+'<td>'+satCell(x.combined)+'</td></tr>';}).join('')+'</tbody></table></div></div>';
+  }
+  h+='<div class="foot">Généré le '+frDT(r.generatedAt)+' · Satisfaction en temps réel</div>';
   box.innerHTML=h;
  }
 
