@@ -1096,6 +1096,37 @@
       var s = frame(title, null);
       s.addText(items.map(function (t) { return { text: shortT(t, 700), options: { breakLine: true } }; }), { x: 0.9, y: 1.3, w: W - 1.8, h: 5.5, fontFace: AR, fontSize: 16, color: '1F2937', valign: 'top', paraSpaceAfter: 12, lineSpacingMultiple: 1.3, align: 'justify', fit: 'shrink' });
     }
+    /* v47 : textes longs répartis sur plusieurs diapositives (cadre conceptuel, cadre d'étude) */
+    function longText(title, box, paras, sz) {
+      var chunks = [], cur = [], len = 0;
+      (paras || []).forEach(function (t) {
+        t = plain(t).trim(); if (!t) return;
+        var parts = t.length > 850 ? (t.match(/[^.!?]+[.!?]+\s*|[^.!?]+$/g) || [t]) : [t], acc = '';
+        parts.forEach(function (q) { if (acc && (acc + q).length > 850) { if (len + acc.length > 1000 && cur.length) { chunks.push(cur); cur = []; len = 0; } cur.push(acc.trim()); len += acc.length; acc = ''; } acc += q; });
+        if (acc) { if (len + acc.length > 1000 && cur.length) { chunks.push(cur); cur = []; len = 0; } cur.push(acc.trim()); len += acc.length; }
+      });
+      if (cur.length) chunks.push(cur);
+      chunks.forEach(function (ch, k) {
+        var s = frame(title, box ? box + (chunks.length > 1 ? ' (' + (k + 1) + '/' + chunks.length + ')' : '') : null, 11.5);
+        s.addText(ch.map(function (t) { return { text: t, options: { breakLine: true } }; }), { x: 0.9, y: box ? 1.9 : 1.3, w: W - 1.8, h: box ? 4.9 : 5.5, fontFace: AR, fontSize: sz || 15, color: '1F2937', valign: 'top', paraSpaceAfter: 10, lineSpacingMultiple: 1.2, align: 'left', fit: 'shrink' });
+      });
+    }
+    function imgSlide(title, caption, data) {
+      var si = frame(title, caption, 10.5); try { si.addImage({ data: data, x: 2.2, y: 1.85, w: W - 4.4, h: 4.9, sizing: { type: 'contain', w: W - 4.4, h: 4.9 } }); } catch (er) {}
+    }
+    function richSection(title, i0, blocks) {
+      var j = i0 + 1, paras = [], box = null;
+      function flush() { if (paras.length) { longText(title, box, paras); paras = []; } }
+      while (j < blocks.length && blocks[j].t !== 'h1') {
+        var y = blocks[j];
+        if (y.t === 'h2' || y.t === 'h3') { flush(); box = y.text.replace(/^[\d.]+\s*/, ''); }
+        else if (y.t === 'p') paras.push(y.text);
+        else if (y.t === 'ul') y.items.forEach(function (t) { paras.push('• ' + t); });
+        else if (y.t === 'image') { flush(); imgSlide(title, y.caption, y.src); }
+        j++;
+      }
+      flush(); return j;
+    }
     function chartSlide(title, spec, box) {
       var s = frame(title, box || title);
       var labels = spec.labels.slice(), values = spec.values ? spec.values.slice() : null;
@@ -1138,9 +1169,14 @@
       textSlide('Introduction', [sub(T.intro1 || '').split('. ').slice(0, 4).join('. ') + '.', "L'Hôpital de zone de " + c.nm + ' a initié, pour le compte de l’année ' + Y + ', une enquête de satisfaction des clients afin de prouver scientifiquement les faiblesses et les domaines de soins à améliorer pour le bien-être des populations.']);
       if (root.CADRE_IMG && root.CADRE_IMG.hopital) { var scc = frame('Chaîne de production de la satisfaction', null); try { scc.addImage({ data: root.CADRE_IMG.hopital, x: 1.6, y: 1.5, w: W - 3.2, h: 5.2, sizing: { type: 'contain', w: W - 3.2, h: 5.2 } }); } catch (er) {} }
       else textSlide('Cadre conceptuel', (T.cadre || []).filter(function (x) { return x.t === 'p'; }).slice(0, 4).map(function (x) { return sub(x.text); }));
+      if (root.CADRE_IMG && root.CADRE_IMG.hopital && (T.cadre || []).length) longText('Cadre conceptuel', 'Description du cadre conceptuel', (T.cadre || []).filter(function (x) { return x.t === 'p'; }).map(function (x) { return sub(x.text); }));
       divider('Objectifs');
       bullets('Objectifs', ['**Objectif général :** Evaluer la satisfaction des usagers à l’' + HZ + ' en ' + Y + '.', 'Déterminer le niveau de satisfaction des usagers (hospitalisés, ambulatoires et des communautés environnantes) sur les prestations de soins à l’' + HZ + ' ;', 'Déterminer les domaines d’insatisfaction des usagers ;', 'Analyser les variations de satisfaction dans le temps ;', 'Proposer des approches d’amélioration de la satisfaction.'], 16);
       divider('Méthodes');
+      if (P.presZone) longText('Cadre d’étude', 'Présentation de la zone sanitaire ' + c.zone, String(P.presZone).split(/\n+/));
+      var cmz = u8(P.carte); if (cmz) imgSlide('Cadre d’étude', 'Carte géographique de la Zone Sanitaire ' + c.zone, cmz);
+      if (P.presHopital) longText('Cadre d’étude', 'Présentation de l’hôpital de zone ' + c.zone, String(P.presHopital).split(/\n+/));
+      var phz = u8(P.photo); if (phz) imgSlide('Cadre d’étude', 'Hôpital de zone de ' + c.nm, phz);
       var sz = frame('Méthodes', 'Présentation de l’' + HZ, 8);
       sz.addText([P.superficie ? 'Superficie : ' + P.superficie : '', P.population ? 'Population estimée : ' + P.population + ' habitants' + (B.density(P).dens ? ' (densité : ' + B.fN(B.density(P).dens) + ' hab./km²)' : '') : '', P.populationCible ? 'Population cible : ' + P.populationCible : '', P.nbFsPub ? P.nbFsPub + ' formations sanitaires publiques' + (P.nbFsPriv ? ' et ' + P.nbFsPriv + ' privées' : '') : '', 'Hôpital de première référence pour la zone sanitaire ' + c.zone].filter(Boolean).map(function (t) { return { text: t, options: { bullet: true, breakLine: true } }; }), { x: 0.8, y: 1.9, w: 5.8, h: 4.6, fontFace: AR, fontSize: 16, color: '1F2937', valign: 'top', paraSpaceAfter: 10 });
       var cm = u8(P.carte); if (cm) { try { sz.addImage({ data: cm, x: 7.0, y: 1.9, w: 5.6, h: 4.7, sizing: { type: 'contain', w: 5.6, h: 4.7 } }); } catch (er) {} }
@@ -1221,6 +1257,7 @@
         section = noAcc(x.text.replace(/^Résultats.*$/, 'Résultats').replace(/^Méthodologie$/, 'Méthodes'));
         if (x.text === 'Recommandations') { bullets('Suggestions / recommandations', res.recos, 16); continue; }
         if (x.text === 'Annexes') break;
+        if (/^(Cadre conceptuel|Cadre d['’]étude)$/.test(x.text)) { i = richSection(x.text, i, blocks) - 1; continue; }
         if (TXT[x.text]) {
           var items = [], j = i + 1;
           while (j < blocks.length && blocks[j].t !== 'h1') { var y = blocks[j]; if (y.t === 'ul') items = items.concat(y.items); else if (y.t === 'p' && items.length < 10) items.push(y.text.split('\n')[0]); j++; }
