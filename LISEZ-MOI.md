@@ -1,3 +1,7 @@
+# Version v50 — nouveautés
+- **Rapports → onglet « 5. Avancement »** : tableau d'avancement présenté **commune par commune** (1re, 2e, 3e commune), avec usagers / personnel / COGECS par centre, situation 🟢 complet · 🟠 incomplet · 🔴 aucune enquête, liste des **centres jamais enquêtés**, et **une image par commune** (📷 télécharger, 📤 partager, ou toutes d'un coup) à envoyer au commanditaire.
+- Mise à jour : remplacer `Code.gs` (nouvelle version du déploiement) et déposer `AdminRapport.html` et `sw.js` sur GitHub (cache `sat-v50`).
+
 # Version v49 — nouveautés
 - **Panneau latéral gauche** (`sidebar.js`) sur les pages d'administration : apparaît après la connexion, rubriques selon le niveau du compte.
 - **Comptabilité** : bouton « Déjà payé » (montant et date libres) ; **Suivi** : niveau de paiement par enquêteur ; **Tableau de bord** : onglet « Paiements » par activité.

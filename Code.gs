@@ -2128,8 +2128,13 @@ function repZone_(p) {
     cmp = { labels: f2.ranges.map(function (r) { return r.label; }), sum: repPct_(s2) };
   }
   delete main._sel; repPct_(main);
+  // Registre complet des centres par commune (y compris ceux sans aucune réponse) pour le tableau d'avancement
+  var regCom = communes.length ? communes.slice() : Object.keys(STRUCTURE_COMMUNE).map(function (s) { return STRUCTURE_COMMUNE[s]; }).filter(function (c, i, a) { return a.indexOf(c) === i; });
+  var registre = {}; regCom.forEach(function (cn) { registre[cn] = []; });
+  Object.keys(STRUCTURE_COMMUNE).forEach(function (s) { var cn = STRUCTURE_COMMUNE[s]; if (registre[cn]) registre[cn].push(s); });
+  Object.keys(registre).forEach(function (cn) { registre[cn].sort(function (a, b) { return String(a).localeCompare(String(b), 'fr'); }); });
   var domains = {}; REP_CIBLES.forEach(function (d) { domains[d.key] = data[d.key].names; });
-  return { level: 'zone', zone: p.zone || '', communes: main.communes, domains: domains, main: main, demo: demo, verbatims: verb, byPeriod: byPeriod, compare: cmp,
+  return { level: 'zone', zone: p.zone || '', registre: registre, communes: main.communes, domains: domains, main: main, demo: demo, verbatims: verb, byPeriod: byPeriod, compare: cmp,
     periodLabels: f.ranges.map(function (r) { return r.label; }), start: f.ranges.length ? f.ranges.map(function (r) { return r.start; }).sort()[0] : '', end: f.ranges.length ? f.ranges.map(function (r) { return r.end; }).sort().pop() : '' };
 }
 /** Hôpital : score par rubrique et par question, usagers (hospitalisés / ambulatoires), personnel, communauté. */

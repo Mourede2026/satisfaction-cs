@@ -3,6 +3,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Administration - Rapports et présentations</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
 <script src="pptxgen.bundle.js"></script>
 <script>if(!window.PptxGenJS){['https://cdnjs.cloudflare.com/ajax/libs/pptxgenjs/3.12.0/pptxgen.bundle.js','https://cdn.jsdelivr.net/npm/pptxgenjs@3.12.0/dist/pptxgen.bundle.js'].forEach(function(u){document.write('<scr'+'ipt src="'+u+'"><\/scr'+'ipt>');});}</script>
 <style>
@@ -46,6 +47,13 @@
  .rp{font-size:.9rem;line-height:1.5}.rp h2{font-size:1.15rem;margin:22px 0 6px;border-bottom:2px solid var(--brand);padding-bottom:3px}.rp h3{font-size:1rem;margin:16px 0 4px}.rp h4{font-size:.95rem;margin:12px 0 3px;color:#1f2937}.rp h5{font-size:.9rem;margin:10px 0 2px;color:var(--brand)}
  .rp p{margin:5px 0;text-align:justify}.rp .cover{text-align:center;padding:16px 0 20px;border-bottom:1px solid #e5e7eb}.rp .ct{font-size:1.25rem;font-weight:700;color:var(--brand)}.rp .cs{margin:6px 0}.rp .cm{font-size:.8rem;color:#6b7280}.rp .dr{display:inline-block;margin-top:8px;background:#fdecea;color:#c0392b;font-weight:700;padding:4px 10px;border-radius:8px;font-size:.8rem}
  .rp .cap{font-weight:700;color:var(--brand);font-size:.8rem;margin:10px 0 3px}.rp .tw{overflow-x:auto}.rp table{border-collapse:collapse;width:100%;font-size:.8rem}.rp th{background:var(--brand);color:#fff;padding:4px 6px}.rp td{border:1px solid #d6dde5;padding:3px 6px}.rp td.n{text-align:center}.rp tr.lb td{background:#e8f0f8;font-weight:700}.rp .fg{text-align:center}.rp .fg img{max-width:100%}.rp .fg .cap{text-align:center}
+ .pcard{border:1px solid #d6dde5;border-radius:14px;background:#fff;margin-top:14px;overflow:hidden}
+ .pcard .ph{background:var(--brand);color:#fff;padding:12px 14px}.pcard .ph b{display:block;font-size:1.05rem}.pcard .ph span{font-size:.78rem;opacity:.9}
+ .pcard .pb{padding:10px 12px}.pcard .pf{padding:6px 12px 10px;font-size:.72rem;color:#6b7280}
+ .pcard table.pg td.na{background:#fdecea;color:#c0392b;font-weight:700}.pcard table.pg td.part{background:#fff4e0;color:#b26a00;font-weight:600}.pcard table.pg td.full{background:#e6f6ee;color:#1a7f4b;font-weight:600}
+ .pcard .alerte{background:#fdecea;border-left:4px solid #c0392b;border-radius:8px;padding:8px 10px;font-size:.85rem;margin-top:8px;color:#7a1f16}.pcard .okbox{background:#e6f6ee;border-left:4px solid #2e9e5b;border-radius:8px;padding:8px 10px;font-size:.85rem;margin-top:8px;color:#1a5c38}
+ .pcard table.pg{table-layout:fixed;font-size:.72rem}.pcard table.pg th,.pcard table.pg td{padding:5px 3px;word-break:break-word}.pcard table.pg th{word-break:normal;font-size:.66rem}.pcard table.pg th:nth-child(1){width:27%}.pcard table.pg th:nth-child(2){width:17%}.pcard table.pg th:nth-child(3){width:17%}.pcard table.pg th:nth-child(4){width:15%}.pcard table.pg th:nth-child(5){width:24%}.pcard .stat div{padding:6px 9px;font-size:.74rem}.pcard .stat b{font-size:1.05rem}
+ .pcard small.mq{display:block;font-weight:400;font-size:.7rem;opacity:.9}
 </style>
 </head><body>
 <header><h1>📑 Rapports et présentations</h1>
@@ -326,17 +334,68 @@
    drawProgress();drawPreview();if(manual)toast('Données actualisées : voir « Avancement » et « Aperçu ».');
   }).catch(function(e){$('state').textContent='';toast(e.message,5000);}).then(function(){busy=false;});
  }
+ var PROG=[];
+ function progSave(blob,name){var a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(function(){URL.revokeObjectURL(a.href);a.remove();},1500);}
+ function progCapture(i){
+  var el=$('pc-'+i),c=PROG[i];
+  return html2canvas(el,{scale:2,backgroundColor:'#ffffff',useCORS:true,windowWidth:Math.max(640,el.offsetWidth)}).then(function(cv){
+   return new Promise(function(res){cv.toBlob(function(b){res({blob:b,name:'Avancement_'+slug((R&&R.structure)||'zone')+'_'+(i+1)+'_'+slug(c.name)+'_'+new Date(DATA.generatedAt).toISOString().slice(0,10)+'.png',title:'Avancement de la collecte — commune '+c.name});},'image/png');});
+  });
+ }
+ function progImg(i,share,btn){
+  if(typeof html2canvas==='undefined'){toast("Bibliothèque d'export non chargée (connexion Internet requise).",4500);return;}
+  var old=btn.textContent;btn.disabled=true;btn.textContent='Création…';
+  progCapture(i).then(function(x){
+   btn.disabled=false;btn.textContent=old;
+   if(share){try{var f=new File([x.blob],x.name,{type:'image/png'});if(navigator.canShare&&navigator.canShare({files:[f]})){navigator.share({files:[f],title:x.title}).catch(function(){});return;}}catch(e){}toast('Partage direct impossible ici : l\'image est téléchargée.',3500);}
+   progSave(x.blob,x.name);
+  }).catch(function(e){btn.disabled=false;btn.textContent=old;toast('Image impossible : '+(e&&e.message||e),4500);});
+ }
+ function progAll(){
+  if(typeof html2canvas==='undefined'){toast("Bibliothèque d'export non chargée (connexion Internet requise).",4500);return;}
+  toast('Création des images…',2500);var p=Promise.resolve();
+  PROG.forEach(function(c,i){p=p.then(function(){return progCapture(i).then(function(x){progSave(x.blob,x.name);return new Promise(function(r){setTimeout(r,700);});});});});
+  p.then(function(){toast(PROG.length+' image(s) téléchargée(s).');}).catch(function(e){toast('Image impossible : '+(e&&e.message||e),4500);});
+ }
  function drawProgress(){
   var d=DATA,h='';
   if(d.level==='zone'){
-   var z=RapportZone.ctx(d,buildParams()),q=z.quota,n=z.n,tot=0,tgt=0;
-   z.fs.forEach(function(s){var u=(z.main.byStructure[s].usagers||{}).n||0;tot+=Math.min(u,q);tgt+=q;});
-   var pct=tgt?Math.round(tot/tgt*100):0;
-   h+='<div class="stat"><div><b>'+(n.usagers||0)+'</b>usagers</div><div><b>'+(n.personnels||0)+'</b>personnel</div><div><b>'+(n.cogecs||0)+'</b>COGECS</div><div><b>'+z.fs.length+'</b>centres</div><div><b>'+pct+' %</b>des '+q+' usagers par centre</div></div><div class="bar"><i style="width:'+pct+'%"></i></div>';
-   h+='<table class="pg"><tr><th>Centre de santé</th><th>Commune</th><th>Usagers / '+q+'</th><th>Personnel</th><th>COGECS</th><th>Score global</th></tr>';
-   z.fs.forEach(function(s){var g=z.main.byStructure[s],u=(g.usagers||{}).n||0;h+='<tr><td>'+esc(s)+'</td><td>'+esc(g.commune)+'</td><td class="'+(u>=q?'ok':'low')+'">'+u+'</td><td>'+((g.personnels||{}).n||0)+'</td><td>'+((g.cogecs||{}).n||0)+'</td><td>'+RapportBase.f1(g.combined)+'</td></tr>';});
-   h+='</table>';
-   if(!z.fs.length)h='<p class="hint">Aucune réponse trouvée pour ce périmètre (vérifiez la zone, les périodes ou les activités cochées).</p>';
+   var bp=buildParams(),q=Number(bp.quotaUsagers||60)||60,bs=(d.main&&d.main.byStructure)||{},reg=d.registre||null,byCom={};
+   Object.keys(bs).forEach(function(s){var c=bs[s].commune||'—';(byCom[c]=byCom[c]||[]).push(s);});
+   var names=reg?Object.keys(reg):Object.keys(byCom);
+   Object.keys(byCom).forEach(function(c){if(names.indexOf(c)<0)names.push(c);});
+   var fr=function(x,y){return String(x).localeCompare(String(y),'fr');};
+   names.sort(fr);
+   PROG=names.map(function(cn){
+    var list=((reg&&reg[cn])||[]).slice();(byCom[cn]||[]).forEach(function(s){if(list.indexOf(s)<0)list.push(s);});list.sort(fr);
+    var rows=list.map(function(s){var g=bs[s]||{},u=(g.usagers||{}).n||0,p=(g.personnels||{}).n||0,c=(g.cogecs||{}).n||0,st=(u+p+c===0)?'none':(u>=q&&p>0&&c>0)?'full':'part',mq=[];
+     if(u<q)mq.push((q-u)+' usager'+(q-u>1?'s':''));if(!p)mq.push('personnel');if(!c)mq.push('COGECS');
+     return {name:s,u:u,p:p,c:c,st:st,mq:mq};});
+    var tu=0,tp=0,tc=0,got=0;rows.forEach(function(r){tu+=r.u;tp+=r.p;tc+=r.c;got+=Math.min(r.u,q);});
+    var tgt=rows.length*q;
+    return {name:cn,rows:rows,tu:tu,tp:tp,tc:tc,pct:tgt?Math.round(got/tgt*100):0,none:rows.filter(function(r){return r.st==='none';}),full:rows.filter(function(r){return r.st==='full';}).length,seen:rows.filter(function(r){return r.st!=='none';}).length};
+   });
+   if(!PROG.length||!PROG.some(function(c){return c.tu+c.tp+c.tc>0;})){$('prog').innerHTML='<p class="hint">Aucune réponse trouvée pour ce périmètre (vérifiez la zone, les périodes ou les activités cochées).</p>';return;}
+   var zu=0,zp=0,zc=0,zn=0,zs=0,zg=0,zt=0;PROG.forEach(function(c){zu+=c.tu;zp+=c.tp;zc+=c.tc;zn+=c.none.length;zs+=c.rows.length;c.rows.forEach(function(r){zg+=Math.min(r.u,q);});});zt=zs*q;
+   var zpct=zt?Math.round(zg/zt*100):0,when=new Date(d.generatedAt).toLocaleString('fr-FR'),zone=R.structure||d.zone||'',per=($('f-periode').value||'').trim()||((d.periodLabels||[]).join(', '));
+   h+='<div class="stat"><div><b>'+zu+'</b>usagers</div><div><b>'+zp+'</b>personnel</div><div><b>'+zc+'</b>COGECS</div><div><b>'+zs+'</b>centres</div><div><b>'+zn+'</b>sans aucune enquête</div><div><b>'+zpct+' %</b>des '+q+' usagers par centre</div></div><div class="bar"><i style="width:'+zpct+'%"></i></div>';
+   if(!reg)h+='<p class="hint" style="color:#b26a00">⚠️ Pour voir aussi les centres qui n\'ont pas du tout été enquêtés, remplacez Code.gs dans Apps Script et déployez une nouvelle version.</p>';
+   h+='<div class="row"><button class="pri" onclick="progAll()">📷 Télécharger les images de toutes les communes</button></div>';
+   var ord=['1re','2e','3e','4e','5e','6e','7e','8e','9e'];
+   PROG.forEach(function(c,i){
+    var ico=function(n,full){return n>0?'✅ '+n:'❌ 0';};
+    h+='<div class="row" style="margin-top:16px"><b style="color:var(--brand)">'+(ord[i]||(i+1)+'e')+' commune : '+esc(c.name)+'</b><button class="alt" onclick="progImg('+i+',false,this)">📷 Image</button><button class="alt" onclick="progImg('+i+',true,this)">📤 Partager</button></div>';
+    h+='<div class="pcard" id="pc-'+i+'"><div class="ph"><b>📍 '+(ord[i]||(i+1)+'e')+' commune : '+esc(c.name)+'</b><span>Avancement de la collecte — '+esc(zone)+(per?' — '+esc(per):'')+'</span></div><div class="pb">';
+    h+='<div class="stat"><div><b>'+c.tu+'</b>usagers</div><div><b>'+c.tp+'</b>personnel</div><div><b>'+c.tc+'</b>COGECS</div><div><b>'+c.seen+' / '+c.rows.length+'</b>centres enquêtés</div><div><b>'+c.pct+' %</b>quota usagers ('+q+'/centre)</div></div><div class="bar"><i style="width:'+c.pct+'%"></i></div>';
+    h+='<table class="pg"><tr><th>Centre de santé</th><th>Usagers / '+q+'</th><th>Pers.</th><th>COGECS</th><th>Situation</th></tr>';
+    c.rows.forEach(function(r){
+     var sit=r.st==='none'?'🔴 Aucune enquête':r.st==='full'?'🟢 Complet':'🟠 Incomplet<small class="mq">Manque : '+esc(r.mq.join(', '))+'</small>';
+     h+='<tr><td>'+esc(r.name)+'</td><td class="'+(r.u>=q?'full':r.u>0?'part':'na')+'">'+(r.u>=q?'✅ ':r.u>0?'🟠 ':'❌ ')+r.u+'</td><td class="'+(r.p?'full':'na')+'">'+ico(r.p)+'</td><td class="'+(r.c?'full':'na')+'">'+ico(r.c)+'</td><td class="'+(r.st==='full'?'full':r.st==='part'?'part':'na')+'">'+sit+'</td></tr>';
+    });
+    h+='</table>';
+    h+=c.none.length?'<div class="alerte">🔴 <b>'+c.none.length+' centre'+(c.none.length>1?'s':'')+' sans aucune enquête</b> (ni usagers, ni personnel, ni COGECS) : '+esc(c.none.map(function(r){return r.name;}).join(', '))+'</div>':'<div class="okbox">✅ Tous les centres de la commune ont été touchés par la collecte.</div>';
+    h+='</div><div class="pf">Données du '+esc(when)+' · 🟢 complet (quota usagers + personnel + COGECS) · 🟠 incomplet · 🔴 aucune enquête</div></div>';
+   });
   }else{
    h+='<div class="stat">'+['usagers','personnel','communaute'].map(function(k){return '<div><b>'+(d.cibles[k]?d.cibles[k].n:0)+'</b>'+({usagers:'usagers',personnel:'personnel',communaute:'communauté'})[k]+'</div>';}).join('')+'<div><b>'+RapportBase.f1(d.combined)+' %</b>score global provisoire</div></div>';
    if(!(d.cibles.usagers.n+d.cibles.personnel.n+d.cibles.communaute.n))h='<p class="hint">Aucune réponse trouvée pour cet hôpital sur ce périmètre.</p>';
