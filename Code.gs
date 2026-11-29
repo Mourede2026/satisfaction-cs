@@ -87,6 +87,7 @@ function doPost(e) {
     else if (action === "setActivityActive") out = handleSetActivityActive(d.token, d.id, d.active);
     else if (action === "deleteActivity") out = handleDeleteActivity(d.token, d.id);
     else if (action === "getDashboardData") out = getDashboardData(d.token, d.filter);
+    else if (action === "getGeoPoints") out = getGeoPoints_(d.token);
     else if (action === "reportOptions") out = repOptions_(d.token);
     else if (action === "reportData") out = repData_(d.token, d.params);
     else if (action === "reportList") out = repList_(d.token);
@@ -138,6 +139,7 @@ function appendRecord_(sheetName, data, keyColumnName) {
     var cols_ = [DATE_COLUMN]; if (data[ACT_COL]) cols_.push(ACT_COL, ACT_ID_COL); if (data[ENQ_ID_COL]) cols_.push(ENQ_ID_COL, ENQ_NUM_COL);
     if (data._t_start || data.start || data.end) cols_.push(START_COL, END_COL);
     if (data._dev) cols_.push(DEV_COL);
+    if (data['_start-geopoint_latitude'] !== undefined && data['_start-geopoint_latitude'] !== '') cols_.push('_start-geopoint_latitude', '_start-geopoint_longitude', '_start-geopoint_precision'); // la position est toujours conservée, même si la feuille n'avait pas ces colonnes
     cols_.forEach(function (nm) {
       if (hm.map[nm]) return;
       sheet.getRange(1, hm.lastCol + 1).setValue(nm);
@@ -171,6 +173,44 @@ var HEADERS_COMMUNAUTE_H = ["dept", "zone", "Formation_Sanitaire", "Enqueteur", 
 function setupFeuillesHopitaux() {
   [[SHEET_USAGERS_H, HEADERS_USAGERS_H], [SHEET_PERSONNELS_H, HEADERS_PERSONNELS_H], [SHEET_COMMUNAUTE_H, HEADERS_COMMUNAUTE_H]]
     .forEach(function (p) { getOrCreateSheet_(p[0], p[1]); });
+}
+
+
+/* ---------- Carte des positions (tableau de bord) ---------- */
+// [clé, libellé, feuille, colonne centre, colonne commune/zone, colonne enquêteur, enquête de zone ?]
+var GEO_SRC_ = [
+  ['usagers', 'Usagers (centres de santé)', SHEET_USAGERS, 'Structure', 'Commune', "Identification de l'enquêteur", true],
+  ['h_usagers', 'Hôpital : usagers', SHEET_USAGERS_H, 'fs', 'zone', 'Enqueteur', false],
+  ['h_communaute', 'Hôpital : communauté', SHEET_COMMUNAUTE_H, 'Formation_Sanitaire', 'zone', 'Enqueteur', false]
+];
+/** Position de chaque questionnaire enregistré, par cible : [lat, lon, précision(m), 4 derniers caractères du téléphone, enquêteur, centre, commune, jour, activité]. Réservé aux comptes connectés ; les hôpitaux ne sont visibles que des comptes sans restriction géographique. */
+function getGeoPoints_(sessionToken) {
+  var session = sessionToken ? findSession_(sessionToken) : null, acc = session ? findAccountRow_(session.username) : null;
+  var account = acc ? accountPublicView_(acc.data) : null;
+  if (!account || !account.active) return { ok: false, error: "Authentification requise (connectez-vous avec votre compte)." };
+  var wide = account.level === 'admin' || account.level === 'national' || account.level === 'superviseur';
+  var ss = SpreadsheetApp.getActiveSpreadsheet(), cibles = [], memo = {};
+  function g_(a, i) { return a[i] === undefined || a[i] === null ? '' : a[i]; }
+  function num_(v) { if (v === '' || v === null || v === undefined) return NaN; return Number(String(v).replace(',', '.')); }
+  GEO_SRC_.forEach(function (s) {
+    if (!s[6] && !wide) return;
+    var o = { k: s[0], label: s[1], total: 0, sansGps: 0, pts: [] }, sh = ss.getSheetByName(s[2]);
+    cibles.push(o);
+    if (!sh || sh.getLastRow() < 2) return;
+    var hm = buildHeaderMap_(sh).map, rc = function (h) { return readColumn_(sh, hm, h); };
+    var lat = rc('_start-geopoint_latitude'), lon = rc('_start-geopoint_longitude'), pre = rc('_start-geopoint_precision'), dev = rc(DEV_COL),
+      cen = rc(s[3]), com = rc(s[4]), enq = rc(s[5]), day = rowDays_(sh, hm), act = rc(ACT_COL), n = sh.getLastRow() - 1;
+    for (var i = 0; i < n; i++) {
+      var cm = String(g_(com, i));
+      if (!wide) { if (!(cm in memo)) memo[cm] = communeInScope_(cm, account); if (!memo[cm]) continue; }
+      o.total++;
+      var a = num_(lat[i]), b = num_(lon[i]);
+      if (isNaN(a) || isNaN(b) || (a === 0 && b === 0) || Math.abs(a) > 90 || Math.abs(b) > 180) { o.sansGps++; continue; }
+      var p = num_(pre[i]);
+      o.pts.push([a, b, isNaN(p) ? null : Math.round(p), String(g_(dev, i)).slice(-4), String(g_(enq, i)), String(g_(cen, i)), cm, String(g_(day, i)), String(g_(act, i))]);
+    }
+  });
+  return { ok: true, cibles: cibles, generatedAt: new Date().toISOString() };
 }
 
 /* ---------- Calculs du tableau de bord ---------- */
@@ -470,9 +510,17 @@ function findAccountRow_(username) {
   var v = sh.getDataRange().getValues();
   username = String(username || '').trim();
   for (var i = 1; i < v.length; i++) if (String(v[i][0]).trim() === username) return { row: i + 1, data: v[i] };
+  // Repli : majuscules/minuscules ignorées (le clavier d'un téléphone met souvent une majuscule au début de l'identifiant)
+  var lu = username.toLowerCase();
+  if (lu) for (var j = 1; j < v.length; j++) if (String(v[j][0]).trim().toLowerCase() === lu) return { row: j + 1, data: v[j] };
   return null;
 }
-function accountPublicView_(d) { return { username: d[0], level: d[2], departement: d[3], zone: d[4], commune: d[5], label: d[6], active: (d[8] === undefined || d[8] === '' || d[8] === 'OUI') }; }
+/** Niveau d'un compte, écrit librement dans la feuille Comptes : accents, majuscules et variantes courantes ignorés. */
+function normLevel_(l) {
+  var k = strip_(l).replace(/ /g, '_'), alias = { administrateur: 'admin', departemental: 'departement', dept: 'departement', zone_sanitaire: 'zone', zs: 'zone', hopital_de_zone: 'hopital', gestionnaire_departement: 'departement', gestionnaire_zone: 'zone', gestionnaire_commune: 'commune', gestionnaire_hopital: 'hopital' };
+  return alias[k] || k;
+}
+function accountPublicView_(d) { return { username: d[0], level: normLevel_(d[2]), departement: d[3], zone: d[4], commune: d[5], label: d[6], active: (d[8] === undefined || d[8] === '' || d[8] === 'OUI') }; }
 function createSession_(username) {
   var sh = getOrCreateSheet_(SESSIONS_SHEET_NAME, ['Token', 'Identifiant', 'Créée le']), v = sh.getDataRange().getValues(), now = Date.now();
   for (var i = v.length - 1; i >= 1; i--) if (now - new Date(v[i][2]).getTime() > SESSION_DURATION_MS) sh.deleteRow(i + 1);
@@ -506,14 +554,14 @@ function handleAccountLogin(username, password) {
     var sh = accountsSheet_();
     sh.getRange(f.row, 2).setValue(sha256Hex_(String(f.data[0]).trim() + ':' + String(password).trim()));
     f.data[0] = String(f.data[0]).trim();
-  } else if (sha256Hex_(String(f.data[0]).trim() + ':' + password) !== f.data[1]) { loginEchec_(username); return { ok: false, error: 'Identifiant ou mot de passe incorrect.' }; }
+  } else if (sha256Hex_(String(f.data[0]).trim() + ':' + password) !== f.data[1] && sha256Hex_(String(f.data[0]).trim() + ':' + String(password).trim()) !== f.data[1]) { loginEchec_(username); return { ok: false, error: 'Identifiant ou mot de passe incorrect.' }; }
   return { ok: true, token: createSession_(String(f.data[0]).trim()), account: accountPublicView_(f.data) };
 }
 function requireAdminSession_(token) {
   var s = token ? findSession_(token) : null;
   if (!s) return { ok: false, error: 'Session invalide ou expirée, reconnectez-vous.' };
   var a = findAccountRow_(s.username);
-  if (!a || a.data[2] !== 'admin' || a.data[8] === 'NON') return { ok: false, error: 'Réservé au compte administrateur.' };
+  if (!a || normLevel_(a.data[2]) !== 'admin' || a.data[8] === 'NON') return { ok: false, error: 'Réservé au compte administrateur.' };
   return { ok: true, acc: a };
 }
 function accountsSheet_() { return getOrCreateSheet_(ACCOUNTS_SHEET_NAME, ACCOUNTS_HEADERS); }
@@ -817,20 +865,40 @@ function referentiel_() {
   var cache = CacheService.getScriptCache(), k = cache.get('ref');
   if (k) return JSON.parse(k);
   var v = accountsSheet_().getDataRange().getValues(), r = {};
-  for (var i = 1; i < v.length; i++) if (v[i][2] === 'commune' && v[i][5]) r[v[i][5]] = { departement: v[i][3], zone: v[i][4] };
-  cache.put('ref', JSON.stringify(r), 600);
+  for (var i = 1; i < v.length; i++) if (normLevel_(v[i][2]) === 'commune' && v[i][5]) r[String(v[i][5]).trim()] = { departement: v[i][3], zone: v[i][4] };
+  cache.put('ref', JSON.stringify(r), 60);
   return r;
 }
 var STRUCTURE_COMMUNE = {"CS Agbokpa": "Abomey", "CS Detohou": "Abomey", "CS Tangandji": "Abomey", "CS Djegbe (Abomey)": "Abomey", "CS Hounli": "Abomey", "CS Sehoun": "Abomey", "CS Adandokpodji": "Abomey", "CS Vidole": "Abomey", "CS Zounzonme": "Abomey", "CS Adanhondjigon": "Agbangnizoun", "CS Adingnigon": "Agbangnizoun", "CS Agbangnizoun": "Agbangnizoun", "CS Kinta": "Agbangnizoun", "CS Akodébakou": "Agbangnizoun", "MI Sinwe-Kpota": "Agbangnizoun", "CS Lissazounme": "Agbangnizoun", "CS Dovota": "Agbangnizoun", "CS Sahè": "Agbangnizoun", "CS Sinwe": "Agbangnizoun", "CS Tanve": "Agbangnizoun", "CS Kpoto": "Agbangnizoun", "CS Agondji": "Djidja", "CS Agouna": "Djidja", "CS Dan": "Djidja", "CS Djidja": "Djidja", "CS Dohouime": "Djidja", "CS Gobaix": "Djidja", "CS Outo": "Djidja", "CS Lobeta": "Djidja", "CS Monsourou": "Djidja", "CS Mougnon": "Djidja", "CS Oumgbega": "Djidja", "CS Saloudji": "Djidja", "CS Setto": "Djidja", "CS Ayogbé": "Djidja", "CS Sodohomè": "Bohicon", "CS Saclo": "Bohicon", "CS Gnidjazoun": "Bohicon", "CS Bohicon 2": "Bohicon", "Cs Lissèzoun": "Bohicon", "CS Ouassaho": "Bohicon", "CS Bohicon 1": "Bohicon", "CS Passagon": "Bohicon", "CS Avogbanna": "Bohicon", "CS Agongointo": "Bohicon", "CS Adjinagon": "Za-Kpota", "CS Za-kpota": "Za-Kpota", "CS Allahé": "Za-Kpota", "MI Za-Hla": "Za-Kpota", "CS Za-Tanta": "Za-Kpota", "CS Kpakpamè": "Za-Kpota", "CS Kpozoun": "Za-Kpota", "CS Houngomè": "Za-Kpota", "CS Assanlin": "Za-Kpota", "CS kpolokoué": "Za-Kpota", "CS zounzounmè": "Za-Kpota", "CS Tindji": "Za-Kpota", "CS Deme": "Zogbodomey", "CS Koussoukpa": "Zogbodomey", "CS Kpokissa": "Zogbodomey", "CS Massi": "Zogbodomey", "CS Cana 2": "Zogbodomey", "CS Zogbodome": "Zogbodomey", "MI Zoungbo-Bogon": "Zogbodomey", "CS Tanwé hessou": "Zogbodomey", "CS Akiza": "Zogbodomey", "CS Avlamè": "Zogbodomey", "CS Domè": "Zogbodomey", "CS Zoukou": "Zogbodomey", "CS Houin-Hounso": "Covè", "CS Covè": "Covè", "CS Lainta Cogbé": "Covè", "CS Naogon": "Covè", "CS Agonlin-Houegbo": "Zagnanado", "CS Baname": "Zagnanado", "CS Zakoumado": "Zagnanado", "MI Gossoé": "Zagnanado", "CS Don-Tan": "Zagnanado", "CS Dovi-Dove": "Zagnanado", "MI Dovi Zounnou": "Zagnanado", "CS Kpedekpo": "Zagnanado", "CS Zagnannado": "Zagnanado", "CS Dasso": "Ouinhi", "CS Ouinhi": "Ouinhi", "CS Aïzè": "Ouinhi", "CS Sagon": "Ouinhi", "MI Houédja": "Ouinhi", "MI Tévêdji": "Ouinhi", "CS Tohoues": "Ouinhi", "MI Akassa": "Ouinhi"};
+/** Communes des 3 zones sanitaires connues (repli quand la feuille Comptes ne contient pas de compte « commune » pour la commune). Département : Zou. */
+var COMMUNE_ZS_DEFAUT = { 'abomey': 'daa', 'agbangnizoun': 'daa', 'djidja': 'daa', 'bohicon': 'zoboza', 'za kpota': 'zoboza', 'zogbodomey': 'zoboza', 'cove': 'cozo', 'zagnanado': 'cozo', 'ouinhi': 'cozo' };
+function zsIdOfZone_(z) {
+  var k = strip_(z).replace(/ /g, '');
+  if (/djidja|agbangnizoun|^daa$/.test(k)) return 'daa';
+  if (/zoboza|zogbodomey|bohicon|zakpota/.test(k)) return 'zoboza';
+  if (/cozo|zagnanado|ouinhi|cove/.test(k)) return 'cozo';
+  return '';
+}
 function communeInScope_(label, account) {
   var lvl = account.level;
   if (lvl === 'admin' || lvl === 'national' || lvl === 'superviseur') return true;
-  if (lvl === 'commune') return label === account.commune;
-  var info = referentiel_()[label];
-  if (!info) return false;
-  if (lvl === 'departement') return info.departement === account.departement;
-  if (lvl === 'zone') return info.zone === account.zone;
-  return false;
+  var lk = strip_(label);
+  if (lk === '') return false;
+  if (lvl === 'commune') return lk === strip_(account.commune);
+  if (lvl !== 'departement' && lvl !== 'zone') return false;
+  var ref = referentiel_(), info = ref[label];
+  if (!info) { var ks = Object.keys(ref); for (var i = 0; i < ks.length; i++) if (strip_(ks[i]) === lk) { info = ref[ks[i]]; break; } }
+  if (lvl === 'departement') {
+    var dk = strip_(account.departement);
+    if (dk === '') return false;
+    if (info && strip_(info.departement) === dk) return true;
+    return !!COMMUNE_ZS_DEFAUT[lk] && dk === 'zou';
+  }
+  var zk = zoneKey_(account.zone);
+  if (zk === '') return false;
+  if (info && zoneKey_(info.zone) === zk) return true;
+  var zid = zsIdOfZone_(account.zone);
+  return !!zid && COMMUNE_ZS_DEFAUT[lk] === zid;
 }
 function structureInScope_(label, account) { var c = STRUCTURE_COMMUNE[label]; return c ? communeInScope_(c, account) : false; }
 function recomputeTotal_(rows) {
@@ -2261,4 +2329,23 @@ function repDelete_(token, id) {
   for (var i = v.length - 1; i >= 1; i--) if (String(v[i][0]) === String(id)) sh.deleteRow(i + 1);
   repFigSave_(id, []);
   return { ok: true };
+}
+
+/** À exécuter dans Apps Script (Affichage > Journaux) : vérifie chaque compte gestionnaire de la feuille « Comptes » et signale ce qui l'empêche de se connecter ou de voir ses données. */
+function diagnostiquerComptes() {
+  var v = accountsSheet_().getDataRange().getValues(), pc = pwdColIndex_(), niveaux = ['admin', 'national', 'superviseur', 'superviseur_act', 'comptable', 'departement', 'zone', 'commune', 'hopital'], n = 0;
+  for (var i = 1; i < v.length; i++) {
+    var r = v[i]; if (!String(r[0]).trim()) continue; n++;
+    var lvl = normLevel_(r[2]), pb = [];
+    if (niveaux.indexOf(lvl) < 0) pb.push('niveau « ' + r[2] + ' » inconnu (attendu : ' + niveaux.join(', ') + ')');
+    if (String(r[8]).trim().toUpperCase() === 'NON') pb.push('compte désactivé (colonne Actif = NON)');
+    var plain = pc >= 0 && r[pc] != null ? String(r[pc]).trim() : '';
+    if (!plain && !String(r[1]).trim()) pb.push('aucun mot de passe (colonne MotDePasseInitial vide et pas d\'empreinte)');
+    if (lvl === 'departement' && !strip_(r[3])) pb.push('colonne Département vide');
+    if (lvl === 'zone') { if (!strip_(r[4])) pb.push('colonne Zone Sanitaire vide'); else if (!zsIdOfZone_(r[4]) && !Object.keys(referentiel_()).some(function (c) { return zoneKey_(referentiel_()[c].zone) === zoneKey_(r[4]); })) pb.push('zone « ' + r[4] + ' » ne correspond à aucune commune connue'); }
+    if (lvl === 'commune' && !strip_(r[5])) pb.push('colonne Commune vide');
+    if (lvl === 'hopital' && !strip_(r[5])) pb.push('colonne Commune vide (y écrire le nom de l\'hôpital)');
+    Logger.log((pb.length ? '⚠️ ' : '✅ ') + r[0] + ' [' + lvl + '] ' + (pb.length ? pb.join(' ; ') : 'OK'));
+  }
+  Logger.log(n + ' compte(s) vérifié(s).');
 }

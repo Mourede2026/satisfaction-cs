@@ -196,3 +196,9 @@ var AdmSession = (function () {
   setInterval(function () { if (!o.active) return; var s = read(); if (!s || Date.now() - (s.seen || 0) > ADM_IDLE_MS || Date.now() - (s.at || 0) > ADM_MAX_MS) expired(); }, 60000);
   return o;
 })();
+
+
+/* Points de référence des centres (facultatif) : nom du centre EXACTEMENT comme dans la feuille -> [latitude, longitude, rayon en km].
+   Ex. : "CS Djidja": [7.3433, 2.0933, 3]. Un centre listé ici est dessiné sur la carte (cercle) et sert de référence pour repérer les questionnaires
+   remplis hors zone ; sans entrée, la référence est le centre de gravité des positions enregistrées pour ce centre. */
+const CENTRE_REF = {};

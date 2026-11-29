@@ -1,3 +1,9 @@
+# Version v52 — nouveautés
+- **Comptes gestionnaires (département, zone sanitaire, commune, hôpital)** : l'identifiant n'est plus sensible aux majuscules (le clavier du téléphone en met souvent une), un espace en fin de mot de passe est toléré, le niveau écrit dans la feuille `Comptes` est reconnu avec accents/majuscules (`Zone sanitaire`, `Hôpital`, `Département`…). Les communes, zones et départements sont comparés sans accents ni majuscules, et les 3 zones connues (DAA, ZoBoZa, CoZO ; département Zou) fonctionnent même sans compte « commune » dans la feuille.
+- Chaque gestionnaire voit ses données à jour (rafraîchissement automatique toutes les 30 s dans le tableau de bord).
+- **Diagnostic** : dans Apps Script, exécuter `diagnostiquerComptes` puis lire Affichage > Journaux : chaque compte est marqué ✅ ou ⚠️ avec la cause (niveau inconnu, zone introuvable, compte désactivé, mot de passe absent…).
+- Mise à jour : remplacer `Code.gs` (nouvelle version du déploiement) ; GitHub : `AdminDashboard.html`, `AdminQR.html`, `AdminRapport.html`, `AdminAttestations.html`, `sw.js` (cache `sat-v52`).
+
 # Version v51 — nouveautés
 - **Session d'administration partagée** : une fois connecté, on passe d'une page d'administration à l'autre (et d'un onglet à l'autre) sans ressaisir identifiant et mot de passe. La session s'arrête : par **Déconnexion** (elle déconnecte aussi les autres onglets), après **2 h d'inactivité** (`ADM_IDLE_MS` à la fin de `config.js`), ou à l'expiration du jeton serveur (12 h). Une page réservée à un autre niveau de compte (ex. Rapports pour un superviseur) redemande la connexion.
 - Mise à jour : déposer sur GitHub `config.js`, `AdminQR.html`, `AdminSuivi.html`, `AdminRapport.html`, `AdminAttestations.html`, `AdminDashboard.html`, `Compta.html`, `sw.js` (cache `sat-v51`). `Code.gs` inchangé par rapport à v50.
@@ -161,3 +167,10 @@ Nouvelle page (lien « 📑 Rapports » dans les pages admin) qui rédige le **r
 
 ## Bibliothèque des présentations de structures (v46)
 `cadres_structures.js` conserve la présentation (cadre d'étude, carte, photo) des structures déjà rédigées : ZoBoZa (zone), Djidja-Abomey-Agbangnizoun (zone et hôpital). Dans AdminRapport, quand aucun rapport n'a été enregistré pour la structure choisie, ces informations sont reprises automatiquement ; le bouton « Reprendre les informations… » les recharge à la demande. Après le premier rapport enregistré d'une structure, c'est ce rapport qui sert de référence. Pour ajouter une nouvelle structure, fournir son rapport : son entrée est ajoutée au fichier (ajouter `cadres_structures.js` sur GitHub).
+
+## Carte des positions des questionnaires (v53)
+**Fichiers à remplacer** : `Code.gs` (Apps Script, nouvelle version du déploiement), puis sur GitHub `AdminDashboard.html`, `config.js`, `sw.js`.
+- **Cibles cartographiées** : usagers (centres de santé), hôpital : usagers, hôpital : communauté. Pas de carte pour le personnel ni pour les COGECS. La position est déjà enregistrée par ces formulaires ; une colonne manquante (communauté hôpital) est créée automatiquement.
+- **Tableau de bord, onglet 🗺️ Carte** : une carte par cible ; **couleur = téléphone** (4 derniers caractères de l'identifiant, avec l'enquêteur le plus fréquent), **forme = cible** (● usagers, ◆ hôpital usagers, ⬢ hôpital communauté). Filtres activité et centre ; clic sur la légende pour masquer un téléphone.
+- **Zone recommandée** : un point est **cerclé de rouge** s'il est à plus de X km (5 par défaut, modifiable) du centre de la zone. Le centre de référence est le point défini dans `CENTRE_REF` (`config.js`, avec rayon en km, dessiné en cercle 📌) ; sans point défini, c'est le centre de gravité des positions du centre.
+- Les anciennes réponses sans position ou sans identifiant de téléphone apparaissent respectivement comme « sans position » ou « Téléphone inconnu » (gris).

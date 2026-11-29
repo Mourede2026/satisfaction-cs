@@ -61,7 +61,7 @@
 <main>
  <div id="login" class="box">
   <h2>Compte administrateur</h2><p class="hint">Les rapports et présentations en cours sont réservés au compte administrateur principal.</p>
-  <label class="l" for="u">Identifiant</label><input id="u" autocomplete="username">
+  <label class="l" for="u">Identifiant</label><input id="u" autocomplete="username" autocapitalize="none">
   <label class="l" for="p">Mot de passe</label><input id="p" type="password" autocomplete="current-password" onkeydown="if(event.key==='Enter')login()">
   <div class="row"><button class="pri" style="width:100%" onclick="login()">Se connecter</button></div><div id="err"></div>
  </div>
