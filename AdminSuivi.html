@@ -140,12 +140,15 @@
    if(!r||!r.ok){err(r&&r.error||'Échec de connexion');return;}
    var lv=r.account.level;
    if(lv!=='admin'&&lv!=='superviseur_act'){err("Ce compte n'a pas accès au suivi de la collecte (administrateur ou superviseur d'activité).");return;}
-   tok=r.token;me=r.account;err('');$('login').style.display='none';$('panel').style.display='block';$('logout').style.display='inline';
-   var adm=lv==='admin';isAdm=adm;$('t-tel').style.display=adm?'':'none';$('t-pt').style.display=adm?'':'none';$('adminLinks').style.display=adm?'inline':'none';
-   if(navigator.canShare&&navigator.share)$('shBtn').style.display='';
-   loadList();
+   AdmSession.save(r);onLogged(r);
   }).catch(function(e){err(e.message||'Erreur de connexion.');});
  }
+ function onLogged(r){var lv=r.account.level;
+  tok=r.token;me=r.account;err('');$('login').style.display='none';$('panel').style.display='block';$('logout').style.display='inline';
+  var adm=lv==='admin';isAdm=adm;$('t-tel').style.display=adm?'':'none';$('t-pt').style.display=adm?'':'none';$('adminLinks').style.display=adm?'inline':'none';
+  if(navigator.canShare&&navigator.share)$('shBtn').style.display='';
+  loadList();}
+ window.addEventListener('load',function(){var s=AdmSession.restore(['admin','superviseur_act']);if(s)onLogged(s);});
  function loadList(){
   api('suiviList').then(function(r){
    acts=r.activities||[];

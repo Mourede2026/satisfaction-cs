@@ -88,6 +88,7 @@ function callApi(action, data, password) {
       throw new Error("Réponse invalide : dans Apps Script, déployez en « Exécuter en tant que : Moi » et « Accès : Tout le monde », puis vérifiez API_URL dans config.js.");
     }
     if (j && j.error === "QR_INVALID" && window.qrExit) window.qrExit();
+    if (j && j.ok === false && window.AdmSession && AdmSession.active && /session (invalide|expir)/i.test(String(j.error || ""))) AdmSession.expired();
     return j;
   });
 }
@@ -152,3 +153,46 @@ function getDeviceId() {
     return d;
   } catch (e) { return ''; }
 }
+
+/* ===== Session d'administration partagée entre toutes les pages (v50) =====
+ * Après une connexion, le jeton est gardé sur l'appareil : les autres pages et onglets d'administration s'ouvrent sans nouvelle saisie.
+ * La session prend fin : par « Déconnexion » (dans n'importe quel onglet), après ADM_IDLE_MS d'inactivité, ou à l'expiration du jeton côté serveur (12 h). */
+var ADM_IDLE_MS = 2 * 60 * 60 * 1000;   // inactivité maximale avant nouvelle connexion (2 h) : modifiable ici
+var ADM_MAX_MS = 11 * 60 * 60 * 1000;   // durée maximale (le serveur coupe à 12 h)
+var AdmSession = (function () {
+  var K = 'adm_session', last = 0, o = { active: false };
+  function read() { try { return JSON.parse(localStorage.getItem(K) || 'null'); } catch (e) { return null; } }
+  function clear() { try { localStorage.removeItem(K); } catch (e) {} o.active = false; }
+  function save(r) {
+    if (!r || !r.token || !r.account) return;
+    var n = Date.now();
+    try { localStorage.setItem(K, JSON.stringify({ token: r.token, account: r.account, at: n, seen: n })); } catch (e) {}
+    o.active = true;
+  }
+  /** Reprend la session enregistrée si elle est valide et si le niveau du compte convient à la page (levels vide = tous). */
+  function restore(levels) {
+    var s = read(), n = Date.now();
+    if (!s || !s.token || !s.account) return null;
+    if (n - (s.seen || 0) > ADM_IDLE_MS || n - (s.at || 0) > ADM_MAX_MS) { clear(); return null; }
+    if (levels && levels.length && levels.indexOf(s.account.level) < 0) return null;
+    o.active = true; s.seen = n;
+    try { localStorage.setItem(K, JSON.stringify(s)); } catch (e) {}
+    try { if (window.NavSide) NavSide.build(s.account.level, s.account.label || s.account.username); } catch (e) {}
+    return { token: s.token, account: s.account };
+  }
+  function touch() {
+    if (!o.active) return;
+    var n = Date.now(); if (n - last < 30000) return; last = n;
+    var s = read(); if (s) { s.seen = n; try { localStorage.setItem(K, JSON.stringify(s)); } catch (e) {} }
+  }
+  function expired() { clear(); location.reload(); }
+  o.save = save; o.restore = restore; o.clear = clear; o.touch = touch; o.expired = expired;
+  ['click', 'keydown', 'touchstart', 'scroll'].forEach(function (ev) { document.addEventListener(ev, touch, { passive: true, capture: true }); });
+  // Déconnexion explicite (bouton de la page ou du panneau latéral) : efface la session partagée
+  document.addEventListener('click', function (e) { var t = e.target && e.target.closest ? e.target.closest('#logout,#logoutBtn,#snOut') : null; if (t) clear(); }, true);
+  // Déconnexion faite dans un autre onglet : cet onglet se verrouille aussi
+  window.addEventListener('storage', function (e) { if (e.key === K && !e.newValue && o.active) { o.active = false; location.reload(); } });
+  // Inactivité prolongée dans un onglet resté ouvert
+  setInterval(function () { if (!o.active) return; var s = read(); if (!s || Date.now() - (s.seen || 0) > ADM_IDLE_MS || Date.now() - (s.at || 0) > ADM_MAX_MS) expired(); }, 60000);
+  return o;
+})();

@@ -291,16 +291,22 @@ function login(){
   callApi('accountLogin', {username: document.getElementById('userInput').value.trim()}, pwdIn)
     .then(res=>{
       if (!res || !res.ok){ document.getElementById('loginError').textContent = (res && res.error) || 'Identifiant ou mot de passe incorrect.'; return; }
-      tok = res.token;
-      acct = res.account || {};
-      setupForAccount();
-      document.getElementById('loginBox').style.display = 'none';
-      document.getElementById('dashRoot').style.display = 'block';
-      loadData(true);
-      autoTimer = setInterval(()=>loadData(false), 30000); // auto-refresh 30s
+      AdmSession.save(res);
+      onLogged(res);
     })
     .catch((e)=>{ document.getElementById('loginError').textContent = (e && e.message) || 'Erreur de connexion.'; });
 }
+function onLogged(res){
+  tok = res.token;
+  acct = res.account || {};
+  setupForAccount();
+  document.getElementById('loginBox').style.display = 'none';
+  document.getElementById('dashRoot').style.display = 'block';
+  loadData(true);
+  if (autoTimer) clearInterval(autoTimer);
+  autoTimer = setInterval(()=>loadData(false), 30000); // auto-refresh 30s
+}
+window.addEventListener('load', function(){ var s = AdmSession.restore(); if (s) onLogged(s); });
 
 function showPanel(id, el){
   document.querySelectorAll('.panel').forEach(p=>p.classList.remove('active'));

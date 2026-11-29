@@ -1,3 +1,7 @@
+# Version v51 — nouveautés
+- **Session d'administration partagée** : une fois connecté, on passe d'une page d'administration à l'autre (et d'un onglet à l'autre) sans ressaisir identifiant et mot de passe. La session s'arrête : par **Déconnexion** (elle déconnecte aussi les autres onglets), après **2 h d'inactivité** (`ADM_IDLE_MS` à la fin de `config.js`), ou à l'expiration du jeton serveur (12 h). Une page réservée à un autre niveau de compte (ex. Rapports pour un superviseur) redemande la connexion.
+- Mise à jour : déposer sur GitHub `config.js`, `AdminQR.html`, `AdminSuivi.html`, `AdminRapport.html`, `AdminAttestations.html`, `AdminDashboard.html`, `Compta.html`, `sw.js` (cache `sat-v51`). `Code.gs` inchangé par rapport à v50.
+
 # Version v50 — nouveautés
 - **Rapports → onglet « 5. Avancement »** : tableau d'avancement présenté **commune par commune** (1re, 2e, 3e commune), avec usagers / personnel / COGECS par centre, situation 🟢 complet · 🟠 incomplet · 🔴 aucune enquête, liste des **centres jamais enquêtés**, et **une image par commune** (📷 télécharger, 📤 partager, ou toutes d'un coup) à envoyer au commanditaire.
 - Mise à jour : remplacer `Code.gs` (nouvelle version du déploiement) et déposer `AdminRapport.html` et `sw.js` sur GitHub (cache `sat-v50`).

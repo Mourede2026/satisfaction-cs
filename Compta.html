@@ -102,9 +102,11 @@
    if(!r||!r.ok){err(r&&r.error||'Échec de connexion');return;}
    var lv=r.account.level;
    if(lv!=='comptable'&&lv!=='admin'){err("Ce compte n'a pas accès à la comptabilité (compte comptable requis).");return;}
-   tok=r.token;err('');$('login').style.display='none';$('panel').style.display='block';$('logout').style.display='inline';load();
+   AdmSession.save(r);onLogged(r);
   }).catch(function(e){err(e.message||'Erreur de connexion.');});
  }
+ function onLogged(r){tok=r.token;err('');$('login').style.display='none';$('panel').style.display='block';$('logout').style.display='inline';load();}
+ window.addEventListener('load',function(){var s=AdmSession.restore(['comptable','admin']);if(s)onLogged(s);});
  function load(){
   api('comptaGet',{actId:cur}).then(function(r){
    data=r;canPay=r.canPay;
