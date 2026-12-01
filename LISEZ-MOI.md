@@ -1,3 +1,10 @@
+# Version v56 — nouveautés
+- **Analyse thématique des verbatims** (nouveau fichier `verbatims.js`), comme dans vos rapports HZ Kandi / Malanville / Pobè / Djidja : les réponses libres sont regroupées par motif, avec l'effectif, un **verbatim représentatif** et les **services concernés** (tableau « Motif d'insatisfaction | Effectif | Verbatim représentatif | Services concernés »).
+- **Rapport hôpital** (Word et PowerPoint) : tableau « Ce qu'ils n'ont pas aimé vis-à-vis de … » sous chaque domaine des patients ; puis « Ce que les patients n'ont pas aimé », « Ce que suggèrent les patients », « Ce qui frustre le personnel », « Ce que propose le personnel », « Ce que proposent les communautés ».
+- **Rapport zone sanitaire** : mêmes tableaux pour les usagers et les membres des COGECS (frustrations, défis, propositions), par commune et pour la zone.
+- Le thème d'un motif se règle dans `verbatims.js` (listes `NEG` et `SUG`, une ligne par thème). Le serveur conserve désormais jusqu'à 400 réponses libres par question.
+- Mise à jour : remplacer `Code.gs` (nouvelle version du déploiement) ; déposer sur GitHub `verbatims.js`, `rapport.js`, `AdminRapport.html`, `sw.js` (cache `sat-v56`).
+
 # Version v55 — nouveautés
 - **Nouvelle page « 👥 Comptes » (`AdminComptes.html`, réservée à l'administrateur)** : liste de **tous** les comptes (administrateurs, superviseurs, superviseurs d'activité, comptables, gestionnaires département / zone sanitaire / commune / hôpital), actifs ou désactivés, avec recherche et filtres par niveau. Entrée « Comptes » dans le panneau latéral et lien dans la page Administration.
 - **Création de comptes de tout niveau** depuis la plateforme (identifiant, nom affiché, mot de passe saisi ou généré, portée géographique selon le niveau). À la création, un message prêt à envoyer (lien + identifiant + mot de passe) s'affiche une seule fois : copier ou partager.

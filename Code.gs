@@ -2415,7 +2415,7 @@ function repSummarizeHosp_(key, rows, f) {
   RL.forEach(function (l) { rs[l] = sel.filter(function (r) { return strip_(r.oth.raison).indexOf(strip_(l)) >= 0; }).length; });
   out.raisons = rs;
   var tx = {}; sel.forEach(function (r) { r.tx.forEach(function (x) { (tx[x[0]] = tx[x[0]] || []).push(x[1].slice(0, 200)); }); });
-  Object.keys(tx).forEach(function (k) { tx[k] = tx[k].slice(0, 40); });
+  Object.keys(tx).forEach(function (k) { tx[k] = tx[k].slice(0, 400); });
   out.texts = tx;
   return out;
 }

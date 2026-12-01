@@ -266,27 +266,12 @@
     if (k === 'personnels') { return; }
     if (!rows.length) return;
     var who = k === 'usagers' ? 'les usagers' : 'les membres des COGECS', where = cn ? 'dans la commune ' + c.com(cn) : 'dans la zone sanitaire';
-    var q = function (t) { return '« ' + String(t).replace(/\s+/g, ' ').trim() + ' »'; };
-    M.h(4, 'Verbatims : ce que ' + who + ' n’ont pas aimé');
-    M.p('Les propos ci-dessous ont été recueillis tels que formulés par ' + who + ' ' + where + ', à la question ouverte du questionnaire. Ils sont regroupés ' + (cn ? 'par formation sanitaire.' : 'par commune.'));
-    var groups = {}, order = [], key = cn ? 'structure' : 'commune';
-    rows.forEach(function (r) { var g = r[key] || '—'; if (!groups[g]) { groups[g] = []; order.push(g); } groups[g].push(r); });
-    order.sort(function (a, z) { return a.localeCompare(z, 'fr'); });
-    order.forEach(function (g) {
-      var items = [], cap = cn ? 8 : 6;
-      groups[g].slice(0, cap).forEach(function (r) {
-        if (k === 'usagers') items.push(q(r.texte) + (cn ? '' : ' (' + (r.structure || '—') + ')'));
-        else {
-          if (r.frustre) items.push('Frustrations : ' + q(r.frustre) + (cn ? '' : ' (' + (r.structure || '—') + ')'));
-          if (r.defis) items.push('Défis rencontrés : ' + q(r.defis) + (cn ? '' : ' (' + (r.structure || '—') + ')'));
-        }
-      });
-      if (items.length) { M.p(b((cn ? '' : 'Commune de ') + g)); M.bullets(items); }
-    });
-    if (k === 'cogecs') {
-      var pr = rows.filter(function (r) { return r.propose; }).slice(0, cn ? 8 : 10).map(function (r) { return q(r.propose) + ' (' + (r.structure || '—') + ')'; });
-      if (pr.length) { M.p(b('Ce que les membres des COGECS proposent pour améliorer les prestations')); M.bullets(pr); }
-    }
+    var RV = root.RapportVerb, ttl = 'Ce que ' + who + ' n’ont pas aimé', G = cn ? 'la formation sanitaire' : 'la commune';
+    if (!RV) return;
+    var neg = k === 'usagers' ? rows.map(function (r) { return r.texte; }) : rows.reduce(function (a2, r) { return a2.concat([r.frustre, r.defis]); }, []);
+    var th = RV.analyse(neg, 'neg');
+    if (th.length) { M.h(4, k === 'usagers' ? ttl : 'Frustrations et défis des membres des COGECS'); M.p('Les propos recueillis ' + where + ' (' + th.total + ' réponses exploitables) sont regroupés par thème, avec un verbatim représentatif et les services concernés.'); M.table(ttl + ' ' + where + ', ' + c.ZONE + ' en ' + c.edition, RV.HEAD, RV.rows(th), {}); }
+    if (k === 'cogecs') { var sg = RV.analyse(rows.map(function (r) { return r.propose; }), 'sug'); if (sg.length) { M.h(4, 'Ce que proposent les membres des COGECS'); M.table('Propositions des membres des COGECS ' + where + ', ' + c.ZONE + ' en ' + c.edition, ['Thématique prioritaire', 'Effectif', 'Verbatim représentatif', 'Services concernés'], RV.rows(sg), {}); } }
   }
   function communeSection(M, c, cn, idx) {
     var n = '2.' + (idx + 1), cm = c.main.byCommune[cn], fs = c.fsOf(cn), sub = 0;
@@ -592,17 +577,31 @@
         var rows = items.map(function (it, j) { var line = [lab(it.c)]; if (sp) line.push(na(ih[j] ? ih[j].s : null), na(ia[j] ? ia[j].s : null)); line.push(f1(it.s)); return line; });
         rows.push([cn].concat(sp ? [na(t.hospitalise.cats[cn]), na(t.ambulatoire.cats[cn])] : [], [f1(sc)]));
         M.table('Répartition ' + CAPW[k] + ' selon leur satisfaction sur « ' + cn + ' », ' + HZ + ' en ' + Y, [k === 'usagers' ? 'Client' : k === 'personnel' ? 'Personnel' : 'Communauté'].concat(sp ? ['Hospitalisés', 'Ambulatoires'] : [], ['Moyenne']), rows, { lastBold: true, note: sp ? 'NA : Données non prises en compte' : '' });
+        if (k === 'usagers' && root.RapportVerb) {
+          var dTx = []; Object.keys(t.texts || {}).forEach(function (col) { if (!/^I5$|recommand|am_lior|suggest|propos/i.test(col)) dTx = dTx.concat(t.texts[col] || []); });
+          var dTh = root.RapportVerb.inDomain(root.RapportVerb.analyse(dTx, 'neg', { max: 40 }), cn).slice(0, 6);
+          if (dTh.length) { M.p(b('Ce qu’ils n’ont pas aimé vis-à-vis de ' + cn.toLowerCase())); M.table('Motifs d’insatisfaction : ' + cn.toLowerCase() + ', ' + HZ + ' en ' + Y, root.RapportVerb.HEAD, root.RapportVerb.rows(dTh), {}); }
+        }
       });
       (function () {
-        var tx = t.texts || {}, who = { usagers: 'les patients', personnel: 'le personnel', communaute: 'les communautés' }[k];
+        var tx = t.texts || {}, V = root.RapportVerb, who = { usagers: 'les patients', personnel: 'le personnel', communaute: 'les communautés' }[k];
         var dislike = [], reco = [];
         Object.keys(tx).forEach(function (col) {
-          var arr = (tx[col] || []).filter(function (v) { return v && !/^(rien|ras|néant|neant|aucun|aucune)\.?$/i.test(String(v).trim()); });
+          var arr = (tx[col] || []).filter(function (v) { return V ? V.keep(v) : v; });
           if (/^I5$|recommand|am_lior|suggest|propos/i.test(col)) reco = reco.concat(arr); else dislike = dislike.concat(arr);
         });
-        var q = function (v) { return '« ' + String(v).replace(/\s+/g, ' ').trim() + ' »'; };
-        if (dislike.length) { M.h(4, 'Verbatims : ce que ' + who + ' n’ont pas aimé'); M.p('Propos recueillis tels que formulés par ' + who + ' à la question ouverte du questionnaire.'); M.bullets(dislike.slice(0, 25).map(q)); }
-        if (reco.length) { M.p(b('Ce que ' + who + ' recommandent pour améliorer les prestations')); M.bullets(reco.slice(0, 15).map(q)); }
+        if (!V) return;
+        var neg = V.analyse(dislike, 'neg'), sug = V.analyse(reco, 'sug');
+        var tN = k === 'personnel' ? 'Ce qui frustre le personnel' : 'Ce que ' + who + ' n’ont pas aimé', tS = k === 'personnel' ? 'Ce que propose le personnel pour améliorer la satisfaction' : 'Ce que ' + (k === 'usagers' ? 'suggèrent les patients' : 'proposent les communautés') + ' pour améliorer la satisfaction';
+        if (neg.length) {
+          M.h(4, tN);
+          M.p('Les réponses libres (' + neg.total + ' propos exploitables) ont été regroupées par thème. Pour chaque motif sont indiqués l’effectif, un verbatim représentatif et les services concernés.');
+          M.table(tN + ', ' + HZ + ' en ' + Y, V.HEAD, V.rows(neg), {});
+        }
+        if (sug.length) {
+          M.h(4, tS);
+          M.table(tS + ', ' + HZ + ' en ' + Y, ['Thématique prioritaire', 'Effectif', 'Verbatim représentatif', 'Services concernés'], V.rows(sug), {});
+        }
       })();
       var sc = t.cats.map(function (n) { return t.all.cats[n]; }), avg = t.all.o, up = [], dn = [];
       t.cats.forEach(function (n, i) { if (!isNum(sc[i])) return; (sc[i] >= avg ? up : dn).push(n + ' (' + pc(sc[i]) + ')'); });
