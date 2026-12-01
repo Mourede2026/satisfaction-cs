@@ -57,6 +57,7 @@ function doPost(e) {
     else if (action === "setMomo") out = handleSetMomo(d);
     else if (action === "comptaGet") out = handleComptaGet(d.token, d.actId);
     else if (action === "comptaPay") out = handleComptaPay(d.token, d.actId, d.enqId, d.paid, d.montant, d.date, d.manuel);
+    else if (action === "comptaPayCentres") out = handleComptaPayCentres(d.token, d.actId, d.items, d.paid);
     else if (action === "payStats") out = handlePayStats(d.token);
     else if (action === "createAccountant") out = handleCreateAccountant(d.token, d.username, d.label, body.password);
     else if (action === "submitFacture") out = handleSubmitFacture(d);
@@ -1258,6 +1259,58 @@ function paymentOf_(actId, enqId) {
   var f = null; suiviRows_(PAY_SHEET, PAY_HEADERS).forEach(function (r) { if (String(r.v[0]) === String(actId) && String(r.v[1]) === String(enqId) && String(r.v[3]) === 'PAYE') f = { montant: Number(r.v[2]) || 0, date: String(r.v[4]), par: String(r.v[5]), momo: String(r.v[6]), row: r.row }; });
   return f;
 }
+
+/* ---------- v54 : paiement coché CENTRE PAR CENTRE ---------- */
+var PAYC_SHEET = 'PaiementsCentres', PAYC_HEADERS = ['IdActivité', 'IdEnquêteur', 'Centre', 'Montant', 'Statut', 'Date', 'Par'];
+/** Paiements par centre (statut PAYE) d'une activité : { idEnquêteur : { clé du centre : { centre, montant, date, par, row } } }. */
+function payCentresMap_(actId) {
+  var m = {};
+  suiviRows_(PAYC_SHEET, PAYC_HEADERS).forEach(function (r) {
+    if (String(r.v[0]) !== String(actId) || String(r.v[4]) !== 'PAYE') return;
+    var k = String(r.v[1]); (m[k] = m[k] || {})[strip_(r.v[2])] = { centre: String(r.v[2]), montant: Number(r.v[3]) || 0, date: String(r.v[5]), par: String(r.v[6]), row: r.row };
+  });
+  return m;
+}
+/** Situation de paiement d'un enquêteur calculé (e) : paiement global éventuel (glob) + centres cochés (pc). */
+function payStatusOf_(e, glob, pc) {
+  pc = pc || {};
+  var cs = [], nbPay = 0, sum = 0, last = '', nbDu = 0;
+  (e.centresDetail || []).forEach(function (c) {
+    var mt = Math.round(Number(c.montant) || 0), p = glob ? { montant: mt, date: glob.date } : (pc[strip_(c.centre)] || null);
+    if (mt > 0) nbDu++;
+    if (p) { nbPay++; sum += glob ? mt : p.montant; if (String(p.date) > last) last = String(p.date); }
+    cs.push({ centre: c.centre, montant: mt, complet: !!c.complet, paye: !!p, date: p ? String(p.date) : '' });
+  });
+  if (glob) return { paye: true, partiel: false, montantPaye: glob.montant, datePaye: glob.date, centres: cs, nbCentresPayes: nbPay, nbCentres: cs.length, payeGlobal: true };
+  var all = cs.length > 0 && nbDu > 0 && cs.every(function (c) { return c.montant <= 0 || c.paye; });
+  return { paye: all, partiel: !all && sum > 0, montantPaye: sum, datePaye: last, centres: cs, nbCentresPayes: nbPay, nbCentres: cs.length, payeGlobal: false };
+}
+/** Le comptable coche (ou décoche) le paiement de centres : items = [{ enqId, centre }]. Le montant est recalculé par le serveur. */
+function handleComptaPayCentres(token, actId, items, paid) {
+  var c = comptaAccess_(token); if (!c.ok) return c; if (!c.canPay) return { ok: false, error: 'Seul le comptable peut enregistrer un paiement.' };
+  var act = actById_(actId); if (!act) return { ok: false, error: 'Activité introuvable.' };
+  if (!(items instanceof Array) || !items.length) return { ok: false, error: 'Aucun centre sélectionné.' };
+  paid = (paid === true || paid === 'true' || paid === 1 || paid === '1');
+  var lock = LockService.getScriptLock(); lock.waitLock(30000);
+  try {
+    var comp = suiviCompute_(act), byId = {}; comp.enqueteurs.forEach(function (e) { if (e.id) byId[String(e.id)] = e; });
+    var sh = tsheet_(PAYC_SHEET, PAYC_HEADERS), pcm = payCentresMap_(actId), done = 0, skipped = 0, now = new Date().toISOString(), rows = [];
+    items.slice(0, 500).forEach(function (it) {
+      var eid = String(it && it.enqId || ''), key = strip_(it && it.centre), me = byId[eid];
+      if (!me || !key) { skipped++; return; }
+      if (paymentOf_(actId, eid)) { skipped++; return; } // déjà payé en totalité (paiement global) : à annuler d'abord
+      var det = null; (me.centresDetail || []).forEach(function (cd) { if (strip_(cd.centre) === key) det = cd; });
+      if (!det) { skipped++; return; }
+      var ex = (pcm[eid] || {})[key];
+      if (!paid) { if (ex) { sh.getRange(ex.row, 5, 1, 3).setNumberFormat('@').setValues([['ANNULE', now, c.label]]); delete pcm[eid][key]; done++; } return; }
+      if (ex) return;
+      var mt = Math.round(Number(det.montant) || 0); if (mt <= 0) { skipped++; return; }
+      rows.push([String(actId), eid, String(det.centre), String(mt), 'PAYE', now, c.label]); (pcm[eid] = pcm[eid] || {})[key] = { row: 0 }; done++;
+    });
+    if (rows.length) sh.getRange(sh.getLastRow() + 1, 1, rows.length, PAYC_HEADERS.length).setNumberFormat('@').setValues(rows);
+    SpreadsheetApp.flush(); return { ok: true, done: done, skipped: skipped };
+  } finally { lock.releaseLock(); }
+}
 /** L'enquêteur ajoute ou modifie son numéro MTN MoMo (8 chiffres). */
 function handleSetMomo(d) {
   var a = activityForInvoice_(d.code); if (!a) return { ok: false, error: 'ACT_INVALID' };
@@ -1272,6 +1325,8 @@ function handleMyCounts(d) {
   var act = actById_(a.id); if (!act) return { ok: false, error: 'ACT_INVALID' };
   var appareil = devCheck_(a.id, en.id, d.dev), c = suiviCompute_(act), me = null, pay = paymentOf_(a.id, en.id);
   c.enqueteurs.forEach(function (e) { if (String(e.id) === String(en.id)) me = e; });
+  var pst = me ? payStatusOf_(me, pay, payCentresMap_(a.id)[String(en.id)] || {}) : null, centresOut = [];
+  if (me && me.centresDetail) me.centresDetail.forEach(function (cd, i) { var o = {}; Object.keys(cd).forEach(function (k) { o[k] = cd[k]; }); o.paye = !!(pst && pst.centres[i] && pst.centres[i].paye); o.datePaye = pst && pst.centres[i] ? pst.centres[i].date : ''; centresOut.push(o); });
   var cibles = {};
   c.forms.forEach(function (f) {
     var v = me ? (me.valid[f] || 0) : 0, r = me ? (me.rej[f] || 0) : 0, o = me && me.objByForm[f] !== undefined ? me.objByForm[f] : null;
@@ -1283,9 +1338,9 @@ function handleMyCounts(d) {
     (me.appareils || []).forEach(function (ap) { if (ap.code && ap.code === dv4) tel = { n: ap.n, code: ap.code, total: ap.total, valid: ap.valid, rej: ap.rej, first: ap.first, last: ap.last, byForm: ap.byForm || {}, today: ap.today || { total: 0, valid: 0, rej: 0 }, centres: [] }; });
     if (tel) (me.appareilsCentres || []).forEach(function (ac) { if (ac.code === tel.code) tel.centres.push({ centre: ac.centre, cibles: ac.cibles }); });
   }
-  return { ok: true, appareil: appareil, tel: tel, momo: en.momo, paiement: pay ? { montant: pay.montant, date: pay.date, momo: pay.momo } : null, cibles: cibles, mins: c.mins, debut: act.debut || '', fin: act.fin || '', joursRestants: c.totalDays ? Math.max(0, c.totalDays - c.elapsed) : null,
+  return { ok: true, appareil: appareil, tel: tel, momo: en.momo, paiement: pay ? { montant: pay.montant, date: pay.date, momo: pay.momo } : (pst && pst.paye ? { montant: pst.montantPaye, date: pst.datePaye, momo: en.momo || '' } : null), paiementPartiel: pst && pst.partiel ? pst.montantPaye : 0, cibles: cibles, mins: c.mins, debut: act.debut || '', fin: act.fin || '', joursRestants: c.totalDays ? Math.max(0, c.totalDays - c.elapsed) : null,
     rejDuree: me ? me.rejDuree : 0, rejInterv: me ? me.rejInterv : 0, rejPlafond: me ? me.rejPlafond : 0,
-    quotas: c.quotas, montantCentre: c.mins.montantCentre, modeCentre: !!(c.mins.montantCentre > 0 && Object.keys(c.quotas).length), centres: me && me.centresDetail ? me.centresDetail : [], gain: me && me.centresDetail ? me.aPayer : null };
+    quotas: c.quotas, montantCentre: c.mins.montantCentre, modeCentre: !!(c.mins.montantCentre > 0 && Object.keys(c.quotas).length), centres: centresOut, gain: me && me.centresDetail ? me.aPayer : null };
 }
 function handleRegisterEnqueteur(d) {
   var a = activityForInvoice_(d.code); if (!a) return { ok: false, error: 'ACT_INVALID' };
@@ -1791,10 +1846,11 @@ function handleSuiviGet(token, actId) {
   var sup = []; suiviRows_(AFF_SHEET, AFF_HEADERS).forEach(function (x) { if (String(x.v[0]) === act.id) { var f = findAccountRow_(x.v[1]); if (f) sup.push(String(f.data[6] || f.data[0])); } });
   r.supervisors = sup; r.viewer = c.label;
   if (c.admin) { // v47 : niveau de paiement (montants versés par le comptable)
-    var pm_ = payMap_(act.id), tp = 0, np = 0, nnp = 0, rest = 0;
+    var pm_ = payMap_(act.id), pcm_ = payCentresMap_(act.id), tp = 0, np = 0, nnp = 0, rest = 0;
     (r.enqueteurs || []).forEach(function (e) {
-      var p = e.id ? pm_[String(e.id)] : null; e.paye = !!p; e.montantPaye = p ? p.montant : 0; e.datePaye = p ? p.date : '';
-      var du = Math.round(Number(e.aPayer) || 0); if (p) { tp += p.montant; np++; } else if (e.inscrit && du > 0) { nnp++; rest += du; }
+      var p = e.id ? pm_[String(e.id)] : null, st = payStatusOf_(e, p, e.id ? (pcm_[String(e.id)] || {}) : {});
+      e.paye = st.paye; e.partiel = st.partiel; e.montantPaye = st.montantPaye; e.datePaye = st.datePaye || ''; e.nbCentresPayes = st.nbCentresPayes; e.nbCentresTotal = st.nbCentres;
+      var du = Math.round(Number(e.aPayer) || 0); tp += st.montantPaye; if (st.paye) np++; else if (e.inscrit && du > 0) { nnp++; rest += Math.max(0, du - st.montantPaye); }
     });
     r.paiement = r.paiement || {}; r.paiement.totalPaye = tp; r.paiement.nbPayes = np; r.paiement.nbNonPayes = nnp; r.paiement.resteAPayer = rest;
   }
@@ -1951,12 +2007,13 @@ function handleComptaGet(token, actId) {
   if (!actId) return out;
   var act = actById_(actId); if (!act) return { ok: false, error: 'Activité introuvable.' };
   var enqById = {}; enqList_(actId).forEach(function (e) { enqById[e.id] = e; });
-  var comp = suiviCompute_(act), pays = {};
+  var comp = suiviCompute_(act), pays = {}, pcm = payCentresMap_(actId);
   suiviRows_(PAY_SHEET, PAY_HEADERS).forEach(function (r) { if (String(r.v[0]) === String(actId) && String(r.v[3]) === 'PAYE') pays[String(r.v[1])] = { montant: Number(r.v[2]) || 0, date: String(r.v[4]), par: String(r.v[5]), momo: String(r.v[6]) }; });
   comp.enqueteurs.forEach(function (e) {
     if (!e.id || !enqById[e.id]) return;
-    var en = enqById[e.id], p = pays[e.id] || null;
-    out.enqueteurs.push({ id: en.id, nom: en.nom, prenom: en.prenom, numero: en.numero, momo: en.momo, montant: Math.round(Number(e.aPayer) || 0), valide: en.valide, paye: !!p, paiement: p });
+    var en = enqById[e.id], p = pays[e.id] || null, st = payStatusOf_(e, p, pcm[String(e.id)] || {});
+    out.enqueteurs.push({ id: en.id, nom: en.nom, prenom: en.prenom, numero: en.numero, momo: en.momo, montant: Math.round(Number(e.aPayer) || 0), valide: en.valide, paye: st.paye, payeGlobal: !!p, partiel: st.partiel, montantPaye: st.montantPaye,
+      paiement: p || (st.paye ? { montant: st.montantPaye, date: st.datePaye } : null), centres: st.centres, nbCentresPayes: st.nbCentresPayes });
   });
   out.enqueteurs.sort(function (x, y) { return (x.nom + ' ' + x.prenom).localeCompare(y.nom + ' ' + y.prenom); });
   return out;
@@ -1998,13 +2055,14 @@ function handlePayStats(token) {
   var out = { ok: true, activities: [], generatedAt: new Date().toISOString() };
   activitiesRows_().forEach(function (a) {
     var comp; try { comp = suiviCompute_(a); } catch (e) { return; }
-    var pays = payMap_(a.id), enqById = {}; enqList_(a.id).forEach(function (e) { enqById[e.id] = e; });
+    var pays = payMap_(a.id), pcm = payCentresMap_(a.id), enqById = {}; enqList_(a.id).forEach(function (e) { enqById[e.id] = e; });
     var row = { id: a.id, name: a.name, cible: a.cible, level: a.level, debut: a.debut, fin: a.fin, nbADu: 0, nbPayes: 0, totalPaye: 0, reste: 0, totalDu: 0, nonPayes: [], payes: [] };
     (comp.enqueteurs || []).forEach(function (e) {
       var en = e.id ? enqById[e.id] : null; if (!en) return;
-      var du = Math.round(Number(e.aPayer) || 0), p = pays[String(e.id)] || null;
-      if (p) { row.nbPayes++; row.totalPaye += p.montant; row.payes.push({ nom: en.nom, prenom: en.prenom, numero: en.numero, montant: p.montant, date: p.date }); }
-      else if (du > 0) row.nonPayes.push({ nom: en.nom, prenom: en.prenom, numero: en.numero, momo: en.momo, montant: du, valide: !!en.valide });
+      var du = Math.round(Number(e.aPayer) || 0), p = pays[String(e.id)] || null, st = payStatusOf_(e, p, pcm[String(e.id)] || {});
+      row.totalPaye += st.montantPaye;
+      if (st.paye) { row.nbPayes++; row.payes.push({ nom: en.nom, prenom: en.prenom, numero: en.numero, montant: st.montantPaye, date: st.datePaye }); }
+      else if (du > 0) row.nonPayes.push({ nom: en.nom, prenom: en.prenom, numero: en.numero, momo: en.momo, montant: Math.max(0, du - st.montantPaye), valide: !!en.valide, partiel: st.partiel });
     });
     row.nonPayes.forEach(function (x) { row.reste += x.montant; });
     row.nbADu = row.nbPayes + row.nonPayes.length; row.totalDu = row.totalPaye + row.reste;

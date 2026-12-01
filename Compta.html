@@ -60,6 +60,12 @@
  .sup .nm{flex:1;min-width:160px}.sup small{color:#6b7280;display:block}
  .sup input[type=checkbox]{width:20px;height:20px;margin:0}
  #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#1f2937;color:#fff;padding:10px 16px;border-radius:10px;font-size:.88rem;display:none;z-index:50}
+ .tabs{display:flex;gap:8px;margin:0 0 12px}.tabs button{flex:1}.tabs button.on{background:var(--brand);color:#fff}
+ .cl{margin:2px 0 0;padding:8px 10px;background:#f7f9fb;border-radius:10px}
+ .cl label{display:flex;align-items:center;gap:10px;padding:7px 0;border-bottom:1px solid #e5e9ee;cursor:pointer;font-size:.9rem}.cl label:last-child{border-bottom:0}
+ .cl input[type=checkbox]{width:22px;height:22px;margin:0;flex:none}.cl .nm{flex:1}.cl small{color:#6b7280}
+ .cl .ck{background:#e6f6ee;border-radius:8px;padding:7px 8px;margin:0 -8px}
+ .gh{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin:14px 0 4px}.gh h3{margin:0;font-size:1rem}
  .live{display:inline-flex;align-items:center;gap:6px;font-size:.8rem;color:#6b7280}.live input{width:auto;margin:0}
 </style><link rel="manifest" href="manifest.json"><meta name="theme-color" content="#0f4c81"><link rel="icon" href="icon-192.png">
 </head><body>
@@ -119,24 +125,101 @@
   }).catch(function(e){err(e.message);});
  }
  function pick(id){cur=id;data=null;$('report').innerHTML='<div class="empty">Chargement…</div>';load();}
+ var view='enq';
  function status(e){
   if(e.paye)return ['p-ok','Payé'];
+  if(e.partiel)return ['p-warn','Partiel : '+e.nbCentresPayes+' / '+(e.centres||[]).length+' centres'];
   if(!e.valide)return ['p-warn','Facture non validée'];
   if(!/^\d{8}$/.test(e.momo||''))return ['p-warn','N° MoMo manquant'];
   if(!(e.montant>0))return ['p-warn','Aucun montant'];
   return ['p-bad','À payer'];
  }
+ function norm(s){return String(s==null?'':s).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/\s+/g,' ').trim();}
+ function setView(v){view=v;draw();}
+ function cbox(e,c){
+  var dis=(!canPay||e.payeGlobal)?' disabled':'';
+  return '<input type="checkbox" data-e="'+esc(e.id)+'" data-c="'+esc(c.centre)+'"'+(c.paye?' checked':'')+dis+' onchange="tick(this)">';
+ }
  function draw(){
-  var L=data.enqueteurs||[],due=0,paid=0,ready=0;
-  L.forEach(function(e){if(e.paye)paid+=e.paiement.montant;else{due+=e.montant;if(status(e)[1]==='À payer')ready+=e.montant;}});
-  var h='<div class="kpis"><div class="kpi"><b>'+num(ready)+' FCFA</b><span>Prêt à payer (facture validée)</span></div><div class="kpi"><b>'+num(due)+' FCFA</b><span>Reste dû au total</span></div><div class="kpi"><b>'+num(paid)+' FCFA</b><span>Déjà payé</span></div><div class="kpi"><b>'+L.filter(function(x){return x.paye;}).length+' / '+L.length+'</b><span>Enquêteurs payés</span></div></div>';
-  h+='<div class="box"><h2>Enquêteurs ('+L.length+')</h2><p class="hint">'+(canPay?'Faites le transfert MTN MoMo vers le numéro indiqué (facture validée), puis cliquez sur « Transfert effectué » : l\'enquêteur en est informé sur son téléphone. Si l\'enquêteur a déjà été payé (hors application, facture non validée, montant différent), utilisez « Déjà payé » pour enregistrer le montant et la date.':'Consultation seulement : le paiement est réservé au comptable.')+'</p><div class="scroll"><table><thead><tr><th>Enquêteur</th><th>N°</th><th>N° MTN MoMo</th><th class="n">Montant (FCFA)</th><th>Statut</th><th></th></tr></thead><tbody>';
+  var L=data.enqueteurs||[],due=0,paid=0,ready=0,nbP=0;
+  L.forEach(function(e){
+   var mp=e.paye?(e.paiement?e.paiement.montant:e.montantPaye):(e.montantPaye||0);paid+=mp||0;
+   if(e.paye)nbP++;else{var r=Math.max(0,(e.montant||0)-(e.montantPaye||0));due+=r;if(status(e)[1]==='À payer')ready+=r;}
+  });
+  var h='<div class="kpis"><div class="kpi"><b>'+num(ready)+' FCFA</b><span>Prêt à payer (facture validée)</span></div><div class="kpi"><b>'+num(due)+' FCFA</b><span>Reste dû au total</span></div><div class="kpi"><b>'+num(paid)+' FCFA</b><span>Déjà payé</span></div><div class="kpi"><b>'+nbP+' / '+L.length+'</b><span>Enquêteurs payés</span></div></div>';
+  h+='<div class="tabs"><button class="alt'+(view==='enq'?' on':'')+'" onclick="setView(\'enq\')">👤 Par enquêteur</button><button class="alt'+(view==='centre'?' on':'')+'" onclick="setView(\'centre\')">🏥 Par centre</button></div>';
+  h+=view==='centre'?drawCentres(L):drawEnq(L);
+  $('report').innerHTML=h;
+ }
+ function drawEnq(L){
+  var h='<div class="box"><h2>Enquêteurs ('+L.length+')</h2><p class="hint">'+(canPay?'<b>Cochez chaque centre</b> au fur et à mesure que l\'enquêteur est payé pour ce centre (la case apparaît sous son nom). Vous pouvez aussi enregistrer le paiement en une fois : « Transfert effectué » (facture validée et MoMo renseigné) ou « Déjà payé » (montant et date libres).':'Consultation seulement : le paiement est réservé au comptable.')+'</p><div class="scroll"><table><thead><tr><th>Enquêteur</th><th>N°</th><th>N° MTN MoMo</th><th class="n">Montant (FCFA)</th><th>Statut</th><th></th></tr></thead><tbody>';
   h+=L.length?L.map(function(e){
-   var st=status(e),ok=st[1]==='À payer';
-   var act=e.paye?(canPay?'<button class="alt" onclick="pay(\''+esc(e.id)+'\',false)">Annuler</button>':''):(canPay?(ok?'<button class="pri" onclick="pay(\''+esc(e.id)+'\',true)">✅ Transfert effectué</button> ':'')+'<button class="alt" onclick="payManual(\''+esc(e.id)+'\')">💵 Déjà payé</button>':'');
-   return '<tr><td><b>'+esc(e.nom)+'</b> '+esc(e.prenom)+'</td><td>'+esc(e.numero)+'</td><td>'+(e.momo?'<b>'+esc(e.momo)+'</b>':'—')+'</td><td class="n">'+num(e.paye?e.paiement.montant:e.montant)+'</td><td><span class="pill '+st[0]+'">'+st[1]+'</span>'+(e.paye?'<br><small style="color:#6b7280">'+frDT(e.paiement.date)+'</small>':'')+'</td><td>'+act+'</td></tr>';
+   var st=status(e),ok=st[1]==='À payer',cs=e.centres||[],id=esc(e.id);
+   var act='';
+   if(canPay){
+    if(e.payeGlobal)act='<button class="alt" onclick="pay(\''+id+'\',false)">Annuler</button>';
+    else{
+     if(cs.length)act+='<button class="pri" onclick="tickAll(\''+id+'\',true)">☑ Tout cocher</button> <button class="alt" onclick="tickAll(\''+id+'\',false)">☐ Tout décocher</button> ';
+     else{if(ok)act+='<button class="pri" onclick="pay(\''+id+'\',true)">✅ Transfert effectué</button> ';act+='<button class="alt" onclick="payManual(\''+id+'\')">💵 Déjà payé</button>';}
+    }
+   }
+   var mt=e.paye?(e.paiement?e.paiement.montant:e.montantPaye):e.montant;
+   var row='<tr><td><b>'+esc(e.nom)+'</b> '+esc(e.prenom)+'</td><td>'+esc(e.numero)+'</td><td>'+(e.momo?'<b>'+esc(e.momo)+'</b>':'—')+'</td><td class="n">'+num(mt)+(!e.paye&&e.montantPaye>0?'<br><small style="color:#6b7280">dont '+num(e.montantPaye)+' payés</small>':'')+'</td><td><span class="pill '+st[0]+'">'+st[1]+'</span>'+(e.paye&&e.paiement?'<br><small style="color:#6b7280">'+frDT(e.paiement.date)+'</small>':'')+'</td><td>'+act+'</td></tr>';
+   if(cs.length){
+    row+='<tr><td colspan="6" style="padding-top:0"><div class="cl">'+cs.map(function(c){
+     return '<label class="'+(c.paye?'ck':'')+'">'+cbox(e,c)+'<span class="nm">'+esc(c.centre)+(c.paye&&c.date?'<br><small>payé le '+frDT(c.date)+'</small>':'')+'</span><b>'+num(c.montant)+' FCFA</b></label>';
+    }).join('')+'</div></td></tr>';
+   }
+   return row;
   }).join(''):'<tr><td colspan="6" class="empty">Aucun enquêteur inscrit pour cette activité.</td></tr>';
-  $('report').innerHTML=h+'</tbody></table></div></div>';
+  return h+'</tbody></table></div></div>';
+ }
+ function drawCentres(L){
+  var G={},order=[];
+  L.forEach(function(e){(e.centres||[]).forEach(function(c){
+   var k=norm(c.centre);if(!G[k]){G[k]={label:c.centre,rows:[]};order.push(k);}G[k].rows.push({e:e,c:c});
+  });});
+  order.sort(function(a,b){return G[a].label.localeCompare(G[b].label,'fr');});
+  var h='<div class="box"><h2>Centres ('+order.length+')</h2><p class="hint">'+(canPay?'Pour chaque centre, <b>cochez les enquêteurs qui y ont travaillé</b> et qui ont reçu leur paiement pour ce centre, ou utilisez « Cocher tout le centre ».':'Consultation seulement : le paiement est réservé au comptable.')+'</p>';
+  if(!order.length)return h+'<div class="empty">Aucun centre enquêté pour le moment (le paiement par centre n\'est actif que si un montant par centre est défini dans la configuration de l\'activité).</div></div>';
+  order.forEach(function(k){
+   var g=G[k],np=g.rows.filter(function(r){return r.c.paye;}).length,tot=0,pd=0;
+   g.rows.forEach(function(r){tot+=r.c.montant;if(r.c.paye)pd+=r.c.montant;});
+   var items=esc(JSON.stringify(g.rows.filter(function(r){return !r.e.payeGlobal;}).map(function(r){return {enqId:r.e.id,centre:r.c.centre};})));
+   h+='<div class="gh"><h3>🏥 '+esc(g.label)+' <small style="color:#6b7280;font-weight:400">— '+np+' / '+g.rows.length+' payé(s) · '+num(pd)+' / '+num(tot)+' FCFA</small></h3>'+(canPay?'<span><button class="pri" data-items="'+items+'" onclick="tickItems(this,true)">☑ Cocher tout le centre</button> <button class="alt" data-items="'+items+'" onclick="tickItems(this,false)">☐ Décocher</button></span>':'')+'</div><div class="cl">';
+   h+=g.rows.map(function(r){
+    return '<label class="'+(r.c.paye?'ck':'')+'">'+cbox(r.e,r.c)+'<span class="nm"><b>'+esc(r.e.nom)+'</b> '+esc(r.e.prenom)+'<br><small>'+(r.e.momo?'MoMo '+esc(r.e.momo):'MoMo non renseigné')+(r.c.paye&&r.c.date?' · payé le '+frDT(r.c.date):'')+'</small></span><b>'+num(r.c.montant)+' FCFA</b></label>';
+   }).join('')+'</div>';
+  });
+  return h+'</div>';
+ }
+ function sendItems(items,paid){
+  if(!items.length){toast('Rien à modifier');return Promise.resolve();}
+  return api('comptaPayCentres',{actId:cur,items:items,paid:paid}).then(function(r){
+   toast((paid?'Paiement enregistré':'Paiement annulé')+(r.skipped?' ('+r.skipped+' ignoré(s))':''));load();
+  }).catch(function(e){err(e.message);load();});
+ }
+ function tick(inp){
+  inp.disabled=true;
+  sendItems([{enqId:inp.getAttribute('data-e'),centre:inp.getAttribute('data-c')}],inp.checked);
+ }
+ function tickAll(id,paid){
+  var e=(data.enqueteurs||[]).filter(function(x){return x.id===id;})[0];if(!e)return;
+  var todo=(e.centres||[]).filter(function(c){return paid?(!c.paye&&c.montant>0):c.paye;}).map(function(c){return {enqId:id,centre:c.centre};});
+  if(!todo.length){toast(paid?'Tout est déjà coché':'Rien à décocher');return;}
+  var tot=0;(e.centres||[]).forEach(function(c){if(paid?(!c.paye&&c.montant>0):c.paye)tot+=c.montant;});
+  if(!confirm((paid?'Marquer comme payés ':'Annuler le paiement de ')+todo.length+' centre(s) ('+num(tot)+' FCFA) pour '+e.prenom+' '+e.nom+' ?'))return;
+  sendItems(todo,paid);
+ }
+ function tickItems(btn,paid){
+  var items=[];try{items=JSON.parse(btn.getAttribute('data-items')||'[]');}catch(x){}
+  var G=(data.enqueteurs||[]),todo=items.filter(function(it){
+   var e=G.filter(function(x){return x.id===it.enqId;})[0],c=e&&(e.centres||[]).filter(function(y){return y.centre===it.centre;})[0];
+   return c&&(paid?(!c.paye&&c.montant>0):c.paye);
+  });
+  if(!todo.length){toast(paid?'Tout est déjà coché':'Rien à décocher');return;}
+  if(!confirm((paid?'Marquer comme payés ':'Annuler le paiement de ')+todo.length+' enquêteur(s) pour ce centre ?'))return;
+  sendItems(todo,paid);
  }
  function pay(id,paid){
   var e=(data.enqueteurs||[]).filter(function(x){return x.id===id;})[0];if(!e)return;
@@ -155,8 +238,11 @@
   api('comptaPay',{actId:cur,enqId:id,paid:true,manuel:true,montant:Number(m),date:d}).then(function(){toast('Paiement enregistré');load();}).catch(function(x){err(x.message);load();});
  }
  function exportCsv(){
-  if(!data)return;var q=function(x){return '"'+String(x==null?'':x).replace(/"/g,'""')+'"';},L=[['Nom','Prénom','Numéro','MoMo','Montant','Facture validée','Statut','Payé le'].map(q).join(';')];
-  (data.enqueteurs||[]).forEach(function(e){L.push([e.nom,e.prenom,e.numero,e.momo,e.paye?e.paiement.montant:e.montant,e.valide?'Oui':'Non',status(e)[1],e.paye?frDT(e.paiement.date):''].map(q).join(';'));});
+  if(!data)return;var q=function(x){return '"'+String(x==null?'':x).replace(/"/g,'""')+'"';},L=[['Nom','Prénom','Numéro','MoMo','Centre','Montant (FCFA)','Facture validée','Statut','Payé le'].map(q).join(';')];
+  (data.enqueteurs||[]).forEach(function(e){
+   if((e.centres||[]).length){e.centres.forEach(function(c){L.push([e.nom,e.prenom,e.numero,e.momo,c.centre,c.montant,e.valide?'Oui':'Non',c.paye?'Payé':'Pas encore payé',c.paye&&c.date?frDT(c.date):''].map(q).join(';'));});}
+   else L.push([e.nom,e.prenom,e.numero,e.momo,'',e.paye?(e.paiement?e.paiement.montant:e.montantPaye):e.montant,e.valide?'Oui':'Non',status(e)[1],e.paye&&e.paiement?frDT(e.paiement.date):''].map(q).join(';'));
+  });
   var a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+L.join('\r\n')],{type:'text/csv;charset=utf-8'}));a.download='paiements.csv';document.body.appendChild(a);a.click();setTimeout(function(){URL.revokeObjectURL(a.href);a.remove();},1500);
  }
 </script></body></html>

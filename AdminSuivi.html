@@ -522,6 +522,7 @@ function payHead(d){return payOn(d)?'<th>Paiement</th><th class="n">Montant pay�
 function payCells(d,e){
  if(!payOn(d))return '';
  if(e.paye){var dt=e.datePaye?new Date(e.datePaye).toLocaleDateString('fr-FR'):'';return '<td><span style="color:#0a7d33;font-weight:600">✅ Payé</span>'+(dt?'<br><small style="color:#6b7280">'+dt+'</small>':'')+'</td><td class="n"><b>'+num(e.montantPaye)+'</b></td>';}
+ if(e.partiel)return '<td><span style="color:#b26a00;font-weight:600">🟠 Partiel</span><br><small style="color:#6b7280">'+num(e.nbCentresPayes)+' / '+num(e.nbCentresTotal)+' centres</small></td><td class="n"><b>'+num(e.montantPaye)+'</b></td>';
  return '<td><span style="color:#b42318;font-weight:600">⏳ Pas encore payé</span></td><td class="n">0</td>';
 }
 function payTotal(d){return payOn(d)?'<td>'+num(d.paiement.nbPayes)+' payé(s)</td><td class="n"><b>'+num(d.paiement.totalPaye)+'</b></td>':'';}
