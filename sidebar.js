@@ -1,4 +1,4 @@
-/* sidebar.js (v49) — panneau de navigation latéral gauche pour les pages d'administration.
+/* sidebar.js (v55) — panneau de navigation latéral gauche pour les pages d'administration.
  * S'affiche après la connexion (le script surveille l'appel « accountLogin ») avec les rubriques autorisées pour le niveau du compte.
  * Ajouter une rubrique = ajouter une ligne dans ITEMS ci-dessous. */
 (function () {
@@ -10,6 +10,7 @@
     { href: 'AdminRapport.html', icon: '📑', label: 'Rapports', only: ['admin'] },
     { href: 'AdminAttestations.html', icon: '🎓', label: 'Attestations', only: ['admin'] },
     { href: 'Compta.html', icon: '💳', label: 'Comptabilité', only: ['admin', 'comptable'] },
+    { href: 'AdminComptes.html', icon: '👥', label: 'Comptes', only: ['admin'] },
     { href: 'AdminQR.html', icon: '⚙️', label: 'Administration', only: ['admin'] }
   ];
   var LV = { admin: 'Administrateur', superviseur: 'Superviseur', comptable: 'Comptable', national: 'National' };

@@ -41,7 +41,7 @@
 </head><body>
 <header>
  <h1>⚙️ Administration</h1>
- <nav><a href="index.html">Accueil</a><a href="AdminSuivi.html">📈 Suivi</a><a href="AdminAttestations.html">🎓 Attestations</a><a href="AdminRapport.html">📑 Rapports</a><a href="AdminDashboard.html">📊 Tableau de bord</a><button id="logout" style="display:none" onclick="location.reload()">Déconnexion</button></nav>
+ <nav><a href="index.html">Accueil</a><a href="AdminComptes.html">👥 Comptes</a><a href="AdminSuivi.html">📈 Suivi</a><a href="AdminAttestations.html">🎓 Attestations</a><a href="AdminRapport.html">📑 Rapports</a><a href="AdminDashboard.html">📊 Tableau de bord</a><button id="logout" style="display:none" onclick="location.reload()">Déconnexion</button></nav>
 </header>
 <main>
  <div class="box" id="login">
@@ -160,11 +160,11 @@
  function gLink(u){return new URL('AdminDashboard.html',location.href).href+'?u='+encodeURIComponent(u);}
  var LV={national:'National',departement:'Département',zone:'Zone sanitaire',commune:'Commune',hopital:'Hôpital',superviseur:'Superviseur'};
  function loadGest(){
-  api('listAccounts').then(function(r){gests=(r.accounts||[]).filter(function(a){return a.active&&a.level!=='admin'&&a.username;});drawGest();}).catch(function(e){err(e.message);});
+  api('listAccounts').then(function(r){gests=(r.accounts||[]).filter(function(a){return a.active&&a.username&&['national','superviseur','departement','zone','commune','hopital'].indexOf(a.level)>-1;});drawGest();}).catch(function(e){err(e.message);});
  }
  function drawGest(){
   var box=$('list-gest');box.innerHTML='';
-  if(!gests.length){box.innerHTML='<p class="hint">Aucun compte gestionnaire actif. Ajoutez les comptes dans la feuille « Comptes » de Google Sheets.</p>';return;}
+  if(!gests.length){box.innerHTML='<p class="hint">Aucun compte gestionnaire actif. Créez-les dans la page « 👥 Comptes ».</p>';return;}
   gests.forEach(function(g,i){
    var d=document.createElement('div');d.className='box';d.style.margin='0';
    var where=[g.departement,g.zone,g.commune].filter(Boolean).join(' · ');

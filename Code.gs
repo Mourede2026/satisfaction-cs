@@ -105,6 +105,8 @@ function doPost(e) {
     else if (action === "setQrCode") out = handleSetQrCode(d.token, d.role, d.code);
     else if (action === "matchQrCode") out = handleMatchQrCode(d.text);
     else if (action === "listAccounts") out = handleListAccounts(d.token);
+    else if (action === "createAccount") out = handleCreateAccount(d.token, d.fields, body.password);
+    else if (action === "setAccountPassword") out = handleSetAccountPassword(d.token, d.username, body.password);
     else if (action === "setAccountActive") out = handleSetAccountActive(d.token, d.username, d.active);
     else if (action === "updateAccount") out = handleUpdateAccount(d.token, d.username, d.fields);
     else if (action === "deleteAccount") out = handleDeleteAccount(d.token, d.username);
@@ -566,33 +568,123 @@ function requireAdminSession_(token) {
   return { ok: true, acc: a };
 }
 function accountsSheet_() { return getOrCreateSheet_(ACCOUNTS_SHEET_NAME, ACCOUNTS_HEADERS); }
+/** Niveaux de comptes que l'administrateur peut créer ou attribuer depuis la page « Comptes ». */
+var ACCOUNT_LEVELS = ['admin', 'national', 'superviseur', 'superviseur_act', 'comptable', 'departement', 'zone', 'commune', 'hopital'];
+function isActiveCell_(v) { return v === undefined || v === null || v === '' || String(v).trim().toUpperCase() === 'OUI'; }
+function countActiveAdmins_(exceptUsername) {
+  var v = accountsSheet_().getDataRange().getValues(), n = 0, ex = String(exceptUsername || '').trim().toLowerCase();
+  for (var i = 1; i < v.length; i++) {
+    if (!String(v[i][0]).trim() || normLevel_(v[i][2]) !== 'admin' || !isActiveCell_(v[i][8])) continue;
+    if (ex && String(v[i][0]).trim().toLowerCase() === ex) continue;
+    n++;
+  }
+  return n;
+}
+/** Liste COMPLÈTE des comptes (tous niveaux : administrateur, superviseurs, comptables, gestionnaires), actifs ou non.
+ *  Le mot de passe n'est jamais renvoyé ; « hasPassword » indique seulement s'il en existe un. */
 function handleListAccounts(token) {
   var c = requireAdminSession_(token); if (!c.ok) return c;
-  var v = accountsSheet_().getDataRange().getValues(), out = [];
-  for (var i = 1; i < v.length; i++) { var r = v[i]; out.push({ username: r[0], level: r[2], departement: r[3], zone: r[4], commune: r[5], label: r[6], lastModified: r[7] || '', active: (r[8] === undefined || r[8] === '' || r[8] === 'OUI') }); }
-  return { ok: true, accounts: out };
+  var v = accountsSheet_().getDataRange().getValues(), pc = pwdColIndex_(), out = [], dep = {}, zon = {}, com = {}, hop = {};
+  for (var i = 1; i < v.length; i++) {
+    var r = v[i]; if (!String(r[0]).trim()) continue;
+    var lvl = normLevel_(r[2]);
+    out.push({ username: String(r[0]).trim(), level: lvl, levelRaw: String(r[2] || ''), departement: r[3], zone: r[4], commune: r[5], label: r[6], lastModified: r[7] || '', active: isActiveCell_(r[8]), hasPassword: !!(String(r[1] || '').trim() || (pc >= 0 && String(r[pc] || '').trim())) });
+    if (r[3]) dep[String(r[3]).trim()] = 1; if (r[4]) zon[String(r[4]).trim()] = 1;
+    if (r[5]) { if (lvl === 'hopital') hop[String(r[5]).trim()] = 1; else com[String(r[5]).trim()] = 1; }
+  }
+  return { ok: true, accounts: out, me: String(c.acc.data[0]).trim(), levels: ACCOUNT_LEVELS, departements: Object.keys(dep).sort(), zones: Object.keys(zon).sort(), communes: Object.keys(com).sort(), hopitaux: Object.keys(hop).sort() };
+}
+/** Contrôle et normalise les champs d'un compte (niveau, nom affiché, portée géographique). */
+function cleanAccountFields_(f, requireLevel) {
+  f = f || {}; var o = {}, lvl;
+  if (f.level !== undefined || requireLevel) {
+    lvl = normLevel_(f.level);
+    if (ACCOUNT_LEVELS.indexOf(lvl) < 0) return { error: 'Niveau de compte inconnu.' };
+    o.level = lvl;
+  }
+  if (f.label !== undefined) o.label = cleanName_(f.label);
+  ['departement', 'zone', 'commune'].forEach(function (k) { if (f[k] !== undefined) o[k] = cleanName_(f[k]); });
+  return { fields: o };
+}
+function needScope_(lvl, o) {
+  if (lvl === 'departement' && !strip_(o.departement)) return 'Indiquez le département du gestionnaire.';
+  if (lvl === 'zone' && !strip_(o.zone)) return 'Indiquez la zone sanitaire du gestionnaire.';
+  if (lvl === 'commune' && !strip_(o.commune)) return 'Indiquez la commune du gestionnaire.';
+  if (lvl === 'hopital' && !strip_(o.commune)) return "Indiquez le nom de l'hôpital (tel qu'il apparaît dans le formulaire hôpital).";
+  return '';
+}
+/** Création d'un compte de n'importe quel niveau par l'administrateur. L'hôpital se saisit dans « commune » (comme dans la feuille Comptes). */
+function handleCreateAccount(token, fields, password) {
+  var c = requireAdminSession_(token); if (!c.ok) return c;
+  fields = fields || {};
+  var username = String(fields.username || '').trim();
+  if (!/^[A-Za-z0-9._-]{3,30}$/.test(username)) return { ok: false, error: 'Identifiant : 3 à 30 caractères (lettres, chiffres, point, tiret, souligné), sans espace.' };
+  password = String(password || '');
+  if (password.trim().length < 8) return { ok: false, error: 'Le mot de passe doit contenir au moins 8 caractères.' };
+  var cl = cleanAccountFields_(fields, true); if (cl.error) return { ok: false, error: cl.error };
+  var o = cl.fields, lvl = o.level, label = o.label || username;
+  var ns = needScope_(lvl, o); if (ns) return { ok: false, error: ns };
+  var dep = (lvl === 'departement' || lvl === 'zone' || lvl === 'commune') ? (o.departement || '') : '';
+  var zon = (lvl === 'zone' || lvl === 'commune') ? (o.zone || '') : '';
+  var com = (lvl === 'commune' || lvl === 'hopital') ? (o.commune || '') : '';
+  var lock = LockService.getScriptLock(); lock.waitLock(30000);
+  try {
+    if (findAccountRow_(username)) return { ok: false, error: 'Cet identifiant existe déjà.' };
+    var sh = accountsSheet_(), row = sh.getLastRow() + 1;
+    sh.getRange(row, 1, 1, 9).setNumberFormat('@').setValues([[username, sha256Hex_(username + ':' + password), lvl, dep, zon, com, label, new Date().toISOString(), 'OUI']]);
+    setPlainPwd_(row, password);
+    CacheService.getScriptCache().remove('ref');
+    return { ok: true, account: { username: username, level: lvl, departement: dep, zone: zon, commune: com, label: label, active: true, hasPassword: true } };
+  } finally { lock.releaseLock(); }
 }
 function handleSetAccountActive(token, username, active) {
   var c = requireAdminSession_(token); if (!c.ok) return c;
   var f = findAccountRow_(username); if (!f) return { ok: false, error: 'Compte introuvable.' };
+  if (!active) {
+    if (String(f.data[0]).trim().toLowerCase() === String(c.acc.data[0]).trim().toLowerCase()) return { ok: false, error: 'Vous ne pouvez pas désactiver votre propre compte connecté.' };
+    if (normLevel_(f.data[2]) === 'admin' && countActiveAdmins_(f.data[0]) < 1) return { ok: false, error: "Il doit rester au moins un compte administrateur actif." };
+  }
   accountsSheet_().getRange(f.row, 9).setValue(active ? 'OUI' : 'NON');
+  if (!active) invalidateSessionsForUser_(String(f.data[0]).trim());
   return { ok: true };
 }
 function handleUpdateAccount(token, username, fields) {
   var c = requireAdminSession_(token); if (!c.ok) return c;
   var f = findAccountRow_(username); if (!f) return { ok: false, error: 'Compte introuvable.' };
-  var sh = accountsSheet_(); fields = fields || {};
-  [['level', 3], ['departement', 4], ['zone', 5], ['commune', 6], ['label', 7]].forEach(function (p) { if (fields[p[0]] !== undefined) sh.getRange(f.row, p[1]).setValue(fields[p[0]]); });
+  var cl = cleanAccountFields_(fields, false); if (cl.error) return { ok: false, error: cl.error };
+  var o = cl.fields, cur = normLevel_(f.data[2]), lvl = o.level || cur, self = String(f.data[0]).trim().toLowerCase() === String(c.acc.data[0]).trim().toLowerCase();
+  if (cur === 'admin' && lvl !== 'admin') {
+    if (self) return { ok: false, error: 'Vous ne pouvez pas retirer le niveau administrateur à votre propre compte connecté.' };
+    if (countActiveAdmins_(f.data[0]) < 1) return { ok: false, error: 'Il doit rester au moins un compte administrateur actif.' };
+  }
+  var sc = { departement: o.departement !== undefined ? o.departement : f.data[3], zone: o.zone !== undefined ? o.zone : f.data[4], commune: o.commune !== undefined ? o.commune : f.data[5] };
+  var ns = needScope_(lvl, sc); if (ns) return { ok: false, error: ns };
+  var sh = accountsSheet_();
+  [['level', 3], ['departement', 4], ['zone', 5], ['commune', 6], ['label', 7]].forEach(function (p) { if (o[p[0]] !== undefined) sh.getRange(f.row, p[1]).setNumberFormat('@').setValue(o[p[0]]); });
   sh.getRange(f.row, 8).setValue(new Date().toISOString());
+  if (o.level && o.level !== cur) invalidateSessionsForUser_(String(f.data[0]).trim());
   CacheService.getScriptCache().remove('ref');
   return { ok: true };
 }
 function handleDeleteAccount(token, username) {
   var c = requireAdminSession_(token); if (!c.ok) return c;
-  if (username === c.acc.data[0]) return { ok: false, error: 'Vous ne pouvez pas supprimer votre propre compte connecté.' };
+  if (String(username || '').trim().toLowerCase() === String(c.acc.data[0]).trim().toLowerCase()) return { ok: false, error: 'Vous ne pouvez pas supprimer votre propre compte connecté.' };
   var f = findAccountRow_(username); if (!f) return { ok: false, error: 'Compte introuvable.' };
+  if (normLevel_(f.data[2]) === 'admin' && isActiveCell_(f.data[8]) && countActiveAdmins_(f.data[0]) < 1) return { ok: false, error: "Il doit rester au moins un compte administrateur actif." };
+  invalidateSessionsForUser_(String(f.data[0]).trim());
   accountsSheet_().deleteRow(f.row);
   CacheService.getScriptCache().remove('ref');
+  return { ok: true };
+}
+/** Nouveau mot de passe pour un compte de n'importe quel niveau (sauf le sien : utiliser « changer mon mot de passe »). */
+function handleSetAccountPassword(token, username, password) {
+  var c = requireAdminSession_(token); if (!c.ok) return c;
+  if (String(password || '').trim().length < 8) return { ok: false, error: 'Le mot de passe doit contenir au moins 8 caractères.' };
+  var f = findAccountRow_(username); if (!f) return { ok: false, error: 'Compte introuvable.' };
+  var u = String(f.data[0]).trim();
+  if (u.toLowerCase() === String(c.acc.data[0]).trim().toLowerCase()) return { ok: false, error: 'Pour votre propre compte, utilisez « Mon mot de passe » en bas de la page Comptes.' };
+  var sh = accountsSheet_(); sh.getRange(f.row, 2).setValue(sha256Hex_(u + ':' + password)); setPlainPwd_(f.row, password); sh.getRange(f.row, 8).setValue(new Date().toISOString());
+  invalidateSessionsForUser_(u);
   return { ok: true };
 }
 function handleChangePassword(token, oldPassword, newPassword) {
