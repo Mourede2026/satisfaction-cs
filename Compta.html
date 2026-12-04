@@ -107,12 +107,13 @@
   callApi('accountLogin',{username:$('u').value.trim()},$('p').value).then(function(r){
    if(!r||!r.ok){err(r&&r.error||'Échec de connexion');return;}
    var lv=r.account.level;
-   if(lv!=='comptable'&&lv!=='admin'){err("Ce compte n'a pas accès à la comptabilité (compte comptable requis).");return;}
+   if(!comptaOk(r.account)){err("Ce compte n'a pas accès à la comptabilité.");return;}
    AdmSession.save(r);onLogged(r);
   }).catch(function(e){err(e.message||'Erreur de connexion.');});
  }
+ function comptaOk(a){var lv=a.level;if(lv==='comptable'||lv==='admin')return true;return lv==='responsable'&&((a.droits||{}).mods||[]).indexOf('compta_view')>-1;}
  function onLogged(r){tok=r.token;err('');$('login').style.display='none';$('panel').style.display='block';$('logout').style.display='inline';load();}
- window.addEventListener('load',function(){var s=AdmSession.restore(['comptable','admin']);if(s)onLogged(s);});
+ window.addEventListener('load',function(){var s=AdmSession.restore(['comptable','admin','responsable']);if(s&&comptaOk(s.account))onLogged(s);});
  function load(){
   api('comptaGet',{actId:cur}).then(function(r){
    data=r;canPay=r.canPay;

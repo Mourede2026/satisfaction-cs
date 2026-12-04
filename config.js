@@ -177,7 +177,7 @@ var AdmSession = (function () {
     if (levels && levels.length && levels.indexOf(s.account.level) < 0) return null;
     o.active = true; s.seen = n;
     try { localStorage.setItem(K, JSON.stringify(s)); } catch (e) {}
-    try { if (window.NavSide) NavSide.build(s.account.level, s.account.label || s.account.username); } catch (e) {}
+    try { if (window.NavSide) NavSide.build(s.account.level, s.account.label || s.account.username, s.account.droits); } catch (e) {}
     return { token: s.token, account: s.account };
   }
   function touch() {

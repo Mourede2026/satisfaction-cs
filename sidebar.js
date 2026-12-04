@@ -1,4 +1,4 @@
-/* sidebar.js (v55) — panneau de navigation latéral gauche pour les pages d'administration.
+/* sidebar.js (v57) — panneau de navigation latéral gauche pour les pages d'administration.
  * S'affiche après la connexion (le script surveille l'appel « accountLogin ») avec les rubriques autorisées pour le niveau du compte.
  * Ajouter une rubrique = ajouter une ligne dans ITEMS ci-dessous. */
 (function () {
@@ -13,7 +13,15 @@
     { href: 'AdminComptes.html', icon: '👥', label: 'Comptes', only: ['admin'] },
     { href: 'AdminQR.html', icon: '⚙️', label: 'Administration', only: ['admin'] }
   ];
-  var LV = { admin: 'Administrateur', superviseur: 'Superviseur', comptable: 'Comptable', national: 'National' };
+  var LV = { admin: 'Administrateur', superviseur: 'Superviseur', comptable: 'Comptable', national: 'National', responsable: 'Responsable' };
+  /* Responsable (droits cochés par l'administrateur) : une rubrique n'apparaît que si le droit correspondant est accordé. */
+  function hasMod(dr, m) { return !!(dr && dr.mods && dr.mods.indexOf(m) > -1); }
+  var RESP = {
+    'index.html': function () { return true; },
+    'AdminDashboard.html': function (dr) { return !!(dr && dr.mods && dr.mods.some(function (m) { return m.indexOf('dash_') === 0; })); },
+    'AdminSuivi.html': function (dr) { return hasMod(dr, 'suivi'); },
+    'Compta.html': function (dr) { return hasMod(dr, 'compta_view'); }
+  };
   var page = (location.pathname.split('/').pop() || 'index.html');
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
   function css() {
@@ -37,12 +45,12 @@
       '@media print{#sideNav,#sideBtn,#sideOv{display:none!important}body.hasSide{padding-left:0!important}}';
     document.head.appendChild(s);
   }
-  function allowed(it, lv) { return (!it.only || it.only.indexOf(lv) > -1) && (!it.not || it.not.indexOf(lv) < 0); }
-  function build(level, label) {
+  function allowed(it, lv, dr) { if (lv === 'responsable') return !!RESP[it.href] && RESP[it.href](dr); return (!it.only || it.only.indexOf(lv) > -1) && (!it.not || it.not.indexOf(lv) < 0); }
+  function build(level, label, droits) {
     if (document.getElementById('sideNav')) return;
     css();
     var lv = String(level || '');
-    var links = ITEMS.filter(function (it) { return allowed(it, lv); }).map(function (it) {
+    var links = ITEMS.filter(function (it) { return allowed(it, lv, droits); }).map(function (it) {
       return '<a href="' + it.href + '"' + (it.href === page ? ' class="on"' : '') + '><span>' + it.icon + '</span><span>' + esc(it.label) + '</span></a>';
     }).join('');
     var box = document.createElement('div');
@@ -59,7 +67,7 @@
     var orig = window.callApi;
     var w = function (action) {
       var p = orig.apply(this, arguments);
-      if (action === 'accountLogin' && p && typeof p.then === 'function') p.then(function (r) { if (r && r.ok && r.account) build(r.account.level, r.account.label || r.account.username); }, function () {});
+      if (action === 'accountLogin' && p && typeof p.then === 'function') p.then(function (r) { if (r && r.ok && r.account) build(r.account.level, r.account.label || r.account.username, r.account.droits); }, function () {});
       return p;
     };
     w.__side = true; window.callApi = w;

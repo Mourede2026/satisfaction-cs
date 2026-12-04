@@ -191,6 +191,8 @@ function getGeoPoints_(sessionToken) {
   var session = sessionToken ? findSession_(sessionToken) : null, acc = session ? findAccountRow_(session.username) : null;
   var account = acc ? accountPublicView_(acc.data) : null;
   if (!account || !account.active) return { ok: false, error: "Authentification requise (connectez-vous avec votre compte)." };
+  if (account.level === 'responsable' && !hasDroit_(account.droits, 'dash_carte')) return { ok: false, error: "Ce droit ne vous a pas été accordé par l'administrateur." };
+  account = scopeAccount_(account);
   var wide = account.level === 'admin' || account.level === 'national' || account.level === 'superviseur';
   var ss = SpreadsheetApp.getActiveSpreadsheet(), cibles = [], memo = {};
   function g_(a, i) { return a[i] === undefined || a[i] === null ? '' : a[i]; }
@@ -364,7 +366,8 @@ function getDashboardData(sessionToken, filter) {
   var session = sessionToken ? findSession_(sessionToken) : null, acc = session ? findAccountRow_(session.username) : null;
   var account = acc ? accountPublicView_(acc.data) : null;
   if (!account || !account.active) return { ok: false, error: "Authentification requise (connectez-vous avec votre compte)." };
-  var errors = [];
+  if (account.level === 'responsable' && !hasDash_(account.droits)) return { ok: false, error: "Ce compte n'a pas accès au tableau de bord." };
+  var sacc = scopeAccount_(account), errors = [];
   function safe_(label, fn, fb) { try { return fn(); } catch (e) { errors.push(label + " : " + e.message); return fb; } }
   var periods = safe_("periodes", periodsList_, []), sel = null;
   if (filter.periode === 'auto') {
@@ -389,7 +392,7 @@ function getDashboardData(sessionToken, filter) {
   var pDay = safe_("pDay", function () { return rowDays_(P, pH); }, []);
   // portée du compte (par ligne) puis période choisie
   var memo = {};
-  function inScope_(c) { var k = String(c === undefined || c === null ? '' : c); if (k === '') return false; if (!(k in memo)) memo[k] = communeInScope_(k, account); return memo[k]; }
+  function inScope_(c) { var k = String(c === undefined || c === null ? '' : c); if (k === '') return false; if (!(k in memo)) memo[k] = communeInScope_(k, sacc); return memo[k]; }
   function scopeMask_(com) { return com.map(inScope_); }
   function periodMask_(sm, days) { return sm.map(function (ok, i) { return ok && inPeriod_(days[i], sel); }); }
   function pick_(a, m) { var o = []; for (var i = 0; i < m.length; i++) if (m[i]) o.push(a[i]); return o; }
@@ -405,7 +408,7 @@ function getDashboardData(sessionToken, filter) {
     }
     return { count: n, avgScore: sn > 0 ? clampPct_(s / sn) : null };
   }
-  var hosp = safe_("hopitaux", function () { return hospitalData_(account, sel, periods); }, { data: {}, trend: {}, trendUndated: {}, errors: [] });
+  var hosp = safe_("hopitaux", function () { return hospitalData_(sacc, sel, periods); }, { data: {}, trend: {}, trendUndated: {}, errors: [] });
   hosp.errors.forEach(function (e) { errors.push(e); });
   var trend = periods.slice().sort(function (a, b) { return a.start < b.start ? -1 : a.start > b.start ? 1 : 0; }).map(function (p) {
     var h = hosp.trend[p.id] || {};
@@ -450,7 +453,8 @@ function getDashboardData(sessionToken, filter) {
     gpsByDay: safe_("gps", function () { return getEnqueteurPositions_(); }, {}),
     errors: errors, generatedAt: new Date().toISOString(), account: account
   };
-  var out = applyScopeToResult_(result, account);
+  var out = applyScopeToResult_(result, sacc);
+  if (account.level === 'responsable') out = maskDash_(out, account.droits);
   var hc = out.hopital || {};
   out.counts.hopitalUsagers = (hc.usagers || {}).count || 0; out.counts.hopitalPersonnel = (hc.personnel || {}).count || 0; out.counts.hopitalCommunaute = (hc.communaute || {}).count || 0;
   out.counts.hopital = out.counts.hopitalUsagers + out.counts.hopitalPersonnel + out.counts.hopitalCommunaute;
@@ -508,6 +512,69 @@ function setPlainPwd_(row, pwd) {
   sh.getRange(row, pc + 1).setNumberFormat('@').setValue(String(pwd));
 }
 var ACCOUNTS_HEADERS = ['Identifiant', 'Hash', 'Niveau', 'Département', 'Zone Sanitaire', 'Commune', 'Libellé', 'DernièreModification', 'Actif', '', 'MotDePasseInitial'];
+
+/* ---------- Responsabilités : droits personnalisés par compte (v57) ----------
+ * Niveau « responsable » : l'administrateur coche ce que la personne peut voir / faire et les activités qui lui sont confiées.
+ * Stockage : colonne « Droits » de la feuille Comptes (JSON {"mods":[...],"acts":["A1B2C3"] ou ["*"]}), créée automatiquement.
+ * Chaque droit est vérifié côté serveur à chaque appel (jamais seulement masqué dans la page). */
+var DROITS_HEADER = 'Droits';
+var DROITS_MODS = ['suivi', 'rej', 'sat', 'conf', 'compta_view', 'compta_pay', 'dash_global', 'dash_usagers', 'dash_personnels', 'dash_cogecs', 'dash_hopital', 'dash_carte', 'dash_trend'];
+function droitsIdx_(create) {
+  var sh = accountsSheet_(), n = Math.max(sh.getLastColumn(), 1), h = sh.getRange(1, 1, 1, n).getValues()[0];
+  for (var i = 0; i < h.length; i++) if (String(h[i]).trim() === DROITS_HEADER) return i;
+  if (!create) return -1;
+  sh.getRange(1, n + 1).setValue(DROITS_HEADER);
+  return n;
+}
+function parseDroits_(raw) {
+  var o = {}; try { o = JSON.parse(String(raw || '{}')) || {}; } catch (e) { o = {}; }
+  return { mods: (o.mods || []).filter(function (x) { return DROITS_MODS.indexOf(x) > -1; }), acts: (o.acts || []).map(String) };
+}
+function droitsOfRow_(d) { var ix = droitsIdx_(false); return parseDroits_(ix < 0 ? '' : d[ix]); }
+function hasDroit_(dr, m) { return !!dr && dr.mods.indexOf(m) > -1; }
+function hasDash_(dr) { return !!dr && dr.mods.some(function (m) { return m.indexOf('dash_') === 0; }); }
+function actOk_(dr, actId) { return !!dr && (dr.acts.indexOf('*') > -1 || dr.acts.indexOf(String(actId)) > -1); }
+function actMap_(dr) { if (dr.acts.indexOf('*') > -1) return null; var o = {}; dr.acts.forEach(function (a) { o[a] = 1; }); return o; }
+/** Un droit « enfant » suppose son droit « parent » (la page ne fonctionne pas sans). */
+function normDroits_(dr) {
+  var m = dr.mods.slice();
+  if (['rej', 'sat', 'conf'].some(function (x) { return m.indexOf(x) > -1; }) && m.indexOf('suivi') < 0) m.push('suivi');
+  if (m.indexOf('compta_pay') > -1 && m.indexOf('compta_view') < 0) m.push('compta_view');
+  return { mods: m, acts: dr.acts };
+}
+function needDroits_(dr) {
+  if (!dr || !dr.mods.length) return 'Cochez au moins un droit pour ce responsable.';
+  var needAct = dr.mods.some(function (m) { return ['suivi', 'rej', 'sat', 'conf', 'compta_view', 'compta_pay'].indexOf(m) > -1; });
+  if (needAct && !dr.acts.length) return 'Choisissez au moins une activité confiée (ou « Toutes les activités »).';
+  return '';
+}
+/** Compte utilisé pour la portée géographique du tableau de bord d'un responsable : le plus précis des champs renseignés ; aucun = national. */
+function scopeAccount_(a) {
+  if (!a || a.level !== 'responsable') return a;
+  var o = {}; Object.keys(a).forEach(function (k) { o[k] = a[k]; });
+  o.level = strip_(a.commune) ? 'commune' : strip_(a.zone) ? 'zone' : strip_(a.departement) ? 'departement' : 'national';
+  return o;
+}
+/** Masque, pour un responsable, les blocs du tableau de bord qui ne lui ont pas été accordés (côté serveur). */
+function maskDash_(out, dr) {
+  var cib = { usagers: 'dash_usagers', personnels: 'dash_personnels', cogecs: 'dash_cogecs' };
+  Object.keys(cib).forEach(function (c) {
+    if (hasDroit_(dr, cib[c])) return;
+    ['byCommune', 'byStructure', 'byEnqueteur'].forEach(function (k) { if (out[c] && out[c][k]) out[c][k] = []; });
+    out.communeReport[c] = { categories: [], byCommune: {} };
+    out.structureReport[c] = { categories: [], byStructure: {} };
+    if (out.enqueteurReport[c]) out.enqueteurReport[c] = { categories: [], byEnqueteur: {} };
+    out.counts[c] = 0;
+  });
+  out.counts.total = out.counts.usagers + out.counts.personnels + out.counts.cogecs;
+  if (!hasDroit_(dr, 'dash_global')) { out.global.byCible = []; out.global.byCommune = []; }
+  if (!hasDroit_(dr, 'dash_trend')) out.trend = [];
+  if (!hasDroit_(dr, 'dash_carte')) out.gpsByDay = {};
+  if (!hasDroit_(dr, 'dash_hopital')) {
+    Object.keys(out.hopital || {}).forEach(function (k) { var v = out.hopital[k] || {}; out.hopital[k] = { count: 0, avgScore: null, categories: v.categories || [], all: { count: 0, categoryScores: {} }, byHopital: [] }; });
+  }
+  return out;
+}
 function findAccountRow_(username) {
   var sh = getOrCreateSheet_(ACCOUNTS_SHEET_NAME, ACCOUNTS_HEADERS);
   var v = sh.getDataRange().getValues();
@@ -523,7 +590,11 @@ function normLevel_(l) {
   var k = strip_(l).replace(/ /g, '_'), alias = { administrateur: 'admin', departemental: 'departement', dept: 'departement', zone_sanitaire: 'zone', zs: 'zone', hopital_de_zone: 'hopital', gestionnaire_departement: 'departement', gestionnaire_zone: 'zone', gestionnaire_commune: 'commune', gestionnaire_hopital: 'hopital' };
   return alias[k] || k;
 }
-function accountPublicView_(d) { return { username: d[0], level: normLevel_(d[2]), departement: d[3], zone: d[4], commune: d[5], label: d[6], active: (d[8] === undefined || d[8] === '' || d[8] === 'OUI') }; }
+function accountPublicView_(d) {
+  var v = { username: d[0], level: normLevel_(d[2]), departement: d[3], zone: d[4], commune: d[5], label: d[6], active: (d[8] === undefined || d[8] === '' || d[8] === 'OUI') };
+  if (v.level === 'responsable') v.droits = droitsOfRow_(d);
+  return v;
+}
 function createSession_(username) {
   var sh = getOrCreateSheet_(SESSIONS_SHEET_NAME, ['Token', 'Identifiant', 'Créée le']), v = sh.getDataRange().getValues(), now = Date.now();
   for (var i = v.length - 1; i >= 1; i--) if (now - new Date(v[i][2]).getTime() > SESSION_DURATION_MS) sh.deleteRow(i + 1);
@@ -569,7 +640,7 @@ function requireAdminSession_(token) {
 }
 function accountsSheet_() { return getOrCreateSheet_(ACCOUNTS_SHEET_NAME, ACCOUNTS_HEADERS); }
 /** Niveaux de comptes que l'administrateur peut créer ou attribuer depuis la page « Comptes ». */
-var ACCOUNT_LEVELS = ['admin', 'national', 'superviseur', 'superviseur_act', 'comptable', 'departement', 'zone', 'commune', 'hopital'];
+var ACCOUNT_LEVELS = ['admin', 'national', 'superviseur', 'superviseur_act', 'comptable', 'responsable', 'departement', 'zone', 'commune', 'hopital'];
 function isActiveCell_(v) { return v === undefined || v === null || v === '' || String(v).trim().toUpperCase() === 'OUI'; }
 function countActiveAdmins_(exceptUsername) {
   var v = accountsSheet_().getDataRange().getValues(), n = 0, ex = String(exceptUsername || '').trim().toLowerCase();
@@ -584,11 +655,11 @@ function countActiveAdmins_(exceptUsername) {
  *  Le mot de passe n'est jamais renvoyé ; « hasPassword » indique seulement s'il en existe un. */
 function handleListAccounts(token) {
   var c = requireAdminSession_(token); if (!c.ok) return c;
-  var v = accountsSheet_().getDataRange().getValues(), pc = pwdColIndex_(), out = [], dep = {}, zon = {}, com = {}, hop = {};
+  var v = accountsSheet_().getDataRange().getValues(), pc = pwdColIndex_(), dix = droitsIdx_(false), out = [], dep = {}, zon = {}, com = {}, hop = {};
   for (var i = 1; i < v.length; i++) {
     var r = v[i]; if (!String(r[0]).trim()) continue;
     var lvl = normLevel_(r[2]);
-    out.push({ username: String(r[0]).trim(), level: lvl, levelRaw: String(r[2] || ''), departement: r[3], zone: r[4], commune: r[5], label: r[6], lastModified: r[7] || '', active: isActiveCell_(r[8]), hasPassword: !!(String(r[1] || '').trim() || (pc >= 0 && String(r[pc] || '').trim())) });
+    out.push({ droits: lvl === 'responsable' ? parseDroits_(dix < 0 ? '' : r[dix]) : null, username: String(r[0]).trim(), level: lvl, levelRaw: String(r[2] || ''), departement: r[3], zone: r[4], commune: r[5], label: r[6], lastModified: r[7] || '', active: isActiveCell_(r[8]), hasPassword: !!(String(r[1] || '').trim() || (pc >= 0 && String(r[pc] || '').trim())) });
     if (r[3]) dep[String(r[3]).trim()] = 1; if (r[4]) zon[String(r[4]).trim()] = 1;
     if (r[5]) { if (lvl === 'hopital') hop[String(r[5]).trim()] = 1; else com[String(r[5]).trim()] = 1; }
   }
@@ -604,6 +675,13 @@ function cleanAccountFields_(f, requireLevel) {
   }
   if (f.label !== undefined) o.label = cleanName_(f.label);
   ['departement', 'zone', 'commune'].forEach(function (k) { if (f[k] !== undefined) o[k] = cleanName_(f[k]); });
+  if (f.droits !== undefined && f.droits !== null) {
+    var okAct = {}; activitiesRows_().forEach(function (a) { okAct[a.id] = 1; });
+    var mods = (f.droits.mods || []).map(String).filter(function (x, i, a) { return DROITS_MODS.indexOf(x) > -1 && a.indexOf(x) === i; });
+    var acts = (f.droits.acts || []).map(String).filter(function (x, i, a) { return (x === '*' || okAct[x]) && a.indexOf(x) === i; });
+    if (acts.indexOf('*') > -1) acts = ['*'];
+    o.droits = normDroits_({ mods: mods, acts: acts });
+  }
   return { fields: o };
 }
 function needScope_(lvl, o) {
@@ -624,17 +702,20 @@ function handleCreateAccount(token, fields, password) {
   var cl = cleanAccountFields_(fields, true); if (cl.error) return { ok: false, error: cl.error };
   var o = cl.fields, lvl = o.level, label = o.label || username;
   var ns = needScope_(lvl, o); if (ns) return { ok: false, error: ns };
-  var dep = (lvl === 'departement' || lvl === 'zone' || lvl === 'commune') ? (o.departement || '') : '';
-  var zon = (lvl === 'zone' || lvl === 'commune') ? (o.zone || '') : '';
-  var com = (lvl === 'commune' || lvl === 'hopital') ? (o.commune || '') : '';
+  if (lvl === 'responsable') { var nd = needDroits_(o.droits); if (nd) return { ok: false, error: nd }; }
+  var isResp = lvl === 'responsable';
+  var dep = (isResp || lvl === 'departement' || lvl === 'zone' || lvl === 'commune') ? (o.departement || '') : '';
+  var zon = (isResp || lvl === 'zone' || lvl === 'commune') ? (o.zone || '') : '';
+  var com = (isResp || lvl === 'commune' || lvl === 'hopital') ? (o.commune || '') : '';
   var lock = LockService.getScriptLock(); lock.waitLock(30000);
   try {
     if (findAccountRow_(username)) return { ok: false, error: 'Cet identifiant existe déjà.' };
     var sh = accountsSheet_(), row = sh.getLastRow() + 1;
     sh.getRange(row, 1, 1, 9).setNumberFormat('@').setValues([[username, sha256Hex_(username + ':' + password), lvl, dep, zon, com, label, new Date().toISOString(), 'OUI']]);
     setPlainPwd_(row, password);
+    if (isResp) sh.getRange(row, droitsIdx_(true) + 1).setNumberFormat('@').setValue(JSON.stringify(o.droits));
     CacheService.getScriptCache().remove('ref');
-    return { ok: true, account: { username: username, level: lvl, departement: dep, zone: zon, commune: com, label: label, active: true, hasPassword: true } };
+    return { ok: true, account: { username: username, level: lvl, departement: dep, zone: zon, commune: com, label: label, active: true, hasPassword: true, droits: isResp ? o.droits : null } };
   } finally { lock.releaseLock(); }
 }
 function handleSetAccountActive(token, username, active) {
@@ -659,7 +740,14 @@ function handleUpdateAccount(token, username, fields) {
   }
   var sc = { departement: o.departement !== undefined ? o.departement : f.data[3], zone: o.zone !== undefined ? o.zone : f.data[4], commune: o.commune !== undefined ? o.commune : f.data[5] };
   var ns = needScope_(lvl, sc); if (ns) return { ok: false, error: ns };
+  var drNew = null;
+  if (lvl === 'responsable') {
+    drNew = o.droits || (cur === 'responsable' ? droitsOfRow_(f.data) : null);
+    var nd = needDroits_(drNew); if (nd) return { ok: false, error: nd };
+  }
   var sh = accountsSheet_();
+  if (lvl === 'responsable') sh.getRange(f.row, droitsIdx_(true) + 1).setNumberFormat('@').setValue(JSON.stringify(drNew));
+  else if (cur === 'responsable') { var dxc = droitsIdx_(false); if (dxc > -1) sh.getRange(f.row, dxc + 1).clearContent(); }
   [['level', 3], ['departement', 4], ['zone', 5], ['commune', 6], ['label', 7]].forEach(function (p) { if (o[p[0]] !== undefined) sh.getRange(f.row, p[1]).setNumberFormat('@').setValue(o[p[0]]); });
   sh.getRange(f.row, 8).setValue(new Date().toISOString());
   if (o.level && o.level !== cur) invalidateSessionsForUser_(String(f.data[0]).trim());
@@ -1380,6 +1468,7 @@ function payStatusOf_(e, glob, pc) {
 /** Le comptable coche (ou décoche) le paiement de centres : items = [{ enqId, centre }]. Le montant est recalculé par le serveur. */
 function handleComptaPayCentres(token, actId, items, paid) {
   var c = comptaAccess_(token); if (!c.ok) return c; if (!c.canPay) return { ok: false, error: 'Seul le comptable peut enregistrer un paiement.' };
+  if (!comptaActOk_(c, actId)) return { ok: false, error: 'Cette activité ne vous est pas confiée.' };
   var act = actById_(actId); if (!act) return { ok: false, error: 'Activité introuvable.' };
   if (!(items instanceof Array) || !items.length) return { ok: false, error: 'Aucun centre sélectionné.' };
   paid = (paid === true || paid === 'true' || paid === 1 || paid === '1');
@@ -1637,12 +1726,19 @@ function actById_(id) { var f = null; activitiesRows_().forEach(function (a) { i
 function assignedTo_(user) { var o = {}; suiviRows_(AFF_SHEET, AFF_HEADERS).forEach(function (r) { if (String(r.v[1]) === String(user)) o[String(r.v[0])] = 1; }); return o; }
 
 /** Accès au suivi : administrateur (tout) ou superviseur d'activité (activités affectées seulement). */
-function suiviAccess_(token, actId) {
+function suiviAccess_(token, actId, need) {
   var s = token ? findSession_(token) : null;
   if (!s) return { ok: false, error: 'Session invalide ou expirée, reconnectez-vous.' };
   var a = findAccountRow_(s.username);
   if (!a || a.data[8] === 'NON') return { ok: false, error: 'Compte désactivé ou introuvable.' };
   var lvl = String(a.data[2]);
+  if (normLevel_(lvl) === 'responsable') {
+    var dr = droitsOfRow_(a.data);
+    var okNeed = need ? hasDroit_(dr, need) : ['suivi', 'rej', 'sat', 'conf'].some(function (m) { return hasDroit_(dr, m); });
+    if (!okNeed) return { ok: false, error: "Ce droit ne vous a pas été accordé par l'administrateur." };
+    if (actId && !actOk_(dr, actId)) return { ok: false, error: "Cette activité ne vous est pas confiée." };
+    return { ok: true, admin: false, user: s.username, label: String(a.data[6] || s.username), droits: dr, mine: actMap_(dr) };
+  }
   if (lvl === 'admin') return { ok: true, admin: true, user: s.username, label: String(a.data[6] || s.username) };
   if (lvl === SUP_LEVEL) {
     if (actId && !assignedTo_(s.username)[String(actId)]) return { ok: false, error: "Cette activité ne vous est pas affectée." };
@@ -1652,8 +1748,8 @@ function suiviAccess_(token, actId) {
 }
 function actSummary_(a) { return { id: a.id, name: a.name, level: a.level, cible: a.cible, debut: a.debut, fin: a.fin, forms: a.forms, active: a.active }; }
 function handleSuiviList(token) {
-  var c = suiviAccess_(token, ''); if (!c.ok) return c;
-  var mine = c.admin ? null : assignedTo_(c.user);
+  var c = suiviAccess_(token, '', 'suivi'); if (!c.ok) return c;
+  var mine = c.admin ? null : (c.droits ? c.mine : assignedTo_(c.user));
   var list = activitiesRows_().filter(function (a) { return !mine || mine[a.id]; }).map(actSummary_);
   list.sort(function (x, y) { return (x.debut || '') < (y.debut || '') ? 1 : (x.debut || '') > (y.debut || '') ? -1 : 0; });
   return { ok: true, admin: c.admin, user: c.user, label: c.label, activities: list };
@@ -1932,11 +2028,12 @@ function suiviPersonnel_(act, c) {
   return { effectif: effTotal, repondu: repondu, taux: effTotal > 0 ? Math.round(repondu / effTotal * 1000) / 10 : null, structures: structs, autres: autres, defini: effTotal > 0, soumis: soumis, nbStructuresSoumis: soumis.length };
 }
 function handleSuiviGet(token, actId) {
-  var c = suiviAccess_(token, actId); if (!c.ok) return c;
+  var c = suiviAccess_(token, actId, 'suivi'); if (!c.ok) return c;
   var act = actById_(actId); if (!act) return { ok: false, error: 'Activité introuvable.' };
   var r = suiviCompute_(act); r.ok = true; r.activity = actSummary_(act); r.personnel = suiviPersonnel_(act, r); r.generatedAt = new Date().toISOString();
   var sup = []; suiviRows_(AFF_SHEET, AFF_HEADERS).forEach(function (x) { if (String(x.v[0]) === act.id) { var f = findAccountRow_(x.v[1]); if (f) sup.push(String(f.data[6] || f.data[0])); } });
   r.supervisors = sup; r.viewer = c.label;
+  if (c.droits && !hasDroit_(c.droits, 'rej')) (r.enqueteurs || []).forEach(function (e) { e.rejets = []; e.appareils = []; e.appareilsCentres = []; });
   if (c.admin) { // v47 : niveau de paiement (montants versés par le comptable)
     var pm_ = payMap_(act.id), pcm_ = payCentresMap_(act.id), tp = 0, np = 0, nnp = 0, rest = 0;
     (r.enqueteurs || []).forEach(function (e) {
@@ -1951,7 +2048,7 @@ function handleSuiviGet(token, actId) {
 /** Satisfaction et description de la population d'UNE activité, en temps réel : même moteur que le rapport (repZone_ / repHospital_), limité à cette activité.
  *  Administrateur et superviseurs affectés. */
 function handleSuiviSatisfaction(token, actId) {
-  var c = suiviAccess_(token, actId); if (!c.ok) return c;
+  var c = suiviAccess_(token, actId, 'sat'); if (!c.ok) return c;
   var act = actById_(actId); if (!act) return { ok: false, error: 'Activité introuvable.' };
   try {
     var p = { acts: [act.id], periods: [], compare: [] }, out;
@@ -1990,7 +2087,7 @@ function handleSuiviDeviceDecision(token, actId, enqId, dev, decision) {
   } finally { lock.releaseLock(); }
 }
 function handleSuiviConfig(token, actId) {
-  var c = suiviAccess_(token, actId); if (!c.ok) return c;
+  var c = suiviAccess_(token, actId, 'conf'); if (!c.ok) return c;
   var out = { ok: true, admin: c.admin, activities: [], supervisors: [], accountants: [] };
   if (c.admin) {
     var v = accountsSheet_().getDataRange().getValues();
@@ -2011,7 +2108,7 @@ function handleSuiviConfig(token, actId) {
   return out;
 }
 function handleSuiviSave(token, actId, cfg) {
-  var c = suiviAccess_(token, actId); if (!c.ok) return c;
+  var c = suiviAccess_(token, actId, 'conf'); if (!c.ok) return c;
   var act = actById_(actId); if (!act) return { ok: false, error: 'Activité introuvable.' };
   cfg = cfg || {};
   var num = function (x) { var n = Math.round(Number(String(x).replace(/\s/g, '').replace(',', '.'))); return (n >= 0 && n <= 1000000) ? n : null; };
@@ -2086,14 +2183,21 @@ function comptaAccess_(token) {
   var s = token ? findSession_(token) : null; if (!s) return { ok: false, error: 'Session invalide ou expirée, reconnectez-vous.' };
   var a = findAccountRow_(s.username); if (!a || a.data[8] === 'NON') return { ok: false, error: 'Compte désactivé ou introuvable.' };
   var lvl = String(a.data[2]);
+  if (normLevel_(lvl) === 'responsable') {
+    var dr = droitsOfRow_(a.data);
+    if (!hasDroit_(dr, 'compta_view')) return { ok: false, error: "Ce droit ne vous a pas été accordé par l'administrateur." };
+    return { ok: true, canPay: hasDroit_(dr, 'compta_pay'), user: s.username, label: String(a.data[6] || s.username), droits: dr };
+  }
   if (lvl === COMPTA_LEVEL) return { ok: true, canPay: true, user: s.username, label: String(a.data[6] || s.username) };
   if (lvl === 'admin') return { ok: true, canPay: false, user: s.username, label: String(a.data[6] || s.username) };
   return { ok: false, error: 'Accès réservé au comptable.' };
 }
 /** Liste des activités et, pour l'activité choisie, des enquêteurs avec le montant qui leur revient, l'état de la facture et du paiement. */
+function comptaActOk_(c, actId) { return !c.droits || actOk_(c.droits, actId); }
 function handleComptaGet(token, actId) {
   var c = comptaAccess_(token); if (!c.ok) return c;
-  var acts = activitiesRows_().map(function (a) { return { id: a.id, name: a.name, level: a.level, cible: a.cible, debut: a.debut, fin: a.fin }; });
+  if (actId && !comptaActOk_(c, actId)) return { ok: false, error: 'Cette activité ne vous est pas confiée.' };
+  var acts = activitiesRows_().filter(function (a) { return comptaActOk_(c, a.id); }).map(function (a) { return { id: a.id, name: a.name, level: a.level, cible: a.cible, debut: a.debut, fin: a.fin }; });
   acts.sort(function (x, y) { return (x.debut || '') < (y.debut || '') ? 1 : (x.debut || '') > (y.debut || '') ? -1 : 0; });
   var out = { ok: true, canPay: c.canPay, label: c.label, activities: acts, enqueteurs: [] };
   if (!actId) return out;
@@ -2115,6 +2219,7 @@ function handleComptaGet(token, actId) {
  *  le comptable peut préciser le montant réellement versé et la date du versement. */
 function handleComptaPay(token, actId, enqId, paid, montant, date, manuel) {
   var c = comptaAccess_(token); if (!c.ok) return c; if (!c.canPay) return { ok: false, error: 'Seul le comptable peut enregistrer un paiement.' };
+  if (!comptaActOk_(c, actId)) return { ok: false, error: 'Cette activité ne vous est pas confiée.' };
   var en = enqById_(actId, enqId); if (!en) return { ok: false, error: 'Enquêteur introuvable.' };
   var lock = LockService.getScriptLock(); lock.waitLock(30000);
   try {
@@ -2146,6 +2251,7 @@ function handlePayStats(token) {
   var c = comptaAccess_(token); if (!c.ok) return c;
   var out = { ok: true, activities: [], generatedAt: new Date().toISOString() };
   activitiesRows_().forEach(function (a) {
+    if (!comptaActOk_(c, a.id)) return;
     var comp; try { comp = suiviCompute_(a); } catch (e) { return; }
     var pays = payMap_(a.id), pcm = payCentresMap_(a.id), enqById = {}; enqList_(a.id).forEach(function (e) { enqById[e.id] = e; });
     var row = { id: a.id, name: a.name, cible: a.cible, level: a.level, debut: a.debut, fin: a.fin, nbADu: 0, nbPayes: 0, totalPaye: 0, reste: 0, totalDu: 0, nonPayes: [], payes: [] };

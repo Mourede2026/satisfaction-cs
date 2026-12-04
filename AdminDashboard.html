@@ -600,11 +600,18 @@ let lastData = null;
 function setupForAccount(){
   const lvl = acct.level || '';
   const full = ['admin','national','superviseur'].includes(lvl);
+  const resp = lvl === 'responsable', rm = resp ? ((acct.droits && acct.droits.mods) || []) : [];
   const zoneTabs = ['p-commune','p-global','p-usagers','p-personnels','p-cogecs'];
-  const showZone = lvl !== 'hopital', showHosp = lvl !== 'commune';
+  const showZone = resp ? ['dash_global','dash_usagers','dash_personnels','dash_cogecs'].some(x=>rm.includes(x)) : lvl !== 'hopital';
+  const showHosp = resp ? rm.includes('dash_hopital') : lvl !== 'commune';
   document.querySelectorAll('.tab').forEach(t=>{
     const p = t.dataset.panel;
-    if (p === 'p-periodes') t.style.display = lvl === 'admin' ? '' : 'none';
+    if (resp) {
+      const m = (acct.droits && acct.droits.mods) || [];
+      const need = {'p-commune':'dash_global','p-global':'dash_global','p-usagers':'dash_usagers','p-personnels':'dash_personnels','p-cogecs':'dash_cogecs','p-hopital':'dash_hopital','p-carte':'dash_carte','p-trend':'dash_trend','p-paiements':'compta_view'}[p];
+      t.style.display = need && m.includes(need) ? '' : 'none';
+    }
+    else if (p === 'p-periodes') t.style.display = lvl === 'admin' ? '' : 'none';
     else if (p === 'p-paiements') t.style.display = ['admin','comptable'].includes(lvl) ? '' : 'none';
     else if (zoneTabs.includes(p)) t.style.display = showZone ? '' : 'none';
     else if (p === 'p-hopital') t.style.display = showHosp ? '' : 'none';
@@ -613,7 +620,7 @@ function setupForAccount(){
   document.getElementById('kpiHop').style.display = showHosp ? '' : 'none';
   const first = Array.from(document.querySelectorAll('.tab')).find(t=>t.style.display !== 'none');
   if (first) showPanel(first.dataset.panel, first);
-  const labels = {admin:'Administrateur (toutes les données, plusieurs années)', national:'National', superviseur:'Superviseur', departement:'Département ' + (acct.departement||''), zone:'Zone sanitaire ' + (acct.zone||''), commune:'Commune ' + (acct.commune||''), hopital:'Hôpital ' + (acct.commune||'')};
+  const labels = {admin:'Administrateur (toutes les données, plusieurs années)', national:'National', superviseur:'Superviseur', responsable:'Responsable' + (acct.commune ? ' — ' + acct.commune : acct.zone ? ' — ZS ' + acct.zone : acct.departement ? ' — ' + acct.departement : ''), departement:'Département ' + (acct.departement||''), zone:'Zone sanitaire ' + (acct.zone||''), commune:'Commune ' + (acct.commune||''), hopital:'Hôpital ' + (acct.commune||'')};
   document.getElementById('scopeInfo').textContent = 'Compte : ' + (acct.label || acct.username || '') + ' — ' + (labels[lvl] || lvl);
   const y = document.getElementById('pYear'); if (y && !y.value) y.value = new Date().getFullYear();
 }

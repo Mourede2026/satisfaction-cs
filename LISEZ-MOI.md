@@ -1,3 +1,16 @@
+## Responsabilités à cocher (v57) — niveau « Responsable »
+Dans **Comptes**, le niveau **Responsable (droits personnalisés)** permet de créer un compte pour n'importe quel utilisateur (superviseur ou autre) et de lui confier une responsabilité sur mesure :
+- **Modèle de départ** (Superviseur d'activité, Observateur, Comptable, Analyste tableau de bord) puis cases à cocher :
+  - 📈 Suivi : avancement · rejets et téléphones · satisfaction · configuration (objectifs, montants, validation) ;
+  - 💳 Comptabilité : consulter · enregistrer les paiements ;
+  - 📊 Tableau de bord : vue globale/commune, usagers, personnel, COGECS, hôpitaux, carte, évolution.
+- **Activités confiées** : cases par activité, ou « Toutes les activités ». Elles limitent le suivi et la comptabilité.
+- **Portée géographique** (facultative) : département / zone / commune pour le tableau de bord ; vide = toutes les données.
+- Les droits sont stockés dans la colonne `Droits` de la feuille `Comptes` (créée toute seule) et **vérifiés par le serveur à chaque appel** ; le menu latéral et les onglets n'affichent que ce qui est accordé. Un droit « enfant » coche automatiquement son parent (ex. Configuration ⇒ Suivi).
+- Une modification des droits s'applique côté serveur immédiatement ; le menu de la personne se met à jour à sa prochaine connexion.
+- Hors périmètre (réservés à l'administrateur) : Comptes, Administration/codes d'accès, Rapports, Attestations.
+- Mise à jour : remplacer `Code.gs` dans Apps Script et déployer une **nouvelle version** ; déposer sur GitHub `AdminComptes.html`, `AdminSuivi.html`, `Compta.html`, `AdminDashboard.html`, `sidebar.js`, `config.js`, `sw.js` (cache `sat-v57`).
+
 # Version v56 — nouveautés
 - **Analyse thématique des verbatims** (nouveau fichier `verbatims.js`), comme dans vos rapports HZ Kandi / Malanville / Pobè / Djidja : les réponses libres sont regroupées par motif, avec l'effectif, un **verbatim représentatif** et les **services concernés** (tableau « Motif d'insatisfaction | Effectif | Verbatim représentatif | Services concernés »).
 - **Rapport hôpital** (Word et PowerPoint) : tableau « Ce qu'ils n'ont pas aimé vis-à-vis de … » sous chaque domaine des patients ; puis « Ce que les patients n'ont pas aimé », « Ce que suggèrent les patients », « Ce qui frustre le personnel », « Ce que propose le personnel », « Ce que proposent les communautés ».

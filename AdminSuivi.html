@@ -139,16 +139,19 @@
   callApi('accountLogin',{username:$('u').value.trim()},$('p').value).then(function(r){
    if(!r||!r.ok){err(r&&r.error||'Échec de connexion');return;}
    var lv=r.account.level;
-   if(lv!=='admin'&&lv!=='superviseur_act'){err("Ce compte n'a pas accès au suivi de la collecte (administrateur ou superviseur d'activité).");return;}
+   if(!suiviOk(r.account)){err("Ce compte n'a pas accès au suivi de la collecte.");return;}
    AdmSession.save(r);onLogged(r);
   }).catch(function(e){err(e.message||'Erreur de connexion.');});
  }
+ function suiviOk(a){var lv=a.level;if(lv==='admin'||lv==='superviseur_act')return true;return lv==='responsable'&&((a.droits||{}).mods||[]).indexOf('suivi')>-1;}
+ function hasD(m){return me&&me.level==='responsable'?(((me.droits||{}).mods)||[]).indexOf(m)>-1:true;}
  function onLogged(r){var lv=r.account.level;
   tok=r.token;me=r.account;err('');$('login').style.display='none';$('panel').style.display='block';$('logout').style.display='inline';
   var adm=lv==='admin';isAdm=adm;$('t-tel').style.display=adm?'':'none';$('t-pt').style.display=adm?'':'none';$('adminLinks').style.display=adm?'inline':'none';
+  $('t-rej').style.display=hasD('rej')?'':'none';$('t-sat').style.display=hasD('sat')?'':'none';$('t-conf').style.display=hasD('conf')?'':'none';
   if(navigator.canShare&&navigator.share)$('shBtn').style.display='';
   loadList();}
- window.addEventListener('load',function(){var s=AdmSession.restore(['admin','superviseur_act']);if(s)onLogged(s);});
+ window.addEventListener('load',function(){var s=AdmSession.restore(['admin','superviseur_act','responsable']);if(s&&suiviOk(s.account))onLogged(s);});
  function loadList(){
   api('suiviList').then(function(r){
    acts=r.activities||[];

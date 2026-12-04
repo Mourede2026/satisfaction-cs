@@ -40,6 +40,13 @@
  .pw{display:flex;gap:6px}.pw input{margin-top:6px}.pw button{margin-top:6px;white-space:nowrap}
  details summary{cursor:pointer;color:var(--brand);font-size:.9rem}
  .hide{display:none}
+ .ck{display:flex;align-items:flex-start;gap:8px;font-size:.92rem;color:#1f2937;margin:7px 0;cursor:pointer}
+ .ck input{width:auto;margin:3px 0 0;flex:none}
+ .ck.sub{margin-left:26px;font-size:.88rem}
+ .dg{border:1px solid #dfe4ea;border-radius:12px;padding:12px 14px;background:#fafcfe}
+ .dg h4{margin:0 0 4px;font-size:.92rem;color:var(--brand)}
+ .dg .note{color:#6b7280;font-size:.78rem;margin:6px 0 0}
+ .acts{display:grid;gap:2px;max-height:240px;overflow:auto;border:1px solid #dfe4ea;border-radius:12px;padding:6px 12px;background:#fff}
 </style><link rel="manifest" href="manifest.json"><meta name="theme-color" content="#0f4c81"><link rel="icon" href="icon-192.png">
 </head><body>
 <header>
@@ -78,10 +85,20 @@
    </div>
    <div class="grid g3" id="f-scope">
     <div id="w-dep"><label id="l-dep">Département</label><input id="f-dep" list="dl-dep" placeholder="Ex. Zou"></div>
-    <div id="w-zone"><label>Zone sanitaire</label><input id="f-zone" list="dl-zone" placeholder="Ex. Djidja-Abomey-Agbangnizoun"></div>
+    <div id="w-zone"><label id="l-zone">Zone sanitaire</label><input id="f-zone" list="dl-zone" placeholder="Ex. Djidja-Abomey-Agbangnizoun"></div>
     <div id="w-com"><label id="l-com">Commune</label><input id="f-com" list="dl-com" placeholder="Ex. Abomey"></div>
    </div>
    <datalist id="dl-dep"></datalist><datalist id="dl-zone"></datalist><datalist id="dl-com"></datalist>
+   <div id="f-droits" class="hide">
+    <h3 style="margin-top:16px">🧩 Responsabilité confiée</h3>
+    <p class="hint" style="margin-top:4px">Choisissez un modèle de départ, puis cochez exactement ce que cette personne peut voir et faire. Tout ce qui n'est pas coché lui est refusé par le serveur.</p>
+    <div class="chips" id="d-presets"></div>
+    <div class="grid" id="d-groups"></div>
+    <h3 style="margin-top:16px">📌 Activités confiées</h3>
+    <p class="hint" style="margin-top:4px">Pour le suivi et la comptabilité : la personne ne verra que les activités cochées.</p>
+    <label class="ck"><input type="checkbox" id="d-all" onchange="actsToggle()"> <span><b>Toutes les activités</b> (y compris celles créées plus tard)</span></label>
+    <div class="acts" id="d-acts"></div>
+   </div>
    <div class="row"><button class="pri" id="f-save" onclick="saveForm()">Créer le compte</button><button class="alt hide" id="f-cancel" onclick="resetForm()">Annuler la modification</button></div>
   </div>
 
@@ -109,6 +126,7 @@
   {k:'national',t:'National',h:'Tableau de bord : toutes les données, sans restriction géographique.'},
   {k:'superviseur',t:'Superviseur (tableau de bord complet)',h:'Tableau de bord : toutes les données, et suivi de la collecte.'},
   {k:'superviseur_act',t:"Superviseur d'activité",h:"Voit uniquement le suivi des activités qui lui sont affectées (affectation dans la page Suivi)."},
+  {k:'responsable',t:'Responsable (droits personnalisés)',h:"Vous cochez ce que la personne peut voir et faire, et les activités qui lui sont confiées. Portée géographique facultative pour le tableau de bord."},
   {k:'comptable',t:'Comptable',h:'Accès à la comptabilité : consulte et enregistre les paiements des enquêteurs.'},
   {k:'departement',t:'Gestionnaire — département',h:'Tableau de bord limité à son département.'},
   {k:'zone',t:'Gestionnaire — zone sanitaire',h:'Tableau de bord limité à sa zone sanitaire (hôpitaux de la zone compris).'},
@@ -122,10 +140,12 @@
   if(a.level==='zone')return a.zone;
   if(a.level==='commune')return [a.departement,a.zone,a.commune].filter(Boolean).join(' · ');
   if(a.level==='hopital')return a.commune;
+  if(a.level==='responsable')return [a.departement,a.zone,a.commune].filter(Boolean).join(' · ');
   return '';
  }
  function loginLink(a){
-  var f=a.level==='admin'?'AdminQR.html':a.level==='superviseur_act'?'AdminSuivi.html':a.level==='comptable'?'Compta.html':'AdminDashboard.html';
+  var dm=(a.droits&&a.droits.mods)||[];
+  var f=a.level==='admin'?'AdminQR.html':a.level==='superviseur_act'?'AdminSuivi.html':a.level==='comptable'?'Compta.html':a.level==='responsable'?(dm.indexOf('suivi')>-1?'AdminSuivi.html':dm.indexOf('compta_view')>-1?'Compta.html':'AdminDashboard.html'):'AdminDashboard.html';
   return new URL(f,location.href).href+'?u='+encodeURIComponent(a.username);
  }
 
@@ -186,6 +206,7 @@
     (a.active?'':'<span class="badge off">Désactivé</span>')+(self?'<span class="badge ok">Vous</span>':'')+
     (a.hasPassword?'':'<span class="badge warn">Sans mot de passe</span>')+'</h3>'+
     '<p class="meta">Identifiant : <b>'+esc(a.username)+'</b>'+(sc?' · '+esc(sc):'')+'</p>'+
+    (a.level==='responsable'?'<p class="meta">🧩 '+esc(droitsSummary(a.droits))+'</p>':'')+
     (d&&!isNaN(d)?'<p class="meta">Dernière modification : '+esc(d.toLocaleDateString('fr-FR'))+'</p>':'')+
     '<div class="row"><button class="alt" data-a="edit" data-i="'+i+'">✏️ Modifier</button>'+
     '<button class="alt" data-a="pw" data-i="'+i+'"'+(self?' disabled title="Utilisez « Mon mot de passe » en bas de page"':'')+'>🔑 Mot de passe</button>'+
@@ -241,17 +262,19 @@
  /* ---------- Formulaire création / modification ---------- */
  function initForm(){
   $('f-level').innerHTML=LEVELS.map(function(l){return '<option value="'+l.k+'">'+esc(l.t)+'</option>';}).join('');
-  $('f-level').value='comptable';levelChange();
+  $('f-level').value='comptable';renderDroits();loadActs();levelChange();
  }
  function levelChange(){
   var l=$('f-level').value;
   $('f-levelHint').textContent=LVT[l]?LVT[l].h:'';
-  $('w-dep').classList.toggle('hide',['departement','zone','commune'].indexOf(l)<0);
-  $('w-zone').classList.toggle('hide',['zone','commune'].indexOf(l)<0);
-  $('w-com').classList.toggle('hide',['commune','hopital'].indexOf(l)<0);
-  $('l-com').textContent=l==='hopital'?"Nom de l'hôpital":'Commune';
+  $('w-dep').classList.toggle('hide',['departement','zone','commune','responsable'].indexOf(l)<0);
+  $('w-zone').classList.toggle('hide',['zone','commune','responsable'].indexOf(l)<0);
+  $('w-com').classList.toggle('hide',['commune','hopital','responsable'].indexOf(l)<0);
+  $('f-droits').classList.toggle('hide',l!=='responsable');
+  $('l-zone').textContent=l==='responsable'?'Zone sanitaire (facultatif)':'Zone sanitaire';
+  $('l-com').textContent=l==='hopital'?"Nom de l'hôpital":l==='responsable'?'Commune (facultatif)':'Commune';
   $('f-com').placeholder=l==='hopital'?'Ex. HZ Kandi':'Ex. Abomey';
-  $('l-dep').textContent=l==='departement'?'Département':'Département (recommandé)';
+  $('l-dep').textContent=l==='departement'?'Département':l==='responsable'?'Département (facultatif)':'Département (recommandé)';
   fillLists();
  }
  function startEdit(a){
@@ -260,6 +283,7 @@
   $('f-level').value=LVT[a.level]?a.level:'comptable';levelChange();
   $('f-label').value=a.label||'';$('f-user').value=a.username;$('f-user').disabled=true;
   $('f-dep').value=a.departement||'';$('f-zone').value=a.zone||'';$('f-com').value=a.commune||'';
+  setDroits(a.level==='responsable'?a.droits:null);
   $('f-pwWrap').classList.add('hide');$('f-save').textContent='Enregistrer les modifications';$('f-cancel').classList.remove('hide');
   $('formBox').scrollIntoView({behavior:'smooth',block:'center'});
  }
@@ -267,6 +291,7 @@
   editing='';$('formTitleH').textContent='➕ Créer un compte';$('formTitle').textContent='Nouveau compte';
   ['f-label','f-user','f-pw','f-dep','f-zone','f-com'].forEach(function(i){$(i).value='';});
   $('f-user').disabled=false;$('f-pwWrap').classList.remove('hide');$('f-save').textContent='Créer le compte';$('f-cancel').classList.add('hide');
+  setDroits(null);
   $('f-level').value='comptable';levelChange();
  }
  function saveForm(){
@@ -275,6 +300,12 @@
    zone:$('w-zone').classList.contains('hide')?'':$('f-zone').value.trim(),
    commune:$('w-com').classList.contains('hide')?'':$('f-com').value.trim()};
   err('');
+  if(l==='responsable'){
+   f.droits=getDroits();
+   if(!f.droits.mods.length){err('Cochez au moins un droit pour ce responsable.');return;}
+   var needAct=f.droits.mods.some(function(m){return /^(suivi|rej|sat|conf|compta_)/.test(m);});
+   if(needAct&&!f.droits.acts.length){err('Choisissez au moins une activité confiée (ou « Toutes les activités »).');return;}
+  }
   if(editing){
    var a=accts.filter(function(x){return x.username===editing;})[0];
    if(a&&a.level==='admin'&&l!=='admin'&&!confirm('Retirer le niveau administrateur à « '+editing+' » ?'))return;
@@ -288,6 +319,74 @@
   api('createAccount',{fields:f},pw).then(function(r){
    showCred(r.account,pw,'Compte créé');resetForm();load();
   }).catch(function(e){err(e.message);toast(e.message);});
+ }
+
+ /* ---------- Responsabilités : droits à cocher ---------- */
+ var DGROUPS=[
+  {t:'📈 Suivi de la collecte',items:[['suivi','Voir l\'avancement (enquêteurs, objectifs, courbes)'],['rej','Rejets et téléphones',1],['sat','Satisfaction de l\'activité',1],['conf','Configuration : objectifs, montants, validation',1]]},
+  {t:'💳 Comptabilité',items:[['compta_view','Consulter les paiements des enquêteurs'],['compta_pay','Enregistrer les paiements',1]]},
+  {t:'📊 Tableau de bord',items:[['dash_global','Vue globale et par commune'],['dash_usagers','Usagers'],['dash_personnels','Personnel soignant'],['dash_cogecs','COGECS'],['dash_hopital','Hôpitaux'],['dash_carte','Carte des positions'],['dash_trend','Évolution par période']],note:'Le tableau de bord se limite par zone géographique (champs ci-dessus ; vides = toutes les données), pas par activité.'}
+ ];
+ var DLBL={};DGROUPS.forEach(function(g){g.items.forEach(function(i){DLBL[i[0]]=i[1];});});
+ var DPRE=[
+  {t:'Superviseur d\'activité',m:['suivi','rej','sat','conf']},
+  {t:'Observateur (lecture)',m:['suivi','sat']},
+  {t:'Comptable',m:['compta_view','compta_pay']},
+  {t:'Analyste tableau de bord',m:['dash_global','dash_usagers','dash_personnels','dash_cogecs','dash_hopital','dash_carte','dash_trend']},
+  {t:'Tout décocher',m:[]}
+ ];
+ var actsList=[];
+ function renderDroits(){
+  $('d-presets').innerHTML=DPRE.map(function(p,i){return '<button type="button" class="alt" data-pre="'+i+'">'+esc(p.t)+'</button>';}).join('');
+  $('d-groups').innerHTML=DGROUPS.map(function(g){
+   return '<div class="dg"><h4>'+esc(g.t)+'</h4>'+g.items.map(function(i){return '<label class="ck'+(i[2]?' sub':'')+'"><input type="checkbox" data-d="'+i[0]+'" data-sub="'+(i[2]?1:'')+'" data-grp="'+esc(g.items[0][0])+'"> <span>'+esc(i[1])+'</span></label>';}).join('')+(g.note?'<p class="note">'+esc(g.note)+'</p>':'')+'</div>';
+  }).join('');
+ }
+ function loadActs(){
+  api('listActivities').then(function(r){actsList=r.activities||[];drawActs();if(accts.length)draw();}).catch(function(e){err(e.message);});
+ }
+ function drawActs(sel){
+  var keep=sel||getDroits().acts;
+  $('d-acts').innerHTML=actsList.length?actsList.map(function(a){
+   var per=(a.debut||a.fin)?' <small style="color:#6b7280">('+esc(a.debut||'')+(a.fin?' → '+esc(a.fin):'')+')</small>':'';
+   return '<label class="ck"><input type="checkbox" data-act="'+esc(a.id)+'"'+(keep.indexOf(a.id)>-1?' checked':'')+'> <span>'+esc(a.name)+per+(a.active===false?' <span class="badge off">inactive</span>':'')+'</span></label>';
+  }).join(''):'<p class="hint" style="margin:8px 0">Aucune activité pour le moment : créez-en une dans Administration.</p>';
+  actsToggle();
+ }
+ function actsToggle(){
+  var all=$('d-all').checked;
+  document.querySelectorAll('#d-acts input').forEach(function(c){c.disabled=all;});
+  $('d-acts').style.opacity=all?.5:1;
+ }
+ document.addEventListener('change',function(ev){
+  var c=ev.target;if(!c||!c.dataset||!c.dataset.d)return;
+  if(c.dataset.sub&&c.checked){var p=document.querySelector('[data-d="'+c.dataset.grp+'"]');if(p)p.checked=true;}
+  if(!c.dataset.sub&&!c.checked&&c.dataset.grp===c.dataset.d){document.querySelectorAll('[data-grp="'+c.dataset.d+'"][data-sub="1"]').forEach(function(x){x.checked=false;});}
+ });
+ document.addEventListener('click',function(ev){
+  var b=ev.target.closest('button[data-pre]');if(!b)return;
+  var p=DPRE[+b.dataset.pre];
+  document.querySelectorAll('#d-groups input[data-d]').forEach(function(c){c.checked=p.m.indexOf(c.dataset.d)>-1;});
+ });
+ function getDroits(){
+  var mods=[],acts=[];
+  document.querySelectorAll('#d-groups input[data-d]:checked').forEach(function(c){mods.push(c.dataset.d);});
+  if($('d-all').checked)acts=['*'];
+  else document.querySelectorAll('#d-acts input[data-act]:checked').forEach(function(c){acts.push(c.dataset.act);});
+  return {mods:mods,acts:acts};
+ }
+ function setDroits(dr){
+  dr=dr||{mods:[],acts:[]};
+  document.querySelectorAll('#d-groups input[data-d]').forEach(function(c){c.checked=dr.mods.indexOf(c.dataset.d)>-1;});
+  $('d-all').checked=dr.acts.indexOf('*')>-1;
+  drawActs(dr.acts);
+ }
+ function droitsSummary(dr){
+  dr=dr||{mods:[],acts:[]};
+  var m=dr.mods.map(function(k){return DLBL[k]||k;});
+  var nm={};actsList.forEach(function(a){nm[a.id]=a.name;});
+  var ac=dr.acts.indexOf('*')>-1?'toutes les activités':dr.acts.map(function(i){return nm[i]||i;}).join(', ');
+  return (m.length?m.length+' droit(s) : '+m.join(' · '):'Aucun droit coché')+(dr.acts.length?' — Activités : '+ac:'');
  }
 
  /* ---------- Mon mot de passe ---------- */
