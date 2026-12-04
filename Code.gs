@@ -84,6 +84,11 @@ function doPost(e) {
     else if (action === "setAccessCodeActive") out = handleSetAccessCodeActive(d.token, d.level, d.name, d.active);
     else if (action === "deleteAccessCode") out = handleDeleteAccessCode(d.token, d.level, d.name);
     else if (action === "listActivities") out = handleListActivities(d.token);
+    else if (action === "accueilGet") out = handleAccueilGet();
+    else if (action === "accueilMedia") out = handleAccueilMedia(d.id);
+    else if (action === "accueilSave") out = handleAccueilSave(d.token, d.config);
+    else if (action === "accueilUpload") out = handleAccueilUpload(d.token, d);
+    else if (action === "accueilDelete") out = handleAccueilDelete(d.token, d.id);
     else if (action === "saveActivity") out = handleSaveActivity(d.token, d.activity);
     else if (action === "setActivityActive") out = handleSetActivityActive(d.token, d.id, d.active);
     else if (action === "deleteActivity") out = handleDeleteActivity(d.token, d.id);
@@ -638,6 +643,97 @@ function requireAdminSession_(token) {
   if (!a || normLevel_(a.data[2]) !== 'admin' || a.data[8] === 'NON') return { ok: false, error: 'Réservé au compte administrateur.' };
   return { ok: true, acc: a };
 }
+/* ---------- Page d'accueil de l'établissement (v58) ----------
+ * Contenu éditable par l'administrateur : textes, logo (PNG sans fond), images de la bande défilante, documents à télécharger.
+ * Lecture publique (page d'ouverture) ; écriture réservée au compte administrateur.
+ * Fichiers découpés en segments (cellules < 50 000 caractères) dans la feuille « Accueil_Medias ». */
+var ACC_CFG_SHEET = 'Accueil_Contenu', ACC_MED_SHEET = 'Accueil_Medias';
+var ACC_MED_HEADERS = ['Id', 'Type', 'Nom', 'Mime', 'Ordre', 'Taille', 'Segment', 'Total', 'Donnees'];
+var ACC_MAX = { logo: 450000, image: 700000, doc: 1300000 };
+var ACC_DOC_EXT = ['pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'txt', 'csv', 'png', 'jpg', 'jpeg'];
+function accCfgSheet_() { return getOrCreateSheet_(ACC_CFG_SHEET, ['Cle', 'Valeur']); }
+function accMedSheet_() { return getOrCreateSheet_(ACC_MED_SHEET, ACC_MED_HEADERS); }
+function accText_(v, n) { return String(v == null ? '' : v).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '').trim().slice(0, n); }
+function accSafeCell_(v) { return String(v).replace(/^[=+\-@\s]+/, ''); }
+function handleAccueilGet() {
+  var cfg = {}, sh = accCfgSheet_(), n = sh.getLastRow();
+  if (n > 1) { sh.getRange(2, 1, n - 1, 2).getValues().forEach(function (r) { if (r[0] === 'config') { try { cfg = JSON.parse(String(r[1])) || {}; } catch (e) { cfg = {}; } } }); }
+  var ms = accMedSheet_(), m = ms.getLastRow(), meta = {}, order = [];
+  if (m > 1) {
+    ms.getRange(2, 1, m - 1, 8).getValues().forEach(function (r) {
+      var id = String(r[0]); if (!id) return;
+      if (!meta[id]) { meta[id] = { id: id, type: String(r[1]), name: String(r[2]), mime: String(r[3]), order: Number(r[4]) || 0, size: Number(r[5]) || 0, total: Number(r[7]) || 1, got: 0 }; order.push(id); }
+      meta[id].got++;
+    });
+  }
+  var meds = order.map(function (id) { return meta[id]; }).filter(function (x) { return x.got === x.total; })
+    .map(function (x) { return { id: x.id, type: x.type, name: x.name, mime: x.mime, order: x.order, size: x.size }; })
+    .sort(function (a, b) { return a.order - b.order; });
+  return { ok: true, config: cfg, medias: meds };
+}
+function handleAccueilMedia(id) {
+  id = String(id || '').replace(/[^a-z0-9]/gi, '');
+  if (id.length < 6) return { ok: false, error: 'Fichier introuvable.' };
+  var sh = accMedSheet_(), n = sh.getLastRow(); if (n < 2) return { ok: false, error: 'Fichier introuvable.' };
+  var ids = sh.getRange(2, 1, n - 1, 1).getValues(), first = -1, last = -1;
+  for (var i = 0; i < ids.length; i++) if (String(ids[i][0]) === id) { if (first < 0) first = i; last = i; }
+  if (first < 0) return { ok: false, error: 'Fichier introuvable.' };
+  var rows = sh.getRange(first + 2, 1, last - first + 1, 9).getValues().filter(function (r) { return String(r[0]) === id; });
+  rows.sort(function (a, b) { return Number(a[6]) - Number(b[6]); });
+  var b64 = rows.map(function (r) { return String(r[8]).slice(1); }).join('');
+  return { ok: true, name: String(rows[0][2]), mime: String(rows[0][3]), b64: b64 };
+}
+function handleAccueilSave(token, cfg) {
+  var c = requireAdminSession_(token); if (!c.ok) return c;
+  cfg = cfg || {};
+  var o = { titre: accText_(cfg.titre, 80), slogan: accText_(cfg.slogan, 160), presentation: accText_(cfg.presentation, 3000), sections: [], legal: [] };
+  (cfg.sections || []).slice(0, 12).forEach(function (x) { var a = accText_(x && x.t, 80), b = accText_(x && x.x, 1500); if (a || b) o.sections.push({ t: a, x: b }); });
+  (cfg.legal || []).slice(0, 20).forEach(function (x) { var a = accText_(x && x.k, 40), b = accText_(x && x.v, 160); if (a && b) o.legal.push({ k: a, v: b }); });
+  var json = JSON.stringify(o); if (json.length > 45000) return { ok: false, error: 'Contenu trop long.' };
+  var sh = accCfgSheet_(), n = sh.getLastRow(), row = 0;
+  if (n > 1) { var v = sh.getRange(2, 1, n - 1, 1).getValues(); for (var i = 0; i < v.length; i++) if (v[i][0] === 'config') { row = i + 2; break; } }
+  if (!row) row = n + 1;
+  sh.getRange(row, 1, 1, 2).setNumberFormat('@').setValues([['config', json]]);
+  return { ok: true, config: o };
+}
+function accRemove_(sh, id, type) {
+  var n = sh.getLastRow(); if (n < 2) return;
+  var v = sh.getRange(2, 1, n - 1, 2).getValues(), rows = [];
+  for (var i = 0; i < v.length; i++) if ((id && String(v[i][0]) === id) || (type && String(v[i][1]) === type)) rows.push(i + 2);
+  for (var k = rows.length - 1; k >= 0; ) { var end = rows[k], start = end; k--; while (k >= 0 && rows[k] === start - 1) { start = rows[k]; k--; } sh.deleteRows(start, end - start + 1); }
+}
+function handleAccueilUpload(token, f) {
+  var c = requireAdminSession_(token); if (!c.ok) return c;
+  f = f || {};
+  var type = ({ logo: 1, image: 1, doc: 1 })[f.type] ? f.type : '';
+  if (!type) return { ok: false, error: 'Type de fichier inconnu.' };
+  var id = String(f.id || '').replace(/[^a-z0-9]/gi, '').slice(0, 12);
+  if (id.length < 6) return { ok: false, error: 'Identifiant invalide.' };
+  var idx = Number(f.idx), tot = Number(f.total), size = Number(f.size) || 0, data = String(f.data || '');
+  if (!(tot >= 1 && tot <= 60) || !(idx >= 0 && idx < tot)) return { ok: false, error: 'Segment invalide.' };
+  if (data.length > 45000 || !/^[A-Za-z0-9+\/=]*$/.test(data)) return { ok: false, error: 'Données invalides.' };
+  if (size > ACC_MAX[type]) return { ok: false, error: 'Fichier trop volumineux (maximum ' + Math.round(ACC_MAX[type] / 1000) + ' Ko).' };
+  var name = accSafeCell_(accText_(f.name, 120)) || 'fichier', mime = String(f.mime || '');
+  if (!/^[\w.+-]+\/[\w.+-]+$/.test(mime)) return { ok: false, error: 'Format non reconnu.' };
+  if (type !== 'doc' && !/^image\/(png|jpeg|webp)$/.test(mime)) return { ok: false, error: 'Image PNG, JPEG ou WebP attendue.' };
+  if (type === 'doc' && ACC_DOC_EXT.indexOf(String(name.split('.').pop()).toLowerCase()) < 0) return { ok: false, error: 'Type de document non autorisé.' };
+  var lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    var sh = accMedSheet_();
+    if (idx === 0) { if (type === 'logo') accRemove_(sh, null, 'logo'); accRemove_(sh, id, null); }
+    var r = sh.getLastRow() + 1;
+    sh.getRange(r, 1, 1, 9).setNumberFormat('@').setValues([[id, type, name, mime, String(Number(f.order) || Date.now()), String(size), String(idx), String(tot), 'D' + data]]);
+  } finally { lock.releaseLock(); }
+  return { ok: true };
+}
+function handleAccueilDelete(token, id) {
+  var c = requireAdminSession_(token); if (!c.ok) return c;
+  id = String(id || '').replace(/[^a-z0-9]/gi, ''); if (id.length < 6) return { ok: false, error: 'Identifiant invalide.' };
+  var lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try { accRemove_(accMedSheet_(), id, null); } finally { lock.releaseLock(); }
+  return { ok: true };
+}
+
 function accountsSheet_() { return getOrCreateSheet_(ACCOUNTS_SHEET_NAME, ACCOUNTS_HEADERS); }
 /** Niveaux de comptes que l'administrateur peut créer ou attribuer depuis la page « Comptes ». */
 var ACCOUNT_LEVELS = ['admin', 'national', 'superviseur', 'superviseur_act', 'comptable', 'responsable', 'departement', 'zone', 'commune', 'hopital'];

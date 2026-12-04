@@ -1,3 +1,9 @@
+## Page d'accueil de l'établissement (v58)
+- **Accueil.html** s'ouvre au démarrage (une fois par session ; l'installation PWA démarre dessus) : logo sans fond qui scintille et se balance en va-et-vient, titre « ETS Moureux et associé » animé en boucle, bande d'images défilante, présentation, rubriques « L'application » qui s'ouvrent au toucher, documents à télécharger, et pied de page avec les informations générales (RCCM, IFU, adresse…). Bouton « Accéder aux enquêtes » vers l'ancienne page d'accueil (`index.html?hub=1`).
+- **AdminAccueil.html** (administrateur) : import du logo (retrait automatique du fond uni, ou PNG transparent), textes, rubriques, informations légales, images (réduites automatiquement) et documents (1,3 Mo max).
+- Contenu stocké dans les feuilles `Accueil_Contenu` et `Accueil_Medias` (créées automatiquement) ; lecture publique, écriture réservée à l'administrateur.
+- Mise à jour : `Code.gs` (nouvelle version du déploiement) + `Accueil.html`, `AdminAccueil.html`, `index.html`, `manifest.json`, `sidebar.js`, `sw.js` (cache `sat-v58`) + les fichiers de la v57.
+
 ## Responsabilités à cocher (v57) — niveau « Responsable »
 Dans **Comptes**, le niveau **Responsable (droits personnalisés)** permet de créer un compte pour n'importe quel utilisateur (superviseur ou autre) et de lui confier une responsabilité sur mesure :
 - **Modèle de départ** (Superviseur d'activité, Observateur, Comptable, Analyste tableau de bord) puis cases à cocher :

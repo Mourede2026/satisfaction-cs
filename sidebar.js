@@ -4,13 +4,15 @@
 (function () {
   'use strict';
   var ITEMS = [
-    { href: 'index.html', icon: '🏠', label: 'Accueil' },
+    { href: 'Accueil.html', icon: '🏠', label: 'Accueil' },
+    { href: 'index.html', icon: '📝', label: 'Enquêtes' },
     { href: 'AdminDashboard.html', icon: '📊', label: 'Tableau de bord', not: ['comptable'] },
     { href: 'AdminSuivi.html', icon: '📈', label: 'Suivi de la collecte', only: ['admin', 'superviseur'] },
     { href: 'AdminRapport.html', icon: '📑', label: 'Rapports', only: ['admin'] },
     { href: 'AdminAttestations.html', icon: '🎓', label: 'Attestations', only: ['admin'] },
     { href: 'Compta.html', icon: '💳', label: 'Comptabilité', only: ['admin', 'comptable'] },
     { href: 'AdminComptes.html', icon: '👥', label: 'Comptes', only: ['admin'] },
+    { href: 'AdminAccueil.html', icon: '🖼️', label: "Gérer l'accueil", only: ['admin'] },
     { href: 'AdminQR.html', icon: '⚙️', label: 'Administration', only: ['admin'] }
   ];
   var LV = { admin: 'Administrateur', superviseur: 'Superviseur', comptable: 'Comptable', national: 'National', responsable: 'Responsable' };
@@ -18,6 +20,7 @@
   function hasMod(dr, m) { return !!(dr && dr.mods && dr.mods.indexOf(m) > -1); }
   var RESP = {
     'index.html': function () { return true; },
+    'Accueil.html': function () { return true; },
     'AdminDashboard.html': function (dr) { return !!(dr && dr.mods && dr.mods.some(function (m) { return m.indexOf('dash_') === 0; })); },
     'AdminSuivi.html': function (dr) { return hasMod(dr, 'suivi'); },
     'Compta.html': function (dr) { return hasMod(dr, 'compta_view'); }

@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<base target="_top">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gérer l'accueil</title>
+<style>
+ :root{--brand:#0f4c81}
+ *{box-sizing:border-box}
+ body{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#f4f6f8;margin:0;color:#1f2937}
+ header{background:var(--brand);color:#fff;padding:14px 16px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+ header h1{margin:0;font-size:1.05rem}
+ header nav a,header nav button{color:#cfe3f7;text-decoration:none;font-size:.85rem;margin-left:12px;background:none;border:0;cursor:pointer;font-family:inherit;padding:0}
+ main{max-width:860px;margin:0 auto;padding:16px}
+ .box{background:#fff;border-radius:14px;padding:18px;margin:0 0 14px;box-shadow:0 1px 4px rgba(0,0,0,.08)}
+ #login{max-width:360px;margin:40px auto}
+ h2{font-size:1rem;color:var(--brand);margin:0 0 4px}
+ .hint{color:#6b7280;font-size:.82rem;margin:0 0 10px}
+ input,textarea,button{padding:11px 12px;border-radius:10px;font-size:1rem;font-family:inherit}
+ input[type=text],input[type=password],input:not([type]),textarea{width:100%;border:1px solid #dfe4ea;margin-top:6px}
+ textarea{min-height:110px;resize:vertical}
+ button.pri{border:0;background:var(--brand);color:#fff;font-weight:600;cursor:pointer}
+ button.alt{background:#fff;color:var(--brand);border:1px solid var(--brand);cursor:pointer;font-size:.85rem;padding:8px 12px}
+ button.dng{background:#fff;color:#c0392b;border:1px solid #c0392b;cursor:pointer;font-size:.8rem;padding:6px 10px}
+ button:disabled{opacity:.45;cursor:not-allowed}
+ label{font-size:.78rem;color:#6b7280;display:block;margin-top:10px}
+ .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;align-items:center}
+ .pair{display:grid;gap:6px;grid-template-columns:1fr 2fr auto;margin-top:8px;align-items:center}
+ .pair.sec{grid-template-columns:1fr auto}
+ .pair input,.pair textarea{margin-top:0}
+ .thumbs{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px;margin-top:12px}
+ .th{border:1px solid #e1e8f0;border-radius:10px;padding:6px;text-align:center;background:#fafcfe}
+ .th img{width:100%;height:84px;object-fit:cover;border-radius:6px;background:#e5e9ef}
+ .th small{display:block;color:#6b7280;font-size:.7rem;margin:4px 0;word-break:break-word}
+ .chk{background:repeating-conic-gradient(#d9dee5 0 25%,#fff 0 50%) 0 0/16px 16px;border-radius:12px;padding:10px;display:inline-block;margin-top:10px}
+ .chk canvas{max-width:100%;max-height:200px;display:block}
+ .doc{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 10px;border:1px solid #e1e8f0;border-radius:10px;margin-top:8px;font-size:.9rem}
+ #err{color:#c0392b;text-align:center;min-height:1.2em;font-size:.9rem}
+ #toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:#1f2937;color:#fff;padding:10px 16px;border-radius:999px;font-size:.85rem;display:none;z-index:9999}
+ .prog{height:6px;background:#e5e9ef;border-radius:99px;overflow:hidden;margin-top:8px;display:none}.prog i{display:block;height:100%;width:0;background:var(--brand);transition:width .2s}
+ @media (max-width:560px){.pair{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header>
+ <h1>🏠 Gérer la page d'accueil</h1>
+ <nav><a href="Accueil.html">Voir l'accueil</a><a href="AdminQR.html">⚙️ Administration</a><button id="logout" style="display:none" onclick="location.reload()">Déconnexion</button></nav>
+</header>
+<main>
+ <div class="box" id="login">
+  <h2>Connexion administrateur</h2>
+  <input id="u" placeholder="Identifiant" autocomplete="username" autocapitalize="none">
+  <input id="p" type="password" placeholder="Mot de passe" autocomplete="current-password" onkeydown="if(event.key==='Enter')login()">
+  <button class="pri" style="width:100%;margin-top:12px" onclick="login()">Se connecter</button>
+ </div>
+ <div id="err"></div>
+ <div id="panel" style="display:none">
+
+  <div class="box">
+   <h2>✨ Logo de l'établissement</h2>
+   <p class="hint">Le logo scintille et se balance en va-et-vient à l'ouverture. Il doit être <b>sans arrière-plan</b> : idéalement un PNG transparent ; sinon, laissez cochée l'option qui retire automatiquement le fond uni autour du logo.</p>
+   <input type="file" id="lfile" accept="image/png,image/jpeg,image/webp">
+   <label style="display:flex;gap:8px;align-items:center;font-size:.9rem;color:#1f2937"><input type="checkbox" id="lbg" checked style="width:auto;margin:0" onchange="drawLogo()"> Retirer le fond uni autour du logo</label>
+   <label>Tolérance du retrait du fond : <span id="ltv">40</span></label>
+   <input type="range" id="ltol" min="5" max="120" value="40" style="width:100%;padding:0" oninput="$('ltv').textContent=this.value;drawLogo()">
+   <div class="chk" id="lchk" style="display:none"><canvas id="lcv"></canvas></div>
+   <div class="row"><button class="pri" id="lbtn" disabled onclick="saveLogo()">Enregistrer le logo</button><span class="hint" id="lmsg" style="margin:0"></span></div>
+   <div id="curLogo" class="hint" style="margin-top:10px"></div>
+  </div>
+
+  <div class="box">
+   <h2>📝 Textes de l'accueil</h2>
+   <label>Titre (animé en boucle)</label><input id="c-titre" maxlength="80" placeholder="ETS Moureux et associé">
+   <label>Slogan (facultatif)</label><input id="c-slogan" maxlength="160">
+   <label>Présentation de l'établissement</label><textarea id="c-pres" maxlength="3000" placeholder="Qui sommes-nous, nos missions, nos domaines d'intervention…"></textarea>
+   <h2 style="margin-top:18px">📱 Rubriques « L'application »</h2>
+   <p class="hint">Chaque rubrique s'ouvre au toucher sur la page d'accueil. Si vous n'en mettez aucune, des rubriques par défaut sont affichées.</p>
+   <div id="secs"></div>
+   <button class="alt" style="margin-top:10px" onclick="addSec()">+ Ajouter une rubrique</button>
+   <h2 style="margin-top:18px">🏛️ Informations générales (pied de page)</h2>
+   <p class="hint">Numéro d'enregistrement (RCCM), IFU, adresse, téléphone, e-mail… Seules les lignes remplies s'affichent.</p>
+   <div id="legal"></div>
+   <button class="alt" style="margin-top:10px" onclick="addLegal('','')">+ Ajouter une ligne</button>
+   <div class="row"><button class="pri" onclick="saveCfg()">Enregistrer les textes</button></div>
+  </div>
+
+  <div class="box">
+   <h2>🖼️ Images de la bande défilante</h2>
+   <p class="hint">Ajoutez une ou plusieurs photos (réduites automatiquement). Elles défilent en continu sur la page d'accueil.</p>
+   <input type="file" id="ifile" accept="image/png,image/jpeg,image/webp" multiple>
+   <div class="row"><button class="pri" id="ibtn" onclick="addImages()">Ajouter les images</button></div>
+   <div class="prog" id="iprog"><i></i></div>
+   <div class="thumbs" id="imgs"></div>
+  </div>
+
+  <div class="box">
+   <h2>📎 Documents à télécharger</h2>
+   <p class="hint">PDF, Word, Excel, PowerPoint, texte ou image — 1,3 Mo maximum par fichier. Ils apparaissent dans la rubrique « Documents » de l'accueil.</p>
+   <input type="file" id="dfile" accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.png,.jpg,.jpeg">
+   <div class="row"><button class="pri" id="dbtn" onclick="addDoc()">Importer le document</button></div>
+   <div class="prog" id="dprog"><i></i></div>
+   <div id="docs"></div>
+  </div>
+ </div>
+</main>
+<div id="toast"></div>
+<script src="config.js"></script>
+<script>
+ var tok='',state={config:{},medias:[]};
+ function $(i){return document.getElementById(i);}
+ function err(t){$('err').textContent=t||'';}
+ function toast(t){var x=$('toast');x.textContent=t;x.style.display='block';setTimeout(function(){x.style.display='none';},2600);}
+ function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
+ function api(action,data){data=data||{};data.token=tok;return callApi(action,data).then(function(r){if(!r||!r.ok)throw new Error(r&&r.error||'Erreur');return r;});}
+ function login(){
+  err('Connexion…');
+  callApi('accountLogin',{username:$('u').value.trim()},$('p').value).then(function(r){
+   if(!r||!r.ok){err(r&&r.error||'Échec de connexion');return;}
+   if(r.account.level!=='admin'){err('Réservé au compte administrateur.');return;}
+   AdmSession.save(r);onLogged(r);
+  }).catch(function(e){err(e.message||'Erreur de connexion.');});
+ }
+ function onLogged(r){tok=r.token;err('');$('login').style.display='none';$('panel').style.display='block';$('logout').style.display='inline';load();}
+ window.addEventListener('load',function(){var s=AdmSession.restore(['admin']);if(s)onLogged(s);});
+
+ /* ---------- Chargement ---------- */
+ function load(){
+  api('accueilGet').then(function(r){state=r;fillCfg(r.config||{});drawMedias();}).catch(function(e){err(e.message);});
+ }
+ function fillCfg(c){
+  $('c-titre').value=c.titre||'';$('c-slogan').value=c.slogan||'';$('c-pres').value=c.presentation||'';
+  $('secs').innerHTML='';(c.sections||[]).forEach(function(s){addSec(s.t,s.x);});
+  $('legal').innerHTML='';
+  var L=(c.legal&&c.legal.length)?c.legal:[{k:"N° d'enregistrement (RCCM)",v:''},{k:'IFU',v:''},{k:'Adresse',v:''},{k:'Téléphone',v:''},{k:'E-mail',v:''}];
+  L.forEach(function(x){addLegal(x.k,x.v);});
+ }
+ function addSec(t,x){
+  var d=document.createElement('div');d.className='pair sec';
+  d.innerHTML='<div><input class="st" maxlength="80" placeholder="Titre de la rubrique" value="'+esc(t||'')+'"><textarea class="sx" maxlength="1500" style="min-height:70px;margin-top:6px" placeholder="Texte affiché quand on touche la rubrique">'+esc(x||'')+'</textarea></div><button class="dng" type="button">Retirer</button>';
+  d.querySelector('button').onclick=function(){d.remove();};$('secs').appendChild(d);
+ }
+ function addLegal(k,v){
+  var d=document.createElement('div');d.className='pair';
+  d.innerHTML='<input class="lk" maxlength="40" placeholder="Intitulé" value="'+esc(k||'')+'"><input class="lv" maxlength="160" placeholder="Valeur" value="'+esc(v||'')+'"><button class="dng" type="button">Retirer</button>';
+  d.querySelector('button').onclick=function(){d.remove();};$('legal').appendChild(d);
+ }
+ function saveCfg(){
+  var cfg={titre:$('c-titre').value,slogan:$('c-slogan').value,presentation:$('c-pres').value,sections:[],legal:[]};
+  document.querySelectorAll('#secs .pair').forEach(function(d){cfg.sections.push({t:d.querySelector('.st').value,x:d.querySelector('.sx').value});});
+  document.querySelectorAll('#legal .pair').forEach(function(d){cfg.legal.push({k:d.querySelector('.lk').value,v:d.querySelector('.lv').value});});
+  api('accueilSave',{config:cfg}).then(function(){toast('Textes enregistrés.');try{localStorage.removeItem('acc_cache');}catch(e){}}).catch(function(e){err(e.message);});
+ }
+
+ /* ---------- Envoi de fichiers par segments ---------- */
+ function rid(){return Math.random().toString(36).slice(2,10)+Date.now().toString(36).slice(-3);}
+ function blobToB64(b){return new Promise(function(res,rej){var f=new FileReader();f.onload=function(){res(String(f.result).split(',')[1]||'');};f.onerror=function(){rej(new Error('Lecture du fichier impossible.'));};f.readAsDataURL(b);});}
+ function uploadBlob(type,name,mime,blob,prog){
+  return blobToB64(blob).then(function(b64){
+   var id=rid(),CH=40000,total=Math.max(1,Math.ceil(b64.length/CH)),order=Date.now(),i=0;
+   return (function next(){
+    if(i>=total)return id;
+    return api('accueilUpload',{type:type,id:id,name:name,mime:mime,size:blob.size,idx:i,total:total,order:order,data:b64.slice(i*CH,(i+1)*CH)}).then(function(){i++;if(prog)prog(i/total);return next();});
+   })();
+  });
+ }
+ function progBar(id){var p=$(id),b=p.firstElementChild;return {show:function(){p.style.display='block';b.style.width='0';},set:function(f){b.style.width=Math.round(f*100)+'%';},hide:function(){setTimeout(function(){p.style.display='none';},600);}};}
+ function loadImg(file){return new Promise(function(res,rej){var rd=new FileReader();rd.onload=function(){var im=new Image();im.onload=function(){res(im);};im.onerror=function(){rej(new Error('Image illisible : '+file.name));};im.src=rd.result;};rd.onerror=function(){rej(new Error('Lecture impossible.'));};rd.readAsDataURL(file);});}
+ function toBlob(cv,mime,q){return new Promise(function(res){cv.toBlob(res,mime,q);});}
+
+ /* ---------- Logo sans arrière-plan ---------- */
+ var logoImg=null;
+ $('lfile').addEventListener('change',function(){
+  var f=this.files[0];if(!f)return;
+  loadImg(f).then(function(im){logoImg=im;$('lchk').style.display='inline-block';$('lbtn').disabled=false;drawLogo();}).catch(function(e){err(e.message);});
+ });
+ function drawLogo(max){
+  if(!logoImg)return;
+  max=max||600;var sc=Math.min(1,max/Math.max(logoImg.width,logoImg.height)),w=Math.round(logoImg.width*sc),h=Math.round(logoImg.height*sc);
+  var cv=$('lcv');cv.width=w;cv.height=h;var ctx=cv.getContext('2d',{willReadFrequently:true});ctx.clearRect(0,0,w,h);ctx.drawImage(logoImg,0,0,w,h);
+  if($('lbg').checked)removeBg(ctx,w,h,+$('ltol').value);
+ }
+ function removeBg(ctx,w,h,tol){
+  var im=ctx.getImageData(0,0,w,h),d=im.data,N=w*h;
+  var corners=[0,w-1,(h-1)*w,N-1],r=0,g=0,b=0,n=0;
+  corners.forEach(function(p){if(d[p*4+3]>200){r+=d[p*4];g+=d[p*4+1];b+=d[p*4+2];n++;}});
+  if(!n)return; r/=n;g/=n;b/=n;
+  var lim=tol*tol*3,seen=new Uint8Array(N),st=new Int32Array(N),sp=0;
+  function dist(p){var o=p*4;if(d[o+3]<10)return 0;var dr=d[o]-r,dg=d[o+1]-g,db=d[o+2]-b;return dr*dr+dg*dg+db*db;}
+  function push(p){if(!seen[p]&&dist(p)<=lim){seen[p]=1;st[sp++]=p;}}
+  for(var x=0;x<w;x++){push(x);push((h-1)*w+x);}
+  for(var y=0;y<h;y++){push(y*w);push(y*w+w-1);}
+  while(sp){var p=st[--sp],px=p%w,py=(p-px)/w;
+   if(px>0)push(p-1);if(px<w-1)push(p+1);if(py>0)push(p-w);if(py<h-1)push(p+w);}
+  for(var i=0;i<N;i++)if(seen[i])d[i*4+3]=0;
+  // lissage : le pourtour du logo devient semi-transparent s'il reste proche de la couleur du fond
+  var lim2=lim*3;
+  for(var q=0;q<N;q++){if(seen[q])continue;var qx=q%w,qy=(q-qx)/w;
+   if((qx>0&&seen[q-1])||(qx<w-1&&seen[q+1])||(qy>0&&seen[q-w])||(qy<h-1&&seen[q+w])){var dd=dist(q);if(dd<lim2)d[q*4+3]=Math.round(255*Math.max(0,Math.min(1,dd/lim2)));}}
+  ctx.putImageData(im,0,0);
+ }
+ function saveLogo(){
+  if(!logoImg)return;
+  $('lbtn').disabled=true;$('lmsg').textContent='Envoi…';
+  var tries=[600,480,360,260],i=0;
+  (function enc(){
+   drawLogo(tries[i]);
+   toBlob($('lcv'),'image/png').then(function(b){
+    if(b.size>440000&&i<tries.length-1){i++;return enc();}
+    if(b.size>440000)throw new Error('Logo trop lourd : utilisez une image plus simple.');
+    return uploadBlob('logo','logo.png','image/png',b).then(function(){$('lmsg').textContent='';toast('Logo enregistré.');try{localStorage.removeItem('acc_cache');}catch(e){}load();});
+   }).catch(function(e){err(e.message);$('lmsg').textContent='';}).then(function(){$('lbtn').disabled=false;});
+  })();
+ }
+
+ /* ---------- Images, documents ---------- */
+ function addImages(){
+  var fs=[].slice.call($('ifile').files);if(!fs.length){err('Choisissez au moins une image.');return;}
+  err('');$('ibtn').disabled=true;var pb=progBar('iprog');pb.show();var k=0;
+  (function nxt(){
+   var f=fs[k];if(!f){pb.hide();$('ibtn').disabled=false;$('ifile').value='';toast(fs.length+' image(s) ajoutée(s).');load();return;}
+   loadImg(f).then(function(im){
+    var sc=Math.min(1,1280/Math.max(im.width,im.height)),cv=document.createElement('canvas');cv.width=Math.round(im.width*sc);cv.height=Math.round(im.height*sc);
+    var cx=cv.getContext('2d');cx.fillStyle='#fff';cx.fillRect(0,0,cv.width,cv.height);cx.drawImage(im,0,0,cv.width,cv.height);
+    var q=.8;return (function enc(){return toBlob(cv,'image/jpeg',q).then(function(b){if(b.size>650000&&q>.4){q-=.1;return enc();}return b;});})();
+   }).then(function(b){return uploadBlob('image',f.name.replace(/\.[^.]+$/,'')+'.jpg','image/jpeg',b,function(x){pb.set((k+x)/fs.length);});})
+   .then(function(){k++;nxt();}).catch(function(e){err(e.message);pb.hide();$('ibtn').disabled=false;load();});
+  })();
+ }
+ function addDoc(){
+  var f=$('dfile').files[0];if(!f){err('Choisissez un document.');return;}
+  if(f.size>1300000){err('Document trop volumineux (1,3 Mo maximum).');return;}
+  err('');$('dbtn').disabled=true;var pb=progBar('dprog');pb.show();
+  uploadBlob('doc',f.name,f.type||'application/octet-stream',f,function(x){pb.set(x);}).then(function(){pb.hide();$('dfile').value='';toast('Document importé.');load();})
+   .catch(function(e){err(e.message);pb.hide();}).then(function(){$('dbtn').disabled=false;});
+ }
+ function delMedia(id){
+  if(!confirm('Supprimer ce fichier ?'))return;
+  api('accueilDelete',{id:id}).then(function(){toast('Supprimé.');try{localStorage.removeItem('acc_cache');}catch(e){}load();}).catch(function(e){err(e.message);});
+ }
+ function fmt(n){return n>1048576?(n/1048576).toFixed(1)+' Mo':Math.max(1,Math.round(n/1024))+' Ko';}
+ function drawMedias(){
+  var M=state.medias||[],logo=M.filter(function(m){return m.type==='logo';})[0];
+  $('curLogo').textContent=logo?'Un logo est enregistré ('+fmt(logo.size)+').':'Aucun logo enregistré pour le moment.';
+  var box=$('imgs');box.innerHTML='';
+  M.filter(function(m){return m.type==='image';}).forEach(function(m){
+   var d=document.createElement('div');d.className='th';
+   d.innerHTML='<img alt=""><small>'+esc(m.name)+' · '+fmt(m.size)+'</small><button class="dng" type="button">Supprimer</button>';
+   d.querySelector('button').onclick=function(){delMedia(m.id);};box.appendChild(d);m._img=d.querySelector('img');
+  });
+  if(!box.children.length)box.innerHTML='<p class="hint">Aucune image pour le moment.</p>';
+  var q=M.filter(function(m){return m.type==='image';});
+  (function nx(){var m=q.shift();if(!m)return;api('accueilMedia',{id:m.id}).then(function(r){m._img.src='data:'+r.mime+';base64,'+r.b64;}).catch(function(){}).then(nx);})();
+  var db=$('docs');db.innerHTML='';
+  M.filter(function(m){return m.type==='doc';}).forEach(function(m){
+   var d=document.createElement('div');d.className='doc';
+   d.innerHTML='<span>📄 '+esc(m.name)+' <small style="color:#6b7280">('+fmt(m.size)+')</small></span><button class="dng" type="button">Supprimer</button>';
+   d.querySelector('button').onclick=function(){delMedia(m.id);};db.appendChild(d);
+  });
+  if(!db.children.length)db.innerHTML='<p class="hint">Aucun document pour le moment.</p>';
+ }
+</script>
+</body>
+</html>
