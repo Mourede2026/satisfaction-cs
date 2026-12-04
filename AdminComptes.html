@@ -96,12 +96,13 @@
    </div>
    <datalist id="dl-dep"></datalist><datalist id="dl-zone"></datalist><datalist id="dl-com"></datalist>
    <div id="f-droits" class="hide">
-    <h3 style="margin-top:16px">🧩 Activités et tâches confiées</h3>
+    <div id="d-tasks"><h3 style="margin-top:16px">🧩 Tâches confiées</h3>
     <p class="hint" style="margin-top:4px">Choisissez un modèle de départ, puis cochez exactement ce que cette personne peut voir et faire. Tout ce qui n'est pas coché lui est refusé par le serveur. <b id="d-conv" class="hide">Dès qu'une tâche est cochée, le compte est enregistré comme « Responsable » (portée géographique conservée).</b></p>
     <div class="chips" id="d-presets"></div>
     <div class="grid" id="d-groups"></div>
-    <h3 style="margin-top:16px">📌 Activités confiées</h3>
-    <p class="hint" style="margin-top:4px">Pour le suivi et la comptabilité : la personne ne verra que les activités cochées.</p>
+    </div>
+    <h3 style="margin-top:16px">📌 Activités assignées</h3>
+    <p class="hint" style="margin-top:4px"><b>Obligatoire.</b> Ce compte ne verra que les données des activités cochées (tableau de bord, suivi, comptabilité, carte, factures). Tout le reste lui est refusé par le serveur. Seul l'administrateur principal voit toutes les activités.</p>
     <label class="ck"><input type="checkbox" id="d-all" onchange="actsToggle()"> <span><b>Toutes les activités</b> (y compris celles créées plus tard)</span></label>
     <div class="acts" id="d-acts"></div>
    </div>
@@ -212,7 +213,7 @@
     (a.active?'':'<span class="badge off">Désactivé</span>')+(self?'<span class="badge ok">Vous</span>':'')+
     (a.hasPassword?'':'<span class="badge warn">Sans mot de passe</span>')+'</h3>'+
     '<p class="meta">Identifiant : <b>'+esc(a.username)+'</b>'+(sc?' · '+esc(sc):'')+'</p>'+
-    (a.level==='responsable'?'<p class="meta">🧩 '+esc(droitsSummary(a.droits))+'</p>':'')+
+    (a.level!=='admin'?'<p class="meta">'+(a.level==='responsable'?'🧩 ':'📌 ')+esc(a.level==='responsable'?droitsSummary(a.droits):actsSummary(a.droits))+'</p>':'')+
     (d&&!isNaN(d)?'<p class="meta">Dernière modification : '+esc(d.toLocaleDateString('fr-FR'))+'</p>':'')+
     '<div class="row"><button class="alt" data-a="edit" data-i="'+i+'">✏️ Modifier</button>'+
     '<button class="alt" data-a="pw" data-i="'+i+'"'+(self?' disabled title="Utilisez « Mon mot de passe » en bas de page"':'')+'>🔑 Mot de passe</button>'+
@@ -278,8 +279,9 @@
   $('w-dep').classList.toggle('hide',['departement','zone','commune','responsable'].indexOf(l)<0);
   $('w-zone').classList.toggle('hide',['zone','commune','responsable'].indexOf(l)<0);
   $('w-com').classList.toggle('hide',['commune','hopital','responsable'].indexOf(l)<0);
-  var showD=l!=='admin'&&l!=='hopital';
+  var showD=l!=='admin';
   $('f-droits').classList.toggle('hide',!showD);
+  $('d-tasks').classList.toggle('hide',l==='hopital');
   $('d-conv').classList.toggle('hide',l==='responsable');
   $('l-zone').textContent=l==='responsable'?'Zone sanitaire (facultatif)':'Zone sanitaire';
   $('l-com').textContent=l==='hopital'?"Nom de l'hôpital":l==='responsable'?'Commune (facultatif)':'Commune';
@@ -293,7 +295,7 @@
   $('f-level').value=LVT[a.level]?a.level:'comptable';levelChange();
   $('f-label').value=a.label||'';$('f-titre').value=a.titre||'';$('f-user').value=a.username;$('f-user').disabled=true;
   $('f-dep').value=a.departement||'';$('f-zone').value=a.zone||'';$('f-com').value=a.commune||'';
-  setDroits(a.level==='responsable'?a.droits:null);
+  setDroits(a.level==='admin'?null:a.droits);
   $('f-pwWrap').classList.add('hide');$('f-save').textContent='Enregistrer les modifications';$('f-cancel').classList.remove('hide');
   $('formBox').scrollIntoView({behavior:'smooth',block:'center'});
  }
@@ -310,9 +312,12 @@
    zone:$('w-zone').classList.contains('hide')?'':$('f-zone').value.trim(),
    commune:$('w-com').classList.contains('hide')?'':$('f-com').value.trim()};
   err('');
-  if(!$('f-droits').classList.contains('hide')&&l!=='responsable'&&getDroits().mods.length){l='responsable';f.level=l;}
+  if(!$('f-droits').classList.contains('hide')&&l!=='responsable'&&l!=='hopital'&&getDroits().mods.length){l='responsable';f.level=l;}
+  if(l!=='admin'){
+   f.droits=getDroits();if(l==='hopital')f.droits.mods=[];
+   if(!f.droits.acts.length){err('Assignez au moins une activité à ce compte (ou « Toutes les activités »).');return;}
+  }
   if(l==='responsable'){
-   f.droits=getDroits();
    if(!f.droits.mods.length){err('Cochez au moins un droit pour ce responsable.');return;}
    var needAct=f.droits.mods.some(function(m){return /^(suivi|rej|sat|conf|compta_)/.test(m);});
    if(needAct&&!f.droits.acts.length){err('Choisissez au moins une activité confiée (ou « Toutes les activités »).');return;}
@@ -393,6 +398,11 @@
   document.querySelectorAll('#d-groups input[data-d]').forEach(function(c){c.checked=dr.mods.indexOf(c.dataset.d)>-1;});
   $('d-all').checked=dr.acts.indexOf('*')>-1;
   drawActs(dr.acts);
+ }
+ function actsSummary(dr){
+  dr=dr||{mods:[],acts:[]};var nm={};actsList.forEach(function(a){nm[a.id]=a.name;});
+  if(!dr.acts.length)return 'Aucune activité assignée : ce compte ne voit aucune donnée.';
+  return 'Activités : '+(dr.acts.indexOf('*')>-1?'toutes':dr.acts.map(function(i){return nm[i]||i;}).join(', '));
  }
  function droitsSummary(dr){
   dr=dr||{mods:[],acts:[]};

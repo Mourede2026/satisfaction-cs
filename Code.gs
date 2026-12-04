@@ -61,6 +61,8 @@ function doPost(e) {
     else if (action === "payStats") out = handlePayStats(d.token);
     else if (action === "createAccountant") out = handleCreateAccountant(d.token, d.username, d.label, body.password);
     else if (action === "submitFacture") out = handleSubmitFacture(d);
+    else if (action === "supFactureActs") out = handleSupFactureActs(d.token);
+    else if (action === "submitFactureSup") out = handleSubmitFactureSup(d.token, d.actId, d.nom, d.prenom, d.files);
     else if (action === "matchFactureCode") out = handleMatchFactureCode(d.text);
     else if (action === "getAttestation") out = handleGetAttestation(d);
     else if (action === "suiviList") out = handleSuiviList(d.token);
@@ -201,6 +203,7 @@ function getGeoPoints_(sessionToken) {
   if (account.level === 'responsable' && !hasDroit_(account.droits, 'dash_carte')) return { ok: false, error: "Ce droit ne vous a pas été accordé par l'administrateur." };
   account = scopeAccount_(account);
   var wide = account.level === 'admin' || account.level === 'national' || account.level === 'superviseur';
+  var amG = assignedActs_(acc.data), amNames = {}; if (amG) actsObjs_(amG).forEach(function (a) { amNames[String(a.name)] = 1; });
   var ss = SpreadsheetApp.getActiveSpreadsheet(), cibles = [], memo = {};
   function g_(a, i) { return a[i] === undefined || a[i] === null ? '' : a[i]; }
   function num_(v) { if (v === '' || v === null || v === undefined) return NaN; return Number(String(v).replace(',', '.')); }
@@ -215,6 +218,7 @@ function getGeoPoints_(sessionToken) {
     for (var i = 0; i < n; i++) {
       var cm = String(g_(com, i));
       if (!wide) { if (!(cm in memo)) memo[cm] = communeInScope_(cm, account); if (!memo[cm]) continue; }
+      if (amG && !amNames[String(g_(act, i))]) continue;
       o.total++;
       var a = num_(lat[i]), b = num_(lon[i]);
       if (isNaN(a) || isNaN(b) || (a === 0 && b === 0) || Math.abs(a) > 90 || Math.abs(b) > 180) { o.sansGps++; continue; }
@@ -397,6 +401,9 @@ function getDashboardData(sessionToken, filter) {
   var pStr = safe_("pStr", function () { return readColumn_(P, pH, "Structure"); }, []);
   var pSc = safe_("pSc", function () { return computeRowScoresForCategories_(tP, CATEGORY_MAP.personnels, pCom.length); }, []);
   var pDay = safe_("pDay", function () { return rowDays_(P, pH); }, []);
+  // activités assignées (tout compte sauf l'administrateur)
+  var am = assignedActs_(acc.data), aObj = am ? actsObjs_(am) : [];
+  var uAid = am ? safe_("uAid", function () { return readColumn_(U, uH, ACT_ID_COL); }, []) : [], cAid = am ? safe_("cAid", function () { return readColumn_(C, cH, ACT_ID_COL); }, []) : [], pAid = am ? safe_("pAid", function () { return readColumn_(P, pH, ACT_ID_COL); }, []) : [];
   // portée du compte (par ligne) puis période choisie
   var memo = {};
   function inScope_(c) { var k = String(c === undefined || c === null ? '' : c); if (k === '') return false; if (!(k in memo)) memo[k] = communeInScope_(k, sacc); return memo[k]; }
@@ -404,6 +411,11 @@ function getDashboardData(sessionToken, filter) {
   function periodMask_(sm, days) { return sm.map(function (ok, i) { return ok && inPeriod_(days[i], sel); }); }
   function pick_(a, m) { var o = []; for (var i = 0; i < m.length; i++) if (m[i]) o.push(a[i]); return o; }
   var sU = scopeMask_(uCom), sC = scopeMask_(cCom), sP = scopeMask_(pCom);
+  if (am) {
+    sU = sU.map(function (ok, i) { return ok && actRowOk_(am, aObj, 'zone', uAid[i], uDay[i], false, ''); });
+    sC = sC.map(function (ok, i) { return ok && actRowOk_(am, aObj, 'zone', cAid[i], cDay[i], false, ''); });
+    sP = sP.map(function (ok, i) { return ok && actRowOk_(am, aObj, 'zone', pAid[i], pDay[i], true, zoneOfCommune_(pCom[i])); });
+  }
   var mU = periodMask_(sU, uDay), mC = periodMask_(sC, cDay), mP = periodMask_(sP, pDay);
   // évolution par période (toutes les périodes, dans la portée du compte)
   function trendOf_(sm, days, sc, p, undated) {
@@ -415,7 +427,7 @@ function getDashboardData(sessionToken, filter) {
     }
     return { count: n, avgScore: sn > 0 ? clampPct_(s / sn) : null };
   }
-  var hosp = safe_("hopitaux", function () { return hospitalData_(sacc, sel, periods); }, { data: {}, trend: {}, trendUndated: {}, errors: [] });
+  var hosp = safe_("hopitaux", function () { return hospitalData_(sacc, sel, periods, am, aObj); }, { data: {}, trend: {}, trendUndated: {}, errors: [] });
   hosp.errors.forEach(function (e) { errors.push(e); });
   var trend = periods.slice().sort(function (a, b) { return a.start < b.start ? -1 : a.start > b.start ? 1 : 0; }).map(function (p) {
     var h = hosp.trend[p.id] || {};
@@ -457,7 +469,7 @@ function getDashboardData(sessionToken, filter) {
       usagers: safe_("er.u", function () { return buildEnqueteurReport_(SHEET_USAGERS, T_USAGERS, CATEGORY_MAP.usagers, mU); }, { categories: [], byEnqueteur: {} }),
       cogecs: safe_("er.c", function () { return buildEnqueteurReport_(SHEET_COGECS, T_COGECS, CATEGORY_MAP.cogecs, mC); }, { categories: [], byEnqueteur: {} })
     },
-    gpsByDay: safe_("gps", function () { return getEnqueteurPositions_(); }, {}),
+    gpsByDay: am ? {} : safe_("gps", function () { return getEnqueteurPositions_(); }, {}),
     errors: errors, generatedAt: new Date().toISOString(), account: account
   };
   var out = applyScopeToResult_(result, sacc);
@@ -582,6 +594,41 @@ function maskDash_(out, dr) {
   }
   return out;
 }
+
+/* ---------- Périmètre d'activités d'un compte (v60) ----------
+ * Tout compte autre que l'administrateur ne voit que les données des activités qui lui sont assignées (colonne « Droits » : acts ;
+ * pour un superviseur d'activité, aussi la feuille Affectations). Retour : null = toutes les activités (administrateur, ou « Toutes »),
+ * sinon { idActivité: 1 } (vide = aucune donnée). */
+function assignedActs_(d) {
+  var lv = normLevel_(d[2]);
+  if (lv === 'admin') return null;
+  var dr = droitsOfRow_(d);
+  if (dr.acts.indexOf('*') > -1) return null;
+  var m = {};
+  dr.acts.forEach(function (a) { m[String(a)] = 1; });
+  if (lv === 'superviseur_act') { var as = assignedTo_(String(d[0]).trim()); Object.keys(as).forEach(function (k) { m[k] = 1; }); }
+  return m;
+}
+var ZONE_OF_COM_ = null;
+function zoneOfCommune_(c) {
+  if (!ZONE_OF_COM_) { ZONE_OF_COM_ = {}; var ref = referentiel_(); Object.keys(ref).forEach(function (k) { ZONE_OF_COM_[strip_(k)] = strip_(ref[k].zone); }); }
+  return ZONE_OF_COM_[strip_(c)] || '';
+}
+/** Une ligne de réponse appartient-elle aux activités assignées ?
+ *  actId présent (QR) : doit être assigné. Formulaire libre (personnel, sans QR) : rattaché par sa date et par la zone ou l'hôpital de l'activité. */
+function actRowOk_(am, acts, level, actId, day, free, place) {
+  actId = String(actId == null ? '' : actId).trim();
+  if (actId) return !!am[actId];
+  if (!free || !day) return false;
+  var k = strip_(place);
+  return acts.some(function (a) {
+    if (a.level !== level) return false;
+    if ((a.debut && day < a.debut) || (a.fin && day > a.fin)) return false;
+    var ck = strip_(a.cible);
+    return !ck || (!!k && (k.indexOf(ck) > -1 || ck.indexOf(k) > -1));
+  });
+}
+function actsObjs_(am) { return activitiesRows_().filter(function (a) { return am && am[a.id]; }); }
 function findAccountRow_(username) {
   var sh = getOrCreateSheet_(ACCOUNTS_SHEET_NAME, ACCOUNTS_HEADERS);
   var v = sh.getDataRange().getValues();
@@ -600,7 +647,7 @@ function normLevel_(l) {
 function accountPublicView_(d) {
   var v = { username: d[0], level: normLevel_(d[2]), departement: d[3], zone: d[4], commune: d[5], label: d[6], active: (d[8] === undefined || d[8] === '' || d[8] === 'OUI') };
   v.titre = accCell_(d, 'Titre');
-  if (v.level === 'responsable') v.droits = droitsOfRow_(d);
+  if (v.level !== 'admin') v.droits = droitsOfRow_(d);
   return v;
 }
 function createSession_(username) {
@@ -816,7 +863,7 @@ function handleListAccounts(token) {
   for (var i = 1; i < v.length; i++) {
     var r = v[i]; if (!String(r[0]).trim()) continue;
     var lvl = normLevel_(r[2]);
-    out.push({ droits: lvl === 'responsable' ? parseDroits_(dix < 0 ? '' : r[dix]) : null, username: String(r[0]).trim(), level: lvl, levelRaw: String(r[2] || ''), departement: r[3], zone: r[4], commune: r[5], label: r[6], titre: accCell_(r, 'Titre'), hasQr: !!accCell_(r, 'CleQR'), lastModified: r[7] || '', active: isActiveCell_(r[8]), hasPassword: !!(String(r[1] || '').trim() || (pc >= 0 && String(r[pc] || '').trim())) });
+    out.push({ droits: lvl !== 'admin' ? parseDroits_(dix < 0 ? '' : r[dix]) : null, username: String(r[0]).trim(), level: lvl, levelRaw: String(r[2] || ''), departement: r[3], zone: r[4], commune: r[5], label: r[6], titre: accCell_(r, 'Titre'), hasQr: !!accCell_(r, 'CleQR'), lastModified: r[7] || '', active: isActiveCell_(r[8]), hasPassword: !!(String(r[1] || '').trim() || (pc >= 0 && String(r[pc] || '').trim())) });
     if (r[3]) dep[String(r[3]).trim()] = 1; if (r[4]) zon[String(r[4]).trim()] = 1;
     if (r[5]) { if (lvl === 'hopital') hop[String(r[5]).trim()] = 1; else com[String(r[5]).trim()] = 1; }
   }
@@ -871,11 +918,11 @@ function handleCreateAccount(token, fields, password) {
     var sh = accountsSheet_(), row = sh.getLastRow() + 1;
     sh.getRange(row, 1, 1, 9).setNumberFormat('@').setValues([[username, sha256Hex_(username + ':' + password), lvl, dep, zon, com, label, new Date().toISOString(), 'OUI']]);
     setPlainPwd_(row, password);
-    if (isResp) sh.getRange(row, droitsIdx_(true) + 1).setNumberFormat('@').setValue(JSON.stringify(o.droits));
+    if (o.droits && lvl !== 'admin') sh.getRange(row, droitsIdx_(true) + 1).setNumberFormat('@').setValue(JSON.stringify(o.droits));
     if (o.titre) sh.getRange(row, accColIdx_('Titre', true) + 1).setNumberFormat('@').setValue(o.titre);
     if (lvl !== 'admin') ensureQrKey_(row, null);
     CacheService.getScriptCache().remove('ref');
-    return { ok: true, account: { username: username, level: lvl, departement: dep, zone: zon, commune: com, label: label, titre: o.titre || '', hasQr: lvl !== 'admin', active: true, hasPassword: true, droits: isResp ? o.droits : null } };
+    return { ok: true, account: { username: username, level: lvl, departement: dep, zone: zon, commune: com, label: label, titre: o.titre || '', hasQr: lvl !== 'admin', active: true, hasPassword: true, droits: lvl !== 'admin' ? (o.droits || null) : null } };
   } finally { lock.releaseLock(); }
 }
 function handleSetAccountActive(token, username, active) {
@@ -907,7 +954,8 @@ function handleUpdateAccount(token, username, fields) {
   }
   var sh = accountsSheet_();
   if (lvl === 'responsable') sh.getRange(f.row, droitsIdx_(true) + 1).setNumberFormat('@').setValue(JSON.stringify(drNew));
-  else if (cur === 'responsable') { var dxc = droitsIdx_(false); if (dxc > -1) sh.getRange(f.row, dxc + 1).clearContent(); }
+  else if (lvl !== 'admin' && o.droits) sh.getRange(f.row, droitsIdx_(true) + 1).setNumberFormat('@').setValue(JSON.stringify(o.droits));
+  else if (cur === 'responsable' || lvl === 'admin') { var dxc = droitsIdx_(false); if (dxc > -1) sh.getRange(f.row, dxc + 1).clearContent(); }
   [['level', 3], ['departement', 4], ['zone', 5], ['commune', 6], ['label', 7]].forEach(function (p) { if (o[p[0]] !== undefined) sh.getRange(f.row, p[1]).setNumberFormat('@').setValue(o[p[0]]); });
   if (o.titre !== undefined) sh.getRange(f.row, accColIdx_('Titre', true) + 1).setNumberFormat('@').setValue(o.titre);
   if (lvl !== 'admin') ensureQrKey_(f.row, null);
@@ -1376,7 +1424,7 @@ function aggRows_(rows, p) {
 }
 
 /** Enquêtes hôpitaux : score par rubrique (moyenne des réponses notées, 0 à 100 %). */
-function hospitalData_(account, sel, periods) {
+function hospitalData_(account, sel, periods, am, aObj) {
   var ss = SpreadsheetApp.getActiveSpreadsheet(), out = {}, trendRows = {}, errors = [];
   HOSP_KEYS.forEach(function (key) {
     var cfg = HOSP_CFG[key], names = cfg.cats.map(function (c) { return c.n; });
@@ -1392,6 +1440,10 @@ function hospitalData_(account, sel, periods) {
           if (!hosp) continue;
           var zone = iZ === undefined ? '' : String(row[iZ] || '').trim(), dept = iD === undefined ? '' : String(row[iD] || '').trim();
           if (!hospInScope_(hosp, zone, dept, account)) continue;
+          if (am) {
+            var dd_ = (i1 !== undefined ? day_(row[i1]) : '') || (i2 !== undefined ? day_(row[i2]) : '') || (i3 !== undefined ? day_(row[i3]) : '');
+            if (!actRowOk_(am, aObj, 'hopital', ci[ACT_ID_COL] === undefined ? '' : row[ci[ACT_ID_COL]], dd_, key === 'personnel', hosp)) continue;
+          }
           var cs = {}, tot = 0, tn = 0;
           cfg.cats.forEach(function (cat) {
             var s = 0, n = 0;
@@ -1699,6 +1751,25 @@ function handleRegisterEnqueteur(d) {
     var ap = devCheck_(a.id, u.id, d.dev);
     return { ok: true, id: u.id, nom: u.nom, prenom: u.prenom, numero: u.numero, created: u.created, activite: a.name, appareil: ap, momo: (enqById_(a.id, u.id) || {}).momo || '' };
   } finally { lock.releaseLock(); }
+}
+
+/* ---------- Facture d'un superviseur (v60) : dépôt depuis son compte, avec son nom et prénom ---------- */
+function supFactureAccess_(token, actId) {
+  var s = token ? findSession_(token) : null; if (!s) return { ok: false, error: 'Session invalide ou expirée, reconnectez-vous.' };
+  var a = findAccountRow_(s.username); if (!a || a.data[8] === 'NON') return { ok: false, error: 'Compte désactivé ou introuvable.' };
+  if (normLevel_(a.data[2]) === 'admin') return { ok: false, error: "Le compte administrateur ne dépose pas de facture." };
+  var am = assignedActs_(a.data), list = activitiesRows_().filter(function (x) { return !am || am[x.id]; });
+  if (actId) { var act = list.filter(function (x) { return x.id === String(actId); })[0]; if (!act) return { ok: false, error: "Cette activité ne vous est pas assignée." }; return { ok: true, user: String(a.data[0]).trim(), act: act, list: list, label: String(a.data[6] || '') }; }
+  return { ok: true, user: String(a.data[0]).trim(), list: list, label: String(a.data[6] || '') };
+}
+function handleSupFactureActs(token) {
+  var c = supFactureAccess_(token, ''); if (!c.ok) return c;
+  var today = day_(new Date());
+  return { ok: true, activities: c.list.filter(function (x) { return x.active && (!x.fin || today <= dayPlus_(x.fin, FACT_GRACE_DAYS)); }).map(actSummary_) };
+}
+function handleSubmitFactureSup(token, actId, nom, prenom, files) {
+  var c = supFactureAccess_(token, actId); if (!c.ok) return c;
+  return handleSubmitFacture({ code: c.act.code, nom: nom, prenom: prenom, numero: 'S-' + sha256Hex_('sup:' + c.user).slice(0, 8), files: files });
 }
 function handleMatchFactureCode(rawText) {
   var cand = codeFromText_(rawText); if (!cand) return { ok: false, error: 'QR code vide.' };
@@ -2350,12 +2421,12 @@ function comptaAccess_(token) {
     if (!hasDroit_(dr, 'compta_view')) return { ok: false, error: "Ce droit ne vous a pas été accordé par l'administrateur." };
     return { ok: true, canPay: hasDroit_(dr, 'compta_pay'), user: s.username, label: String(a.data[6] || s.username), droits: dr };
   }
-  if (lvl === COMPTA_LEVEL) return { ok: true, canPay: true, user: s.username, label: String(a.data[6] || s.username) };
+  if (lvl === COMPTA_LEVEL) return { ok: true, canPay: true, user: s.username, label: String(a.data[6] || s.username), actMap: assignedActs_(a.data) };
   if (lvl === 'admin') return { ok: true, canPay: false, user: s.username, label: String(a.data[6] || s.username) };
   return { ok: false, error: 'Accès réservé au comptable.' };
 }
 /** Liste des activités et, pour l'activité choisie, des enquêteurs avec le montant qui leur revient, l'état de la facture et du paiement. */
-function comptaActOk_(c, actId) { return !c.droits || actOk_(c.droits, actId); }
+function comptaActOk_(c, actId) { if (c.actMap && !c.actMap[String(actId)]) return false; return !c.droits || actOk_(c.droits, actId); }
 function handleComptaGet(token, actId) {
   var c = comptaAccess_(token); if (!c.ok) return c;
   if (actId && !comptaActOk_(c, actId)) return { ok: false, error: 'Cette activité ne vous est pas confiée.' };

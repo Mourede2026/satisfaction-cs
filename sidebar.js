@@ -5,9 +5,10 @@
   'use strict';
   var ITEMS = [
     { href: 'Accueil.html', icon: '🏠', label: 'Accueil' },
-    { href: 'index.html', icon: '📝', label: 'Enquêtes' },
+    { href: 'index.html', icon: '📝', label: 'Enquêtes', only: ['admin'] },
     { href: 'AdminDashboard.html', icon: '📊', label: 'Tableau de bord', not: ['comptable'] },
-    { href: 'AdminSuivi.html', icon: '📈', label: 'Suivi de la collecte', only: ['admin', 'superviseur'] },
+    { href: 'AdminSuivi.html', icon: '📈', label: 'Suivi de la collecte', only: ['admin', 'superviseur', 'superviseur_act'] },
+    { href: 'FactureSuperviseur.html', icon: '🧾', label: 'Ma facture', only: ['superviseur', 'superviseur_act'] },
     { href: 'AdminRapport.html', icon: '📑', label: 'Rapports', only: ['admin'] },
     { href: 'AdminAttestations.html', icon: '🎓', label: 'Attestations', only: ['admin'] },
     { href: 'Compta.html', icon: '💳', label: 'Comptabilité', only: ['admin', 'comptable'] },
@@ -15,11 +16,12 @@
     { href: 'AdminAccueil.html', icon: '🖼️', label: "Gérer l'accueil", only: ['admin'] },
     { href: 'AdminQR.html', icon: '⚙️', label: 'Administration', only: ['admin'] }
   ];
-  var LV = { admin: 'Administrateur', superviseur: 'Superviseur', comptable: 'Comptable', national: 'National', responsable: 'Responsable' };
+  var LV = { admin: 'Administrateur', superviseur: 'Superviseur', superviseur_act: "Superviseur d'activité", zone: 'Zone sanitaire', departement: 'Département', commune: 'Commune', hopital: 'Hôpital', comptable: 'Comptable', national: 'National', responsable: 'Responsable' };
   /* Responsable (droits cochés par l'administrateur) : une rubrique n'apparaît que si le droit correspondant est accordé. */
   function hasMod(dr, m) { return !!(dr && dr.mods && dr.mods.indexOf(m) > -1); }
   var RESP = {
-    'index.html': function () { return true; },
+    'index.html': function () { return false; },
+    'FactureSuperviseur.html': function (dr) { return hasMod(dr, 'suivi'); },
     'Accueil.html': function () { return true; },
     'AdminDashboard.html': function (dr) { return !!(dr && dr.mods && dr.mods.some(function (m) { return m.indexOf('dash_') === 0; })); },
     'AdminSuivi.html': function (dr) { return hasMod(dr, 'suivi'); },

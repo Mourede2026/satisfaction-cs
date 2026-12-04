@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0f4c81">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<title>Ma facture</title>
+<style>
+ :root{--brand:#0f4c81}
+ *{box-sizing:border-box}
+ body{margin:0;padding:20px;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#f4f6f8;color:#1f2937}
+ .box{max-width:520px;margin:0 auto;background:#fff;border-radius:16px;padding:22px;box-shadow:0 1px 6px rgba(0,0,0,.1)}
+ h1{margin:0 0 4px;font-size:1.25rem;color:var(--brand)}
+ p.sub{margin:0 0 12px;color:#6b7280;font-size:.88rem}
+ label{display:block;font-size:.78rem;color:#6b7280;margin-top:12px}
+ input,select{width:100%;padding:12px;border:1px solid #dfe4ea;border-radius:10px;font-size:1rem;margin-top:5px;font-family:inherit;background:#fff}
+ input:focus-visible,select:focus-visible,button:focus-visible{outline:3px solid #9cc3e6;outline-offset:2px}
+ button{width:100%;margin-top:16px;padding:12px;border:0;border-radius:10px;background:var(--brand);color:#fff;font-weight:600;font-size:1rem;cursor:pointer;font-family:inherit}
+ button:disabled{opacity:.55;cursor:wait}
+ #msg{margin-top:12px;font-size:.9rem;text-align:center;min-height:1.2em}
+ .err{color:#c0392b}.ok{color:#1a7f4b}
+ .files{font-size:.82rem;color:#4b5563;margin-top:6px}
+</style>
+</head>
+<body>
+<main class="box">
+ <h1>🧾 Ma facture</h1>
+ <p class="sub">Déposez votre facture (PDF) pour l'activité qui vous est assignée. Votre nom et votre prénom figureront sur l'attestation.</p>
+ <label for="act">Activité</label>
+ <select id="act"><option value="">Chargement…</option></select>
+ <label for="nom">Nom</label><input id="nom" autocomplete="family-name">
+ <label for="pre">Prénom</label><input id="pre" autocomplete="given-name">
+ <label for="fic">Facture(s) au format PDF (5 maximum, 6 Mo chacune)</label>
+ <input id="fic" type="file" accept="application/pdf" multiple>
+ <div class="files" id="lst"></div>
+ <button id="go" onclick="send()">Envoyer ma facture</button>
+ <div id="msg" role="alert"></div>
+</main>
+<script src="config.js"></script>
+<script src="sidebar.js"></script>
+<script>
+ function $(i){return document.getElementById(i);}
+ var S=null;
+ function say(t,ok){$('msg').textContent=t;$('msg').className=ok?'ok':'err';}
+ window.addEventListener('load',function(){
+  S=AdmSession.restore();
+  if(!S||S.account.level==='admin'){location.replace('Connexion.html');return;}
+  try{var m=JSON.parse(localStorage.getItem('sup_id_'+S.account.username)||'null');if(m){$('nom').value=m.n||'';$('pre').value=m.p||'';}}catch(e){}
+  callApi('supFactureActs',{token:S.token},'').then(function(r){
+   if(!r||!r.ok){say((r&&r.error)||'Chargement impossible.',false);return;}
+   var a=r.activities||[];
+   $('act').innerHTML=a.length?a.map(function(x){return '<option value="'+x.id+'">'+String(x.name).replace(/</g,'&lt;')+(x.cible?' — '+String(x.cible).replace(/</g,'&lt;'):'')+'</option>';}).join(''):'<option value="">Aucune activité ouverte au dépôt</option>';
+  }).catch(function(e){say(e.message||'Erreur réseau.',false);});
+ });
+ $('fic').onchange=function(){$('lst').textContent=Array.prototype.map.call(this.files,function(f){return '📄 '+f.name+' ('+Math.round(f.size/1024)+' Ko)';}).join(' · ');};
+ function b64(f){return new Promise(function(res,rej){var r=new FileReader();r.onload=function(){res(String(r.result).split(',')[1]||'');};r.onerror=function(){rej(new Error('Fichier illisible : '+f.name));};r.readAsDataURL(f);});}
+ function send(){
+  var act=$('act').value,nom=$('nom').value.trim(),pre=$('pre').value.trim(),fs=Array.prototype.slice.call($('fic').files);
+  if(!act){say('Aucune activité sélectionnée.',false);return;}
+  if(!nom||!pre){say('Indiquez votre nom et votre prénom.',false);return;}
+  if(!fs.length){say('Ajoutez au moins une facture PDF.',false);return;}
+  $('go').disabled=true;say('Envoi en cours…',true);
+  Promise.all(fs.map(function(f){return b64(f).then(function(b){return {name:f.name,b64:b};});})).then(function(files){
+   return callApi('submitFactureSup',{token:S.token,actId:act,nom:nom,prenom:pre,files:files},'');
+  }).then(function(r){
+   if(!r||!r.ok){say((r&&r.error)||"L'envoi a échoué.",false);return;}
+   try{localStorage.setItem('sup_id_'+S.account.username,JSON.stringify({n:nom,p:pre}));}catch(e){}
+   say('✅ Facture envoyée pour « '+r.activite+' » ('+r.total+' au total pour vous).',true);$('fic').value='';$('lst').textContent='';
+  }).catch(function(e){say(e.message||'Erreur réseau.',false);}).then(function(){$('go').disabled=false;});
+ }
+</script>
+</body>
+</html>

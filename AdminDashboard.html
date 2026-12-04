@@ -123,10 +123,13 @@
   <div class="tabs">
     <div class="tab active" data-panel="p-commune" onclick="showPanel('p-commune', this)">📍 Par commune</div>
     <div class="tab" data-panel="p-global" onclick="showPanel('p-global', this)">🌍 Global</div>
-    <div class="tab" data-panel="p-usagers" onclick="showPanel('p-usagers', this)">👩‍👦 Usagers</div>
-    <div class="tab" data-panel="p-personnels" onclick="showPanel('p-personnels', this)">👩‍⚕️ Personnel</div>
-    <div class="tab" data-panel="p-cogecs" onclick="showPanel('p-cogecs', this)">👨‍👩‍👧‍👦 COGECS</div>
-    <div class="tab" data-panel="p-hopital" onclick="showPanel('p-hopital', this)">🏥 Hôpitaux</div>
+    <div class="tab" data-panel="p-usagers" onclick="showPanel('p-usagers', this)">👩‍👦 Usagers · centres de santé</div>
+    <div class="tab" data-panel="p-personnels" onclick="showPanel('p-personnels', this)">👩‍⚕️ Personnel · centres de santé</div>
+    <div class="tab" data-panel="p-cogecs" onclick="showPanel('p-cogecs', this)">👨‍👩‍👧‍👦 COGECS · centres de santé</div>
+    <div class="tab" data-panel="p-hopital" onclick="showPanel('p-hopital', this);hospSub('u')">🏥 Usagers · hôpital</div>
+    <div class="tab" data-panel="p-hopital" onclick="showPanel('p-hopital', this);hospSub('p')">🩺 Personnel · hôpital</div>
+    <div class="tab" data-panel="p-hopital" onclick="showPanel('p-hopital', this);hospSub('c')">🏘️ Communauté · hôpital</div>
+    <div class="tab" data-panel="p-hopital" onclick="showPanel('p-hopital', this);hospSub('cmp')">📊 Comparer les hôpitaux</div>
     <div class="tab" data-panel="p-carte" onclick="showPanel('p-carte', this); loadGeo();">🗺️ Carte</div>
     <div class="tab" data-panel="p-trend" onclick="showPanel('p-trend', this)">📈 Évolution</div>
     <div class="tab" data-panel="p-paiements" id="tabPaiements" style="display:none" onclick="showPanel('p-paiements', this); loadPay();">💰 Paiements</div>
@@ -429,6 +432,11 @@ function renderGeo(){
   document.getElementById('geoInfo').textContent = totalPts + ' position(s) affichée(s)' + (totalOut ? ', dont ' + totalOut + ' à plus de ' + km + ' km du centre de leur zone' : '') + (totalNoGps ? ' · ' + totalNoGps + ' questionnaire(s) sans position' : '') + ' · données du ' + new Date(geoData.generatedAt).toLocaleString('fr-FR');
 }
 
+/* Panneau « hôpital » : une rubrique à la fois (usagers, personnel, communauté, comparaison) */
+function hospSub(k){
+  const cards = Array.from(document.querySelectorAll('#p-hopital > .card:not(.communeBar)'));
+  cards.forEach((c,i)=>{ const s = i===0?'u':i===1?'p':i===2?'c':'cmp'; c.style.display = s===k ? '' : 'none'; });
+}
 function showPanel(id, el){
   document.querySelectorAll('.panel').forEach(p=>p.classList.remove('active'));
   document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
@@ -619,7 +627,7 @@ function setupForAccount(){
   document.getElementById('kpiZone').style.display = showZone ? '' : 'none';
   document.getElementById('kpiHop').style.display = showHosp ? '' : 'none';
   const first = Array.from(document.querySelectorAll('.tab')).find(t=>t.style.display !== 'none');
-  if (first) showPanel(first.dataset.panel, first);
+  if (first){ showPanel(first.dataset.panel, first); if (first.dataset.panel === 'p-hopital') hospSub('u'); }
   const labels = {admin:'Administrateur (toutes les données, plusieurs années)', national:'National', superviseur:'Superviseur', responsable:'Responsable' + (acct.commune ? ' — ' + acct.commune : acct.zone ? ' — ZS ' + acct.zone : acct.departement ? ' — ' + acct.departement : ''), departement:'Département ' + (acct.departement||''), zone:'Zone sanitaire ' + (acct.zone||''), commune:'Commune ' + (acct.commune||''), hopital:'Hôpital ' + (acct.commune||'')};
   document.getElementById('scopeInfo').textContent = 'Compte : ' + (acct.label || acct.username || '') + ' — ' + (labels[lvl] || lvl);
   const y = document.getElementById('pYear'); if (y && !y.value) y.value = new Date().getFullYear();
