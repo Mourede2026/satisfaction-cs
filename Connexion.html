@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0f4c81">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<title>Connexion</title>
+<style>
+ :root{--brand:#0f4c81;--deep:#0b3a63}
+ *{box-sizing:border-box}
+ body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#f4f6f8;color:#1f2937}
+ .box{width:100%;max-width:380px;background:#fff;border-radius:16px;padding:26px 22px;box-shadow:0 1px 6px rgba(0,0,0,.1)}
+ h1{margin:0 0 4px;font-size:1.25rem;color:var(--brand)}
+ p.sub{margin:0 0 14px;color:#6b7280;font-size:.88rem}
+ label{display:block;font-size:.78rem;color:#6b7280;margin-top:10px}
+ input{width:100%;padding:12px;border:1px solid #dfe4ea;border-radius:10px;font-size:1rem;margin-top:5px;font-family:inherit}
+ input:focus-visible,button:focus-visible,a:focus-visible{outline:3px solid #9cc3e6;outline-offset:2px}
+ button{width:100%;margin-top:16px;padding:12px;border:0;border-radius:10px;background:var(--brand);color:#fff;font-weight:600;font-size:1rem;cursor:pointer;font-family:inherit}
+ button:disabled{opacity:.55;cursor:wait}
+ #err{min-height:1.2em;margin-top:10px;font-size:.88rem;color:#c0392b;text-align:center}
+ .alt{margin-top:16px;padding-top:14px;border-top:1px solid #eef0f3;font-size:.85rem;color:#4b5563;text-align:center;line-height:1.5}
+ .alt a{color:var(--brand);font-weight:600;text-decoration:none}
+</style>
+</head>
+<body>
+<main class="box">
+ <h1>Connexion</h1>
+ <p class="sub">Entrez les identifiants de votre compte. Vos onglets s'affichent ensuite dans le menu de gauche.</p>
+ <label for="u">Identifiant</label>
+ <input id="u" autocomplete="username" autocapitalize="none" spellcheck="false">
+ <label for="p">Mot de passe</label>
+ <input id="p" type="password" autocomplete="current-password" onkeydown="if(event.key==='Enter')go()">
+ <button id="go" onclick="go()">Se connecter</button>
+ <div id="err" role="alert"></div>
+ <div class="alt">Vous avez reçu un code QR personnel ? Scannez-le avec l'appareil photo : il ouvre directement votre compte.<br>
+  Enquêteur ? <a href="Acces.html?scan=1">Scanner le QR de mon activité</a></div>
+</main>
+<script src="config.js"></script>
+<script src="sidebar.js"></script>
+<script>
+ function $(i){return document.getElementById(i);}
+ function goHome(r){location.replace(NavSide.home(r.account.level,r.account.droits));}
+ try{var u0=new URLSearchParams(location.search).get('u');if(u0){$('u').value=u0;}}catch(e){}
+ window.addEventListener('load',function(){
+  var s=AdmSession.restore();
+  if(s){goHome(s);return;}
+  ($('u').value?$('p'):$('u')).focus();
+ });
+ function go(){
+  var u=$('u').value.trim(),p=$('p').value;
+  if(!u||!p){$('err').textContent='Saisissez votre identifiant et votre mot de passe.';return;}
+  $('err').textContent='';$('go').disabled=true;$('go').textContent='Connexion…';
+  callApi('accountLogin',{username:u},p).then(function(r){
+   if(!r||!r.ok){$('err').textContent=(r&&r.error)||'Identifiant ou mot de passe incorrect.';return;}
+   AdmSession.save(r);goHome(r);
+  }).catch(function(e){$('err').textContent=(e&&e.message)||'Erreur de connexion.';})
+  .then(function(){$('go').disabled=false;$('go').textContent='Se connecter';});
+ }
+</script>
+</body>
+</html>

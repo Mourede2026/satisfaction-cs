@@ -86,7 +86,7 @@
  <div class="copy">© <span id="yr"></span> <span id="copyName">ETS Moureux et associé</span> — <a href="AdminAccueil.html">Gérer l'accueil</a></div>
 </footer>
 <div class="lb" id="lb" hidden onclick="this.hidden=true"><img id="lbImg" alt=""></div>
-<script src="config.js"></script>
+<script src="config.js"></script><script src="sidebar.js"></script>
 <script>
  try{sessionStorage.setItem('acc_seen','1');}catch(e){}
  var $=function(i){return document.getElementById(i);};
@@ -103,6 +103,42 @@
   if(!src)return;
   var im=$('logo');im.src=src;im.hidden=false;$('ph').hidden=true;
   var sh=$('shine');sh.hidden=false;sh.style.webkitMaskImage=sh.style.maskImage='url("'+src+'")';
+ }
+ /* Logo par défaut : celui qui est déjà dans l'application (fichier du site), arrière-plan uni retiré automatiquement.
+    Utilisé tant que l'administrateur n'a pas importé un autre logo dans « Gérer l'accueil ». */
+ var LOGO_FILES=['att/logo.png','inv/mourede.png','icon-512.png'],srvLogo=false;
+ function removeBg(ctx,w,h,tol){
+  var im=ctx.getImageData(0,0,w,h),d=im.data,N=w*h;
+  var corners=[0,w-1,(h-1)*w,N-1],r=0,g=0,b=0,n=0;
+  corners.forEach(function(p){if(d[p*4+3]>200){r+=d[p*4];g+=d[p*4+1];b+=d[p*4+2];n++;}});
+  if(!n)return; r/=n;g/=n;b/=n;
+  var lim=tol*tol*3,seen=new Uint8Array(N),st=new Int32Array(N),sp=0;
+  function dist(p){var o=p*4;if(d[o+3]<10)return 0;var dr=d[o]-r,dg=d[o+1]-g,db=d[o+2]-b;return dr*dr+dg*dg+db*db;}
+  function push(p){if(!seen[p]&&dist(p)<=lim){seen[p]=1;st[sp++]=p;}}
+  for(var x=0;x<w;x++){push(x);push((h-1)*w+x);}
+  for(var y=0;y<h;y++){push(y*w);push(y*w+w-1);}
+  while(sp){var p=st[--sp],px=p%w,py=(p-px)/w;
+   if(px>0)push(p-1);if(px<w-1)push(p+1);if(py>0)push(p-w);if(py<h-1)push(p+w);}
+  for(var i=0;i<N;i++)if(seen[i])d[i*4+3]=0;
+  // lissage : le pourtour du logo devient semi-transparent s'il reste proche de la couleur du fond
+  var lim2=lim*3;
+  for(var q=0;q<N;q++){if(seen[q])continue;var qx=q%w,qy=(q-qx)/w;
+   if((qx>0&&seen[q-1])||(qx<w-1&&seen[q+1])||(qy>0&&seen[q-w])||(qy<h-1&&seen[q+w])){var dd=dist(q);if(dd<lim2)d[q*4+3]=Math.round(255*Math.max(0,Math.min(1,dd/lim2)));}}
+  ctx.putImageData(im,0,0);
+ }
+ function defaultLogo(done){
+  var i=0;
+  (function next(){
+   if(i>=LOGO_FILES.length)return;
+   var f=LOGO_FILES[i++],im=new Image();
+   im.onerror=next;
+   im.onload=function(){
+    var max=480,sc=Math.min(1,max/Math.max(im.naturalWidth,im.naturalHeight)),w=Math.max(1,Math.round(im.naturalWidth*sc)),h=Math.max(1,Math.round(im.naturalHeight*sc));
+    try{var c=document.createElement('canvas');c.width=w;c.height=h;var x=c.getContext('2d');x.drawImage(im,0,0,w,h);removeBg(x,w,h,40);done(c.toDataURL('image/png'));}
+    catch(e){done(f);}
+   };
+   im.src=f;
+  })();
  }
  function typeLoop(text){
   clearTimeout(typedTimer);var el=$('typed');
@@ -154,16 +190,17 @@
  $('yr').textContent=new Date().getFullYear();
  // 1) affichage immédiat depuis le cache local, 2) mise à jour depuis le serveur
  var cache=null;try{cache=JSON.parse(localStorage.getItem('acc_cache')||'null');}catch(e){}
- render(cache&&cache.config);if(cache&&cache.logo)setLogo(cache.logo);
+ render(cache&&cache.config);
+if(cache&&cache.logo){setLogo(cache.logo);srvLogo=true;}else defaultLogo(function(s){if(!srvLogo)setLogo(s);});
  api('accueilGet').then(function(r){
   render(r.config);
   var meds=r.medias||[],logo=meds.filter(function(m){return m.type==='logo';})[0];
   buildMarquee(meds.filter(function(m){return m.type==='image';}));
   buildDocs(meds.filter(function(m){return m.type==='doc';}));
   var keep={config:r.config,logoId:logo?logo.id:'',logo:(cache&&logo&&cache.logoId===logo.id)?cache.logo:''};
-  if(!logo){try{localStorage.setItem('acc_cache',JSON.stringify(keep));}catch(e){}$('logo').hidden=true;$('shine').hidden=true;$('ph').hidden=false;return;}
+  if(!logo){try{localStorage.setItem('acc_cache',JSON.stringify(keep));}catch(e){}$('logo').hidden=true;$('shine').hidden=true;$('ph').hidden=false;srvLogo=false;defaultLogo(setLogo);return;}
   if(keep.logo){try{localStorage.setItem('acc_cache',JSON.stringify(keep));}catch(e){}return;}
-  api('accueilMedia',{id:logo.id}).then(function(m){var s=b64src(m);setLogo(s);keep.logo=s;try{localStorage.setItem('acc_cache',JSON.stringify(keep));}catch(e){}});
+  api('accueilMedia',{id:logo.id}).then(function(m){var s=b64src(m);srvLogo=true;setLogo(s);keep.logo=s;try{localStorage.setItem('acc_cache',JSON.stringify(keep));}catch(e){}});
  }).catch(function(){buildMarquee([]);});
 </script>
 </body>

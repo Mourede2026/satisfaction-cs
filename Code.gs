@@ -103,6 +103,8 @@ function doPost(e) {
     else if (action === "savePeriod") out = handleSavePeriod(d.token, d.period);
     else if (action === "deletePeriod") out = handleDeletePeriod(d.token, d.id);
     else if (action === "accountLogin") out = handleAccountLogin(d.username, body.password);
+    else if (action === "accountQrLogin") out = handleAccountQrLogin(d.key);
+    else if (action === "getAccountQr") out = handleGetAccountQr(d.token, d.username, d.renew);
     else if (action === "changePassword") out = handleChangePassword(d.token, body.password, d.newPassword);
     else if (action === "changeUsername") out = handleChangeUsername(d.token, body.password, d.newUsername);
     else if (action === "getQrToken") out = handleGetQrToken(d.token, d.role);
@@ -523,7 +525,7 @@ var ACCOUNTS_HEADERS = ['Identifiant', 'Hash', 'Niveau', 'Département', 'Zone S
  * Stockage : colonne « Droits » de la feuille Comptes (JSON {"mods":[...],"acts":["A1B2C3"] ou ["*"]}), créée automatiquement.
  * Chaque droit est vérifié côté serveur à chaque appel (jamais seulement masqué dans la page). */
 var DROITS_HEADER = 'Droits';
-var DROITS_MODS = ['suivi', 'rej', 'sat', 'conf', 'compta_view', 'compta_pay', 'dash_global', 'dash_usagers', 'dash_personnels', 'dash_cogecs', 'dash_hopital', 'dash_carte', 'dash_trend'];
+var DROITS_MODS = ['suivi', 'rej', 'sat', 'conf', 'compta_view', 'compta_pay', 'dash_global', 'dash_usagers', 'dash_personnels', 'dash_cogecs', 'dash_hopital', 'dash_carte', 'dash_trend', 'accueil', 'rapports', 'attest', 'codes'];
 function droitsIdx_(create) {
   var sh = accountsSheet_(), n = Math.max(sh.getLastColumn(), 1), h = sh.getRange(1, 1, 1, n).getValues()[0];
   for (var i = 0; i < h.length; i++) if (String(h[i]).trim() === DROITS_HEADER) return i;
@@ -597,6 +599,7 @@ function normLevel_(l) {
 }
 function accountPublicView_(d) {
   var v = { username: d[0], level: normLevel_(d[2]), departement: d[3], zone: d[4], commune: d[5], label: d[6], active: (d[8] === undefined || d[8] === '' || d[8] === 'OUI') };
+  v.titre = accCell_(d, 'Titre');
   if (v.level === 'responsable') v.droits = droitsOfRow_(d);
   return v;
 }
@@ -635,6 +638,64 @@ function handleAccountLogin(username, password) {
     f.data[0] = String(f.data[0]).trim();
   } else if (sha256Hex_(String(f.data[0]).trim() + ':' + password) !== f.data[1] && sha256Hex_(String(f.data[0]).trim() + ':' + String(password).trim()) !== f.data[1]) { loginEchec_(username); return { ok: false, error: 'Identifiant ou mot de passe incorrect.' }; }
   return { ok: true, token: createSession_(String(f.data[0]).trim()), account: accountPublicView_(f.data) };
+}
+
+/** Colonne nommée de la feuille Comptes (créée à droite si absente et create = true). */
+function accColIdx_(header, create) {
+  var sh = accountsSheet_(), n = Math.max(sh.getLastColumn(), 1), h = sh.getRange(1, 1, 1, n).getValues()[0];
+  for (var i = 0; i < h.length; i++) if (String(h[i]).trim() === header) return i;
+  if (!create) return -1;
+  sh.getRange(1, n + 1).setValue(header);
+  return n;
+}
+function accCell_(d, header) { var ix = accColIdx_(header, false); return ix < 0 || d[ix] === undefined || d[ix] === null ? '' : String(d[ix]).trim(); }
+/** Accès à une tâche : administrateur, ou compte « responsable » à qui l'administrateur a coché cette tâche. Vérifié à chaque appel. */
+function requireRight_(token, mod) {
+  var s = token ? findSession_(token) : null;
+  if (!s) return { ok: false, error: 'Session invalide ou expirée, reconnectez-vous.' };
+  var a = findAccountRow_(s.username);
+  if (!a || a.data[8] === 'NON') return { ok: false, error: "Ce compte n'est pas actif." };
+  var lv = normLevel_(a.data[2]);
+  if (lv === 'admin') return { ok: true, acc: a };
+  if (lv === 'responsable' && hasDroit_(droitsOfRow_(a.data), mod)) return { ok: true, acc: a };
+  return { ok: false, error: "Ce droit ne vous a pas été accordé par l'administrateur." };
+}
+/* ---------- Code QR personnel d'un compte (v59) ----------
+ * Chaque compte non administrateur a une clé secrète (colonne « CleQR », créée automatiquement). Le QR contient un lien
+ * de la forme Page.html?k=CLE : le scanner ouvre directement la session du compte, sans saisie. Le mot de passe reste valable.
+ * Régénérer la clé (page Comptes) invalide l'ancien QR et ferme les sessions ouvertes. Les administrateurs n'ont pas de QR. */
+function newQrKey_() { return (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, ''); }
+function ensureQrKey_(row, data) {
+  var ix = accColIdx_('CleQR', true), sh = accountsSheet_(), cur = sh.getRange(row, ix + 1).getValue();
+  if (String(cur || '').trim()) return String(cur).trim();
+  var k = newQrKey_(); sh.getRange(row, ix + 1).setNumberFormat('@').setValue(k); return k;
+}
+function handleGetAccountQr(token, username, renew) {
+  var c = requireAdminSession_(token); if (!c.ok) return c;
+  var f = findAccountRow_(username); if (!f) return { ok: false, error: 'Compte introuvable.' };
+  if (normLevel_(f.data[2]) === 'admin') return { ok: false, error: "Un compte administrateur se connecte avec son mot de passe (pas de QR)." };
+  var lock = LockService.getScriptLock(); lock.waitLock(30000);
+  try {
+    var key;
+    if (renew) { var ix = accColIdx_('CleQR', true); key = newQrKey_(); accountsSheet_().getRange(f.row, ix + 1).setNumberFormat('@').setValue(key); invalidateSessionsForUser_(String(f.data[0]).trim()); }
+    else key = ensureQrKey_(f.row, f.data);
+    return { ok: true, key: key };
+  } finally { lock.releaseLock(); }
+}
+function handleAccountQrLogin(key) {
+  key = String(key || '').trim();
+  if (!/^[0-9a-f]{64}$/i.test(key)) return { ok: false, error: 'Code QR invalide.' };
+  if (loginBloque_('qr')) return { ok: false, error: "Trop d'essais. Réessayez dans 15 minutes." };
+  var ix = accColIdx_('CleQR', false), v = accountsSheet_().getDataRange().getValues();
+  if (ix > -1) for (var i = 1; i < v.length; i++) {
+    if (String(v[i][ix] || '').trim().toLowerCase() !== key.toLowerCase()) continue;
+    if (v[i][8] === 'NON') return { ok: false, error: 'Ce compte a été désactivé par un administrateur.' };
+    if (normLevel_(v[i][2]) === 'admin') return { ok: false, error: "Un compte administrateur se connecte avec son mot de passe." };
+    var u = String(v[i][0]).trim();
+    return { ok: true, token: createSession_(u), account: accountPublicView_(v[i]) };
+  }
+  loginEchec_('qr');
+  return { ok: false, error: 'Code QR invalide ou renouvelé : demandez le nouveau QR à l\'administrateur.' };
 }
 function requireAdminSession_(token) {
   var s = token ? findSession_(token) : null;
@@ -684,7 +745,7 @@ function handleAccueilMedia(id) {
   return { ok: true, name: String(rows[0][2]), mime: String(rows[0][3]), b64: b64 };
 }
 function handleAccueilSave(token, cfg) {
-  var c = requireAdminSession_(token); if (!c.ok) return c;
+  var c = requireRight_(token, 'accueil'); if (!c.ok) return c;
   cfg = cfg || {};
   var o = { titre: accText_(cfg.titre, 80), slogan: accText_(cfg.slogan, 160), presentation: accText_(cfg.presentation, 3000), sections: [], legal: [] };
   (cfg.sections || []).slice(0, 12).forEach(function (x) { var a = accText_(x && x.t, 80), b = accText_(x && x.x, 1500); if (a || b) o.sections.push({ t: a, x: b }); });
@@ -703,7 +764,7 @@ function accRemove_(sh, id, type) {
   for (var k = rows.length - 1; k >= 0; ) { var end = rows[k], start = end; k--; while (k >= 0 && rows[k] === start - 1) { start = rows[k]; k--; } sh.deleteRows(start, end - start + 1); }
 }
 function handleAccueilUpload(token, f) {
-  var c = requireAdminSession_(token); if (!c.ok) return c;
+  var c = requireRight_(token, 'accueil'); if (!c.ok) return c;
   f = f || {};
   var type = ({ logo: 1, image: 1, doc: 1 })[f.type] ? f.type : '';
   if (!type) return { ok: false, error: 'Type de fichier inconnu.' };
@@ -727,7 +788,7 @@ function handleAccueilUpload(token, f) {
   return { ok: true };
 }
 function handleAccueilDelete(token, id) {
-  var c = requireAdminSession_(token); if (!c.ok) return c;
+  var c = requireRight_(token, 'accueil'); if (!c.ok) return c;
   id = String(id || '').replace(/[^a-z0-9]/gi, ''); if (id.length < 6) return { ok: false, error: 'Identifiant invalide.' };
   var lock = LockService.getScriptLock(); lock.waitLock(20000);
   try { accRemove_(accMedSheet_(), id, null); } finally { lock.releaseLock(); }
@@ -755,7 +816,7 @@ function handleListAccounts(token) {
   for (var i = 1; i < v.length; i++) {
     var r = v[i]; if (!String(r[0]).trim()) continue;
     var lvl = normLevel_(r[2]);
-    out.push({ droits: lvl === 'responsable' ? parseDroits_(dix < 0 ? '' : r[dix]) : null, username: String(r[0]).trim(), level: lvl, levelRaw: String(r[2] || ''), departement: r[3], zone: r[4], commune: r[5], label: r[6], lastModified: r[7] || '', active: isActiveCell_(r[8]), hasPassword: !!(String(r[1] || '').trim() || (pc >= 0 && String(r[pc] || '').trim())) });
+    out.push({ droits: lvl === 'responsable' ? parseDroits_(dix < 0 ? '' : r[dix]) : null, username: String(r[0]).trim(), level: lvl, levelRaw: String(r[2] || ''), departement: r[3], zone: r[4], commune: r[5], label: r[6], titre: accCell_(r, 'Titre'), hasQr: !!accCell_(r, 'CleQR'), lastModified: r[7] || '', active: isActiveCell_(r[8]), hasPassword: !!(String(r[1] || '').trim() || (pc >= 0 && String(r[pc] || '').trim())) });
     if (r[3]) dep[String(r[3]).trim()] = 1; if (r[4]) zon[String(r[4]).trim()] = 1;
     if (r[5]) { if (lvl === 'hopital') hop[String(r[5]).trim()] = 1; else com[String(r[5]).trim()] = 1; }
   }
@@ -770,6 +831,7 @@ function cleanAccountFields_(f, requireLevel) {
     o.level = lvl;
   }
   if (f.label !== undefined) o.label = cleanName_(f.label);
+  if (f.titre !== undefined) o.titre = cleanName_(f.titre);
   ['departement', 'zone', 'commune'].forEach(function (k) { if (f[k] !== undefined) o[k] = cleanName_(f[k]); });
   if (f.droits !== undefined && f.droits !== null) {
     var okAct = {}; activitiesRows_().forEach(function (a) { okAct[a.id] = 1; });
@@ -810,8 +872,10 @@ function handleCreateAccount(token, fields, password) {
     sh.getRange(row, 1, 1, 9).setNumberFormat('@').setValues([[username, sha256Hex_(username + ':' + password), lvl, dep, zon, com, label, new Date().toISOString(), 'OUI']]);
     setPlainPwd_(row, password);
     if (isResp) sh.getRange(row, droitsIdx_(true) + 1).setNumberFormat('@').setValue(JSON.stringify(o.droits));
+    if (o.titre) sh.getRange(row, accColIdx_('Titre', true) + 1).setNumberFormat('@').setValue(o.titre);
+    if (lvl !== 'admin') ensureQrKey_(row, null);
     CacheService.getScriptCache().remove('ref');
-    return { ok: true, account: { username: username, level: lvl, departement: dep, zone: zon, commune: com, label: label, active: true, hasPassword: true, droits: isResp ? o.droits : null } };
+    return { ok: true, account: { username: username, level: lvl, departement: dep, zone: zon, commune: com, label: label, titre: o.titre || '', hasQr: lvl !== 'admin', active: true, hasPassword: true, droits: isResp ? o.droits : null } };
   } finally { lock.releaseLock(); }
 }
 function handleSetAccountActive(token, username, active) {
@@ -845,6 +909,8 @@ function handleUpdateAccount(token, username, fields) {
   if (lvl === 'responsable') sh.getRange(f.row, droitsIdx_(true) + 1).setNumberFormat('@').setValue(JSON.stringify(drNew));
   else if (cur === 'responsable') { var dxc = droitsIdx_(false); if (dxc > -1) sh.getRange(f.row, dxc + 1).clearContent(); }
   [['level', 3], ['departement', 4], ['zone', 5], ['commune', 6], ['label', 7]].forEach(function (p) { if (o[p[0]] !== undefined) sh.getRange(f.row, p[1]).setNumberFormat('@').setValue(o[p[0]]); });
+  if (o.titre !== undefined) sh.getRange(f.row, accColIdx_('Titre', true) + 1).setNumberFormat('@').setValue(o.titre);
+  if (lvl !== 'admin') ensureQrKey_(f.row, null);
   sh.getRange(f.row, 8).setValue(new Date().toISOString());
   if (o.level && o.level !== cur) invalidateSessionsForUser_(String(f.data[0]).trim());
   CacheService.getScriptCache().remove('ref');
@@ -929,7 +995,7 @@ function qrTokenValid_(token, roles) {
   return !!(a && levels[a.level]);
 }
 function handleGetQrToken(sessionToken, role) {
-  var c = requireAdminSession_(sessionToken); if (!c.ok) return c;
+  var c = requireRight_(sessionToken, 'codes'); if (!c.ok) return c;
   if (QR_ROLES.indexOf(role) === -1) return { ok: false, error: 'Rôle inconnu.' };
   var r = findQrRow_(role);
   if (r) return { ok: true, token: r.token };
@@ -943,13 +1009,13 @@ function setQr_(role, code) {
   else { sh.appendRow([role, code, new Date().toISOString()]); sh.getRange(sh.getLastRow(), 2).setNumberFormat('@').setValue(code); }
 }
 function handleRefreshQrToken(sessionToken, role) {
-  var c = requireAdminSession_(sessionToken); if (!c.ok) return c;
+  var c = requireRight_(sessionToken, 'codes'); if (!c.ok) return c;
   if (QR_ROLES.indexOf(role) === -1) return { ok: false, error: 'Rôle inconnu.' };
   var t = Utilities.getUuid(); setQr_(role, t);
   return { ok: true, token: t };
 }
 function handleSetQrCode(sessionToken, role, code) {
-  var c = requireAdminSession_(sessionToken); if (!c.ok) return c;
+  var c = requireRight_(sessionToken, 'codes'); if (!c.ok) return c;
   if (QR_ROLES.indexOf(role) === -1) return { ok: false, error: 'Rôle inconnu.' };
   code = (code || '').toString().trim();
   if (!code) return { ok: false, error: 'Code vide ou non reconnu.' };
@@ -1007,7 +1073,7 @@ function codeEnUsage_(code, exceptRow, exceptRole, exceptActRow) {
   return general || accessCodesRows_().some(function (r) { return r.code === code && r.row !== exceptRow; });
 }
 function handleListAccessCodes(token) {
-  var c = requireAdminSession_(token); if (!c.ok) return c;
+  var c = requireRight_(token, 'codes'); if (!c.ok) return c;
   ensureQrRoles(); codesSheet_();
   var items = [];
   [['zone', 'enqueteur'], ['hopital', 'enqueteur_hopital']].forEach(function (p) {
@@ -1020,7 +1086,7 @@ function handleListAccessCodes(token) {
 }
 /** Crée ou modifie un code. name vide = code général du niveau. code vide = code généré automatiquement. */
 function handleSaveAccessCode(token, level, name, code) {
-  var c = requireAdminSession_(token); if (!c.ok) return c;
+  var c = requireRight_(token, 'codes'); if (!c.ok) return c;
   if (level !== 'zone' && level !== 'hopital') return { ok: false, error: 'Niveau inconnu.' };
   name = String(name || '').trim().slice(0, 80); code = String(code || '').trim();
   if (code && code.length < 4) return { ok: false, error: 'Code trop court (4 caractères minimum).' };
@@ -1044,13 +1110,13 @@ function findSpecificCode_(level, name) {
   return f;
 }
 function handleSetAccessCodeActive(token, level, name, active) {
-  var c = requireAdminSession_(token); if (!c.ok) return c;
+  var c = requireRight_(token, 'codes'); if (!c.ok) return c;
   var f = findSpecificCode_(level, name); if (!f) return { ok: false, error: 'Code introuvable.' };
   codesSheet_().getRange(f.row, 5).setNumberFormat('@').setValue(active ? 'OUI' : 'NON');
   return { ok: true };
 }
 function handleDeleteAccessCode(token, level, name) {
-  var c = requireAdminSession_(token); if (!c.ok) return c;
+  var c = requireRight_(token, 'codes'); if (!c.ok) return c;
   var f = findSpecificCode_(level, name); if (!f) return { ok: false, error: 'Code introuvable.' };
   codesSheet_().deleteRow(f.row);
   return { ok: true };
@@ -1092,7 +1158,7 @@ function activityByCode_(code) {
 }
 function activityPublic_(a) { return { id: a.id, name: a.name, level: a.level, cible: a.cible, forms: a.forms, communes: a.communes, debut: a.debut, fin: a.fin }; }
 function handleListActivities(token) {
-  var c = requireAdminSession_(token); if (!c.ok) return c;
+  var c = requireRight_(token, 'codes'); if (!c.ok) return c;
   actSheet_();
   var zones = {}, sh = accountsSheet_();
   if (sh) { var v = sh.getDataRange().getValues(); for (var i = 1; i < v.length; i++) if (v[i][4]) zones[String(v[i][4])] = 1; }
@@ -1100,7 +1166,7 @@ function handleListActivities(token) {
 }
 /** Crée (sans id) ou modifie (avec id) une activité. renew = true : nouveau code. */
 function handleSaveActivity(token, p) {
-  var c = requireAdminSession_(token); if (!c.ok) return c;
+  var c = requireRight_(token, 'codes'); if (!c.ok) return c;
   p = p || {};
   var name = String(p.name || '').trim().slice(0, 80), level = p.level, cible = String(p.cible || '').trim().slice(0, 80);
   if (!name) return { ok: false, error: "Indiquez le nom de l'activité." };
@@ -1123,14 +1189,14 @@ function handleSaveActivity(token, p) {
   } finally { lock.releaseLock(); }
 }
 function handleSetActivityActive(token, id, active) {
-  var c = requireAdminSession_(token); if (!c.ok) return c;
+  var c = requireRight_(token, 'codes'); if (!c.ok) return c;
   var f = null; activitiesRows_().forEach(function (a) { if (a.id === id) f = a; });
   if (!f) return { ok: false, error: 'Activité introuvable.' };
   actSheet_().getRange(f.row, 10).setNumberFormat('@').setValue(active ? 'OUI' : 'NON');
   return { ok: true };
 }
 function handleDeleteActivity(token, id) {
-  var c = requireAdminSession_(token); if (!c.ok) return c;
+  var c = requireRight_(token, 'codes'); if (!c.ok) return c;
   var f = null; activitiesRows_().forEach(function (a) { if (a.id === id) f = a; });
   if (!f) return { ok: false, error: 'Activité introuvable.' };
   actSheet_().deleteRow(f.row);
@@ -1699,7 +1765,7 @@ function attestParamsMap_() {
 }
 /** Liste complète pour l'administrateur : activités (avec paramètres d'attestation), enquêteurs et leurs factures. */
 function handleListEnqueteurs(token) {
-  var c = requireAdminSession_(token); if (!c.ok) return c;
+  var c = requireRight_(token, 'attest'); if (!c.ok) return c;
   var live = {}; activitiesRows_().forEach(function (a) { live[a.id] = a; });
   var params = attestParamsMap_(), fm = {}, acts = {}, enq = [];
   rowsOf_(tsheet_(FACT_SHEET_NAME, FACT_HEADERS), FACT_HEADERS.length).forEach(function (r) {
@@ -1722,7 +1788,7 @@ function handleListEnqueteurs(token) {
   return { ok: true, activities: list, enqueteurs: enq };
 }
 function handleGetFacture(token, id) {
-  var c = requireAdminSession_(token); if (!c.ok) return c;
+  var c = requireRight_(token, 'attest'); if (!c.ok) return c;
   var f = rowsOf_(tsheet_(FACT_SHEET_NAME, FACT_HEADERS), FACT_HEADERS.length).filter(function (r) { return String(r.v[0]) === String(id); })[0];
   if (!f) return { ok: false, error: 'Facture introuvable.' };
   if (String(f.v[3]) === 'SHEET') {
@@ -1734,7 +1800,7 @@ function handleGetFacture(token, id) {
 }
 /** Valide ou retire la validation de l'attestation d'une liste d'enquêteurs. */
 function handleSetAttestationValide(token, ids, valide) {
-  var c = requireAdminSession_(token); if (!c.ok) return c;
+  var c = requireRight_(token, 'attest'); if (!c.ok) return c;
   if (!ids || !ids.length) return { ok: false, error: 'Aucun enquêteur.' };
   var lock = LockService.getScriptLock(); lock.waitLock(30000);
   try {
@@ -1748,7 +1814,7 @@ function handleSetAttestationValide(token, ids, valide) {
   } finally { lock.releaseLock(); }
 }
 function handleUpdateEnqueteur(token, id, nom, prenom) {
-  var c = requireAdminSession_(token); if (!c.ok) return c;
+  var c = requireRight_(token, 'attest'); if (!c.ok) return c;
   nom = fmtNom_(nom); prenom = fmtPrenom_(prenom);
   if (!nom || !prenom) return { ok: false, error: 'Nom et prénom obligatoires.' };
   var sh = enqSheet_(), rows = rowsOf_(sh, ENQ_HEADERS.length), me = null, key = nameKey_(nom, prenom);
@@ -1759,14 +1825,14 @@ function handleUpdateEnqueteur(token, id, nom, prenom) {
   return { ok: true, nom: nom, prenom: prenom };
 }
 function handleDeleteFacture(token, id) {
-  var c = requireAdminSession_(token); if (!c.ok) return c;
+  var c = requireRight_(token, 'attest'); if (!c.ok) return c;
   var sh = tsheet_(FACT_SHEET_NAME, FACT_HEADERS), f = rowsOf_(sh, FACT_HEADERS.length).filter(function (r) { return String(r.v[0]) === String(id); })[0];
   if (!f) return { ok: false, error: 'Facture introuvable.' };
   trashFactureFile_(f.v[3], f.v[0]); sh.deleteRow(f.row);
   return { ok: true };
 }
 function handleDeleteEnqueteur(token, id) {
-  var c = requireAdminSession_(token); if (!c.ok) return c;
+  var c = requireRight_(token, 'attest'); if (!c.ok) return c;
   var lock = LockService.getScriptLock(); lock.waitLock(30000);
   try {
     var fsh = tsheet_(FACT_SHEET_NAME, FACT_HEADERS), rows = rowsOf_(fsh, FACT_HEADERS.length);
@@ -1779,7 +1845,7 @@ function handleDeleteEnqueteur(token, id) {
 }
 /** Paramètres modifiables de l'attestation d'une activité (zone / hôpital affiché, dates, année, lieu et date de signature). */
 function handleSaveAttestParams(token, p) {
-  var c = requireAdminSession_(token); if (!c.ok) return c;
+  var c = requireRight_(token, 'attest'); if (!c.ok) return c;
   p = p || {}; var id = String(p.actId || '').trim(); if (!id) return { ok: false, error: 'Activité inconnue.' };
   var rx = /^\d{4}-\d{2}-\d{2}$/, debut = String(p.debut || ''), fin = String(p.fin || ''), ds = String(p.dateSignature || ''), annee = String(p.annee || '').trim();
   if ((debut && !rx.test(debut)) || (fin && !rx.test(fin)) || (ds && !rx.test(ds))) return { ok: false, error: 'Date invalide.' };
@@ -2421,7 +2487,7 @@ function repKeep_(f, day, actId, free) {
   return true;
 }
 function repOptions_(token) {
-  var c = requireAdminSession_(token); if (!c.ok) return c;
+  var c = requireRight_(token, 'rapports'); if (!c.ok) return c;
   var ref = referentiel_(), zones = {}, communes = {};
   Object.keys(ref).forEach(function (k) { var z = ref[k].zone || ''; if (z) { (zones[z] = zones[z] || []).push(k); } communes[k] = z; });
   var hosp = {};
@@ -2640,7 +2706,7 @@ function repHospital_(p) {
   return res;
 }
 function repData_(token, p) {
-  var c = requireAdminSession_(token); if (!c.ok) return c;
+  var c = requireRight_(token, 'rapports'); if (!c.ok) return c;
   p = p || {};
   try {
     var out = p.level === 'hopital' ? repHospital_(p) : repZone_(p);
@@ -2650,7 +2716,7 @@ function repData_(token, p) {
 function repSheet_() { return getOrCreateSheet_(RAP_SHEET, RAP_HEADERS); }
 function repRowView_(v) { var o = {}; try { o = JSON.parse(String(v[7] || '{}')); } catch (e) {} return { id: String(v[0]), titre: String(v[1]), niveau: String(v[2]), structure: String(v[3]), periodes: csvList_(v[4]), activites: csvList_(v[5]), comparaison: csvList_(v[6]), params: o, statut: String(v[8] || 'brouillon'), modifie: String(v[9] || ''), logo: String(v[10] || ''), carte: String(v[11] || ''), photo: String(v[12] || '') }; }
 function repList_(token) {
-  var c = requireAdminSession_(token); if (!c.ok) return c;
+  var c = requireRight_(token, 'rapports'); if (!c.ok) return c;
   var sh = repSheet_(), v = sh.getDataRange().getValues(), out = [];
   var fg = repFigLoad_();
   for (var i = 1; i < v.length; i++) if (v[i][0]) { var rv = repRowView_(v[i]); rv.figures = fg[rv.id] || []; out.push(rv); }
@@ -2658,7 +2724,7 @@ function repList_(token) {
   return { ok: true, rapports: out };
 }
 function repSave_(token, r) {
-  var c = requireAdminSession_(token); if (!c.ok) return c;
+  var c = requireRight_(token, 'rapports'); if (!c.ok) return c;
   r = r || {};
   var titre = String(r.titre || '').trim().slice(0, 200); if (!titre) return { ok: false, error: 'Le titre du rapport est obligatoire.' };
   var params = JSON.stringify(r.params || {}); if (params.length > 45000) return { ok: false, error: 'Paramètres trop volumineux (45 000 caractères maximum).' };
@@ -2676,7 +2742,7 @@ function repSave_(token, r) {
   return { ok: true, id: row[0], modifie: now };
 }
 function repDelete_(token, id) {
-  var c = requireAdminSession_(token); if (!c.ok) return c;
+  var c = requireRight_(token, 'rapports'); if (!c.ok) return c;
   var sh = repSheet_(), v = sh.getDataRange().getValues();
   for (var i = v.length - 1; i >= 1; i--) if (String(v[i][0]) === String(id)) sh.deleteRow(i + 1);
   repFigSave_(id, []);

@@ -1,4 +1,4 @@
-/* sidebar.js (v57) — panneau de navigation latéral gauche pour les pages d'administration.
+/* sidebar.js (v59) — panneau de navigation latéral gauche pour les pages d'administration.
  * S'affiche après la connexion (le script surveille l'appel « accountLogin ») avec les rubriques autorisées pour le niveau du compte.
  * Ajouter une rubrique = ajouter une ligne dans ITEMS ci-dessous. */
 (function () {
@@ -23,7 +23,8 @@
     'Accueil.html': function () { return true; },
     'AdminDashboard.html': function (dr) { return !!(dr && dr.mods && dr.mods.some(function (m) { return m.indexOf('dash_') === 0; })); },
     'AdminSuivi.html': function (dr) { return hasMod(dr, 'suivi'); },
-    'Compta.html': function (dr) { return hasMod(dr, 'compta_view'); }
+    'Compta.html': function (dr) { return hasMod(dr, 'compta_view'); },
+    'AdminAccueil.html': function (dr) { return hasMod(dr, 'accueil'); }
   };
   var page = (location.pathname.split('/').pop() || 'index.html');
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
@@ -49,32 +50,73 @@
     document.head.appendChild(s);
   }
   function allowed(it, lv, dr) { if (lv === 'responsable') return !!RESP[it.href] && RESP[it.href](dr); return (!it.only || it.only.indexOf(lv) > -1) && (!it.not || it.not.indexOf(lv) < 0); }
-  function build(level, label, droits) {
-    if (document.getElementById('sideNav')) return;
-    css();
-    var lv = String(level || '');
-    var links = ITEMS.filter(function (it) { return allowed(it, lv, droits); }).map(function (it) {
-      return '<a href="' + it.href + '"' + (it.href === page ? ' class="on"' : '') + '><span>' + it.icon + '</span><span>' + esc(it.label) + '</span></a>';
-    }).join('');
+  function removeSide() {
+    ['sideNav', 'sideBtn', 'sideOv'].forEach(function (i) { var e = document.getElementById(i); if (e) e.parentNode.removeChild(e); });
+    document.body.classList.remove('hasSide', 'sideOpen');
+  }
+  function mount(inner) {
     var box = document.createElement('div');
-    box.innerHTML = '<aside id="sideNav"><div class="sn-h">Satisfaction<small>👤 ' + esc(label || '') + (LV[lv] && LV[lv] !== label ? ' · ' + LV[lv] : '') + '</small></div><nav>' + links + '</nav><button class="sn-out" id="snOut">🚪 Déconnexion</button></aside><button id="sideBtn" aria-label="Menu">☰</button><div id="sideOv"></div>';
+    box.innerHTML = inner;
     while (box.firstChild) document.body.appendChild(box.firstChild);
     document.body.classList.add('hasSide');
     var close = function () { document.body.classList.remove('sideOpen'); };
     document.getElementById('sideBtn').onclick = function () { document.body.classList.toggle('sideOpen'); };
     document.getElementById('sideOv').onclick = close;
-    document.getElementById('snOut').onclick = function () { var lo = document.getElementById('logout') || document.getElementById('logoutBtn'); if (lo) lo.click(); else location.reload(); };
+  }
+  /* Menu d'avant connexion : « Connexion » pour tout le monde (les enquêteurs qui scannent leur QR n'en ont pas besoin) */
+  function buildPublic() {
+    if (document.getElementById('sideNav')) return;
+    css();
+    mount('<aside id="sideNav"><div class="sn-h">Satisfaction<small>Plateforme de suivi</small></div><nav>' +
+      '<a href="Accueil.html"' + (page === 'Accueil.html' ? ' class="on"' : '') + '><span>🏠</span><span>Accueil</span></a>' +
+      '<a href="Connexion.html"' + (page === 'Connexion.html' ? ' class="on"' : '') + '><span>🔐</span><span>Connexion</span></a>' +
+      '</nav></aside><button id="sideBtn" aria-label="Menu">☰</button><div id="sideOv"></div>');
+  }
+  /* Première page utile d'un compte (après connexion) */
+  function home(level, droits) {
+    var lv = String(level || '');
+    for (var i = 0; i < ITEMS.length; i++) {
+      var it = ITEMS[i];
+      if (it.href === 'Accueil.html' || it.href === 'index.html') continue;
+      if (allowed(it, lv, droits)) return it.href;
+    }
+    return 'index.html';
+  }
+  function build(level, label, droits, titre) {
+    removeSide();
+    css();
+    var lv = String(level || '');
+    var links = ITEMS.filter(function (it) { return allowed(it, lv, droits); }).map(function (it) {
+      return '<a href="' + it.href + '"' + (it.href === page ? ' class="on"' : '') + '><span>' + it.icon + '</span><span>' + esc(it.label) + '</span></a>';
+    }).join('');
+    var who = esc(label || '') + (titre ? ' · ' + esc(titre) : (LV[lv] && LV[lv] !== label ? ' · ' + LV[lv] : ''));
+    mount('<aside id="sideNav"><div class="sn-h">Satisfaction<small>👤 ' + who + '</small></div><nav>' + links + '</nav><button class="sn-out" id="snOut">🚪 Déconnexion</button></aside><button id="sideBtn" aria-label="Menu">☰</button><div id="sideOv"></div>');
+    document.getElementById('snOut').onclick = function () {
+      var lo = document.getElementById('logout') || document.getElementById('logoutBtn');
+      if (lo) lo.click(); else { try { if (window.AdmSession) AdmSession.clear(); } catch (e) {} location.href = 'Connexion.html'; }
+    };
   }
   function wrap() {
     if (typeof window.callApi !== 'function' || window.callApi.__side) return;
     var orig = window.callApi;
     var w = function (action) {
       var p = orig.apply(this, arguments);
-      if (action === 'accountLogin' && p && typeof p.then === 'function') p.then(function (r) { if (r && r.ok && r.account) build(r.account.level, r.account.label || r.account.username, r.account.droits); }, function () {});
+      if (action === 'accountLogin' && p && typeof p.then === 'function') p.then(function (r) { if (r && r.ok && r.account) build(r.account.level, r.account.label || r.account.username, r.account.droits, r.account.titre); }, function () {});
       return p;
     };
     w.__side = true; window.callApi = w;
   }
   wrap();
-  window.NavSide = { build: build };
+  window.NavSide = { build: build, buildPublic: buildPublic, home: home, remove: removeSide };
+  /* À l'ouverture de n'importe quelle page qui charge ce fichier : session valide -> onglets du compte ; sinon -> « Connexion ».
+     Pas de menu pour un enquêteur qui a déjà scanné le QR de son activité. */
+  function init() {
+    try {
+      var enq = localStorage.getItem('qr_token_zone') || localStorage.getItem('qr_token_hopital');
+      var s = window.AdmSession ? AdmSession.restore() : null;
+      if (s) return;                       // restore() a construit le menu du compte
+      if (/Admin|Compta|Connexion/.test(page) || !enq) buildPublic();
+    } catch (e) { try { buildPublic(); } catch (x) {} }
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
 })();

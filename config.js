@@ -177,7 +177,7 @@ var AdmSession = (function () {
     if (levels && levels.length && levels.indexOf(s.account.level) < 0) return null;
     o.active = true; s.seen = n;
     try { localStorage.setItem(K, JSON.stringify(s)); } catch (e) {}
-    try { if (window.NavSide) NavSide.build(s.account.level, s.account.label || s.account.username, s.account.droits); } catch (e) {}
+    try { if (window.NavSide) NavSide.build(s.account.level, s.account.label || s.account.username, s.account.droits, s.account.titre); } catch (e) {}
     return { token: s.token, account: s.account };
   }
   function touch() {
@@ -202,3 +202,25 @@ var AdmSession = (function () {
    Ex. : "CS Djidja": [7.3433, 2.0933, 3]. Un centre listé ici est dessiné sur la carte (cercle) et sert de référence pour repérer les questionnaires
    remplis hors zone ; sans entrée, la référence est le centre de gravité des positions enregistrées pour ce centre. */
 const CENTRE_REF = {};
+
+
+/* ===== Connexion par QR personnel (v59) =====
+ * Le QR d'un compte ouvre « Page.html?k=CLE » : la clé est échangée contre une session (comme une connexion par mot de passe),
+ * retirée de l'adresse, puis la page se recharge connectée. Une clé refusée affiche un message en haut de la page. */
+(function () {
+  var k = '';
+  try { k = new URLSearchParams(location.search).get('k') || ''; } catch (e) {}
+  if (!k || !/^[0-9a-fA-F]{64}$/.test(k)) return;
+  function clean() { var u = new URL(location.href); u.searchParams.delete('k'); return u.pathname.split('/').pop() + (u.search || '') + (u.hash || ''); }
+  callApi('accountQrLogin', { key: k }).then(function (r) {
+    if (r && r.ok) { AdmSession.save(r); location.replace(clean()); return; }
+    var msg = (r && r.error) || 'Code QR refusé.';
+    try { history.replaceState(null, '', clean()); } catch (e) {}
+    function show() {
+      var d = document.createElement('div');
+      d.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:9999;background:#fdecea;color:#b42318;padding:12px 16px;text-align:center;font:600 .92rem system-ui,sans-serif;border-bottom:1px solid #f3b9b3';
+      d.textContent = '⚠️ ' + msg; document.body.appendChild(d);
+    }
+    if (document.readyState !== 'loading') show(); else document.addEventListener('DOMContentLoaded', show);
+  }).catch(function () { /* hors connexion : la page s'affiche normalement */ });
+})();

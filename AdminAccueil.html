@@ -105,7 +105,7 @@
  </div>
 </main>
 <div id="toast"></div>
-<script src="config.js"></script>
+<script src="config.js"></script><script src="sidebar.js"></script>
 <script>
  var tok='',state={config:{},medias:[]};
  function $(i){return document.getElementById(i);}
@@ -117,12 +117,13 @@
   err('Connexion…');
   callApi('accountLogin',{username:$('u').value.trim()},$('p').value).then(function(r){
    if(!r||!r.ok){err(r&&r.error||'Échec de connexion');return;}
-   if(r.account.level!=='admin'){err('Réservé au compte administrateur.');return;}
+   if(!accOk(r.account)){err("Ce compte n'a pas le droit de gérer l'accueil.");return;}
    AdmSession.save(r);onLogged(r);
   }).catch(function(e){err(e.message||'Erreur de connexion.');});
  }
+ function accOk(a){return a&&(a.level==='admin'||(a.level==='responsable'&&((a.droits||{}).mods||[]).indexOf('accueil')>-1));}
  function onLogged(r){tok=r.token;err('');$('login').style.display='none';$('panel').style.display='block';$('logout').style.display='inline';load();}
- window.addEventListener('load',function(){var s=AdmSession.restore(['admin']);if(s)onLogged(s);});
+ window.addEventListener('load',function(){var s=AdmSession.restore(['admin','responsable']);if(s&&accOk(s.account))onLogged(s);});
 
  /* ---------- Chargement ---------- */
  function load(){
