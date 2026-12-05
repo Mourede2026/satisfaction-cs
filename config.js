@@ -36,12 +36,16 @@
       var t = parseInt(LS.get('app_offer_hidden') || '0', 10);
       if (t && Date.now() - t < 6048e5) return;            // refusé récemment : on ne redemande pas avant 7 jours
       var show = function () {
-        var b = document.createElement('div');
-        b.style.cssText = 'position:fixed;right:16px;bottom:16px;z-index:2147483000;background:#0f4c81;color:#fff;border-radius:14px;padding:12px 14px;box-shadow:0 6px 24px rgba(0,0,0,.3);font:600 .9rem system-ui,-apple-system,Segoe UI,Roboto,sans-serif;display:flex;gap:10px;align-items:center;max-width:92vw';
-        b.innerHTML = '<span>📲 Installer l\'application sur cet ordinateur ?</span><button id="ofY" style="border:0;border-radius:10px;padding:8px 12px;background:#fff;color:#0f4c81;font-weight:700;cursor:pointer">Installer</button><button id="ofN" aria-label="Fermer" style="border:0;background:transparent;color:#fff;font-size:1.1rem;cursor:pointer">✕</button>';
+        var b = document.createElement('div'), pad = document.body.style.paddingTop;
+        b.setAttribute('role', 'button'); b.tabIndex = 0;
+        b.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:2147483000;background:#0f4c81;color:#fff;padding:11px 44px 11px 16px;text-align:center;cursor:pointer;box-shadow:0 2px 10px rgba(0,0,0,.25);font:600 .92rem system-ui,-apple-system,Segoe UI,Roboto,sans-serif';
+        b.innerHTML = '📲 Installez l\'application <u>Ets MOUREDE &amp; Associés</u> sur cet ordinateur — <u>cliquez ici pour installer</u><span id="ofN" role="button" aria-label="Fermer" style="position:absolute;right:14px;top:8px;font-size:1.15rem;cursor:pointer">✕</span>';
         document.body.appendChild(b);
-        b.querySelector('#ofY').onclick = function () { b.remove(); e.prompt(); e.userChoice.then(function (r) { if (r && r.outcome === 'accepted') LS.set('app_installed', '1'); }); };
-        b.querySelector('#ofN').onclick = function () { LS.set('app_offer_hidden', String(Date.now())); b.remove(); };
+        document.body.style.paddingTop = (parseInt(getComputedStyle(document.body).paddingTop, 10) || 0) + b.offsetHeight + 'px';
+        var close = function () { b.remove(); document.body.style.paddingTop = pad; };
+        var go = function () { close(); e.prompt(); e.userChoice.then(function (r) { if (r && r.outcome === 'accepted') LS.set('app_installed', '1'); }); };
+        b.onclick = function (ev) { if (ev.target && ev.target.id === 'ofN') { LS.set('app_offer_hidden', String(Date.now())); close(); } else go(); };
+        b.onkeydown = function (ev) { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); go(); } };
       };
       if (document.body) show(); else document.addEventListener('DOMContentLoaded', show);
     });
