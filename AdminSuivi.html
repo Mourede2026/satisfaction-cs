@@ -151,7 +151,7 @@
  function hasD(m){return me&&me.level==='responsable'?(((me.droits||{}).mods)||[]).indexOf(m)>-1:true;}
  function onLogged(r){var lv=r.account.level;
   tok=r.token;me=r.account;err('');$('login').style.display='none';$('panel').style.display='block';$('logout').style.display='inline';
-  var adm=lv==='admin';isAdm=adm;$('t-tel').style.display=adm?'':'none';$('t-pt').style.display=adm?'':'none';$('adminLinks').style.display=adm?'inline':'none';
+  var adm=lv==='admin';admFlag=adm;$('t-tel').style.display=adm?'':'none';$('t-pt').style.display=adm?'':'none';$('adminLinks').style.display=adm?'inline':'none';
   $('t-rej').style.display=hasD('rej')?'':'none';$('t-sat').style.display=hasD('sat')?'':'none';$('t-conf').style.display=hasD('conf')?'':'none';$('t-eff').style.display=(!adm&&hasEff())?'':'none';
   if(navigator.canShare&&navigator.share)$('shBtn').style.display='';
   loadList();}
@@ -173,19 +173,19 @@
  }
  function refresh(manual){
   if(!cur)return;
-  api('suiviGet',{actId:cur}).then(function(r){data=r;err('');if(view==='suivi')drawReport();else if(view==='rej')drawRej();else if(view==='pt')drawPT();if(isAdm)telBadge();}).catch(function(e){err(e.message);});
+  api('suiviGet',{actId:cur}).then(function(r){data=r;err('');if(view==='suivi')drawReport();else if(view==='rej')drawRej();else if(view==='pt')drawPT();if(admFlag)telBadge();}).catch(function(e){err(e.message);});
  }
  setInterval(function(){if($('auto')&&$('auto').checked&&tok&&view==='suivi'&&!document.hidden)refresh(false);},60000);
 
 
 
  /* ---------- Téléphones des enquêteurs (autorisation par l'administrateur) ---------- */
- var isAdm=false,telData=null;
+ var admFlag=false,telData=null;
  function telBadge(){if(!cur)return;api('suiviDevices',{actId:cur}).then(function(r){telData=r;var n=(r.appareils||[]).filter(function(x){return x.statut==='ATTENTE';}).length;$('t-tel').textContent='📱 Téléphones'+(n?' ('+n+')':'');if(view==='tel')drawTelHtml();if(view==='pt'&&data)drawPT();}).catch(function(){});}
  function drawTel(){if(!telData){$('v-tel').innerHTML='<div class="empty">Chargement…</div>';}else drawTelHtml();telBadge();}
  function drawTelHtml(){
   var L=(telData&&telData.appareils)||[],by={};L.forEach(function(x){(by[x.enqId]=by[x.enqId]||{x:x,l:[]}).l.push(x);});
-  var h='<h1>Téléphones des enquêteurs</h1><p class="sub">Chaque enquêteur peut utiliser <b>2 téléphones</b> au maximum. Au-delà, le téléphone reste en attente et ses réponses restent sur l\'appareil, jusqu\'à votre décision.</p>';
+  var h='<h1>Téléphones des enquêteurs</h1><p class="sub">Chaque enquêteur peut utiliser <b>2 téléphones</b> au maximum, et <b>chaque téléphone doit être autorisé par vous</b> : tant qu\'il est en attente, ses réponses restent sur l\'appareil.</p>';
   var pend=L.filter(function(x){return x.statut==='ATTENTE';});
   h+='<div class="box"><h2>Demandes en attente ('+pend.length+')</h2>'+(pend.length?'<div class="scroll"><table><thead><tr><th>Enquêteur</th><th>Téléphone</th><th>Demandé le</th><th></th></tr></thead><tbody>'+pend.map(function(x){return '<tr><td><b>'+esc(x.prenom)+'</b> '+esc(x.nom)+' <small style="color:#6b7280">N° '+esc(x.numero)+'</small></td><td>…'+esc(x.code)+'</td><td>'+frHMS(x.demande)+'</td><td style="white-space:nowrap"><button onclick="telDecide(\''+esc(x.enqId)+'\',\''+esc(x.dev)+'\',\'AUTORISE\')">✅ Autoriser</button> <button class="alt" onclick="telDecide(\''+esc(x.enqId)+'\',\''+esc(x.dev)+'\',\'REFUSE\')">⛔ Refuser</button></td></tr>';}).join('')+'</tbody></table></div>':'<div class="empty">Aucune demande en attente.</div>')+'</div>';
   h+='<div class="box"><h2>Tous les téléphones</h2>'+(L.length?'<div class="scroll"><table><thead><tr><th>Enquêteur</th><th>Téléphone</th><th>Statut</th><th>Demandé le</th><th>Décidé le</th><th></th></tr></thead><tbody>'+L.map(function(x){var ok=x.statut==='AUTORISE',w=x.statut==='ATTENTE';return '<tr><td>'+esc(x.prenom)+' '+esc(x.nom)+' <small style="color:#6b7280">N° '+esc(x.numero)+'</small></td><td>…'+esc(x.code)+'</td><td><span class="pill '+(ok?'p-ok':w?'p-warn':'p-bad')+'">'+(ok?'Autorisé':w?'En attente':'Refusé')+'</span></td><td>'+frHMS(x.demande)+'</td><td>'+(x.decide?frHMS(x.decide)+(x.par?' · '+esc(x.par):''):'—')+'</td><td>'+(ok?'<button class="alt" onclick="telDecide(\''+esc(x.enqId)+'\',\''+esc(x.dev)+'\',\'REFUSE\')">Retirer</button>':(!w?'<button class="alt" onclick="telDecide(\''+esc(x.enqId)+'\',\''+esc(x.dev)+'\',\'AUTORISE\')">Autoriser</button>':''))+'</td></tr>';}).join('')+'</tbody></table></div>':'<div class="empty">Aucun téléphone enregistré pour le moment. Un téléphone est enregistré à la première connexion ou au premier envoi d\'une réponse.</div>')+'</div>';

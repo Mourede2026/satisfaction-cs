@@ -141,7 +141,9 @@
  function lvl(){return act&&act.level==='hopital'?'hopital':'zone';}
  function admDraw(ok){
   var b=$('admBox');b.style.display='block';
-  if(ok){b.style.background='#e6f6ee';b.style.color='#1a7f4b';$('admTxt').innerHTML='✅ <b>Votre inscription est validée.</b> Vous pouvez ouvrir les formulaires de votre activité.';$('admGo').style.display='block';}
+  if(ok==='tel'){b.style.background='#fff4e5';b.style.color='#8a4b00';$('admTxt').innerHTML='✅ Votre inscription est validée.<br>📱 <b>Ce téléphone doit encore être autorisé par l\'administrateur</b> (2 téléphones au maximum par enquêteur). Les formulaires s\'ouvriront dès son accord ; cette page se met à jour automatiquement.';$('admGo').style.display='none';}
+  else if(ok==='refus'){b.style.background='#fdecea';b.style.color='#c0392b';$('admTxt').innerHTML='📱 <b>Ce téléphone a été refusé par l\'administrateur.</b> Utilisez l\'un de vos téléphones autorisés ou contactez l\'administrateur.';$('admGo').style.display='none';}
+  else if(ok){b.style.background='#e6f6ee';b.style.color='#1a7f4b';$('admTxt').innerHTML='✅ <b>Votre inscription est validée.</b> Vous pouvez ouvrir les formulaires de votre activité.';$('admGo').style.display='block';}
   else{b.style.background='#fff4e5';b.style.color='#8a4b00';$('admTxt').innerHTML='⏳ <b>Inscription enregistrée.</b> Les formulaires s\'ouvriront dès que l\'administrateur aura validé votre inscription. Cette page se met à jour automatiquement.';$('admGo').style.display='none';}
  }
  var admTimer=0;
@@ -150,10 +152,11 @@
   var e=code?getEnq(lvl()):null;
   if(!e){$('admBox').style.display='none';return;}
   if(!navigator.onLine){admDraw(!!e.admis);return;}
-  callApi('enqStatus',{code:code,id:e.id}).then(function(r){
+  callApi('enqStatus',{code:code,id:e.id,dev:(typeof getDeviceId==='function'?getDeviceId():'')}).then(function(r){
    if(!r||!r.ok)return;
    if(!r.known){clearEnq(lvl());lockIdent(false);numLoad();$('admBox').style.display='none';return;}
-   var ok=!!r.admis,e2=getEnq(lvl())||e;e2.admis=ok;setEnq(lvl(),e2);admDraw(ok);
+   var ok=!!r.admis&&(!r.appareil||r.appareil==='OK'),e2=getEnq(lvl())||e;e2.admis=ok;setEnq(lvl(),e2);
+   admDraw(ok?true:(r.admis&&r.appareil==='ATTENTE'?'tel':(r.admis&&r.appareil==='REFUSE'?'refus':false)));
    if(!ok)admTimer=setTimeout(admCheck,15000);
   }).catch(function(){admTimer=setTimeout(admCheck,30000);});
  }

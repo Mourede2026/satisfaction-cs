@@ -1818,7 +1818,8 @@ function handleEnqNumeros(d) {
 function handleEnqStatus(d) {
   var a = activityForInvoice_(d.code); if (!a) return { ok: false, error: 'ACT_INVALID' };
   var e = d.id ? enqById_(a.id, d.id) : null;
-  return { ok: true, known: !!e, admis: !!(e && e.admis) };
+  var ap = (e && d.dev) ? devCheck_(a.id, e.id, d.dev) : 'OK';   // téléphone : OK, ATTENTE (décision de l'administrateur) ou REFUSE
+  return { ok: true, known: !!e, admis: !!(e && e.admis), appareil: ap };
 }
 /** v71 : l'administrateur admet (ou retire l'accès) un ou plusieurs enquêteurs aux formulaires. */
 function handleSetEnqAdmis(token, ids, admis) {
@@ -2162,7 +2163,7 @@ function plafondsOf_(actId) {
   var q = {}; suiviRows_(PJ_SHEET, PJ_HEADERS).forEach(function (r) { if (String(r.v[0]) === String(actId)) { var n = Math.round(Number(r.v[2])); if (n > 0) q[String(r.v[1])] = n; } });
   return q;
 }
-/** Téléphones d'un enquêteur : 2 maximum sont autorisés automatiquement ; un troisième reste « ATTENTE » jusqu'à la décision de l'administrateur. */
+/** Téléphones d'un enquêteur : chaque nouveau téléphone reste « ATTENTE » jusqu'à la décision de l'administrateur (v71) ; 2 téléphones autorisés au maximum par enquêteur. */
 function devCheck_(actId, enqId, dev) {
   dev = String(dev || '').trim(); if (!dev || !enqId) return 'OK';
   var lock = LockService.getScriptLock(); lock.waitLock(30000);
@@ -2170,7 +2171,7 @@ function devCheck_(actId, enqId, dev) {
     var rows = suiviRows_(AP_SHEET, AP_HEADERS), mine = rows.filter(function (r) { return String(r.v[0]) === String(actId) && String(r.v[1]) === String(enqId); }), found = null, nOk = 0;
     mine.forEach(function (r) { if (String(r.v[2]) === dev) found = r; if (String(r.v[3]) === 'AUTORISE') nOk++; });
     if (found) { var st = String(found.v[3]); return st === 'AUTORISE' ? 'OK' : st; }
-    var status = nOk < MAX_APPAREILS ? 'AUTORISE' : 'ATTENTE', now = new Date().toISOString(), sh = tsheet_(AP_SHEET, AP_HEADERS);
+    var status = 'ATTENTE', now = new Date().toISOString(), sh = tsheet_(AP_SHEET, AP_HEADERS);
     sh.getRange(sh.getLastRow() + 1, 1, 1, AP_HEADERS.length).setNumberFormat('@').setValues([[String(actId), String(enqId), dev, status, now, status === 'AUTORISE' ? now : '', status === 'AUTORISE' ? 'automatique' : '']]);
     return status === 'AUTORISE' ? 'OK' : 'ATTENTE';
   } finally { lock.releaseLock(); }
@@ -2450,6 +2451,10 @@ function handleSuiviDevices(token, actId) {
 function handleSuiviDeviceDecision(token, actId, enqId, dev, decision) {
   var c = suiviAccess_(token, actId); if (!c.ok) return c; if (!c.admin) return { ok: false, error: "Réservé à l'administrateur." };
   var st = decision === 'AUTORISE' ? 'AUTORISE' : decision === 'REFUSE' ? 'REFUSE' : ''; if (!st) return { ok: false, error: 'Décision invalide.' };
+  if (st === 'AUTORISE') {   // 2 téléphones autorisés au maximum par enquêteur
+    var nAut = suiviRows_(AP_SHEET, AP_HEADERS).filter(function (r) { return String(r.v[0]) === String(actId) && String(r.v[1]) === String(enqId) && String(r.v[2]) !== String(dev) && String(r.v[3]) === 'AUTORISE'; }).length;
+    if (nAut >= MAX_APPAREILS) return { ok: false, error: 'Cet enquêteur a déjà ' + MAX_APPAREILS + ' téléphones autorisés : retirez-en un avant d\'en autoriser un autre.' };
+  }
   var lock = LockService.getScriptLock(); lock.waitLock(30000);
   try {
     var sh = tsheet_(AP_SHEET, AP_HEADERS), done = false;

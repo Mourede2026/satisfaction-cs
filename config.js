@@ -225,8 +225,8 @@ function callApi(action, data, password) {
       if (r && r.ok && !r.valid) window.qrExit();
     }).catch(function () {});
     var en = getEnq(level);   // admission retirée (ou enquêteur supprimé) : retour à la page Facture et attestation
-    if (en && getActivity(level)) callApi("enqStatus", { code: getQr(level), id: en.id }).then(function (r) {
-      if (r && r.ok && !(r.known && r.admis)) { en.admis = false; setEnq(level, en); location.replace("Facture.html"); }
+    if (en && getActivity(level)) callApi("enqStatus", { code: getQr(level), id: en.id, dev: (typeof getDeviceId === "function" ? getDeviceId() : "") }).then(function (r) {
+      if (r && r.ok && !(r.known && r.admis && (!r.appareil || r.appareil === "OK"))) { en.admis = false; setEnq(level, en); location.replace("Facture.html"); }
     }).catch(function () {});
   }
   verify();
