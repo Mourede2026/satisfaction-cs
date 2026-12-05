@@ -15,16 +15,15 @@
  .hero{position:relative;overflow:hidden;text-align:center;color:#fff;padding:42px 18px 34px;background:radial-gradient(circle at 50% 18%,#1d6fb5 0,var(--brand) 38%,var(--deep) 100%)}
  .hero:before,.hero:after{content:"";position:absolute;border-radius:50%;background:rgba(255,255,255,.05)}
  .hero:before{width:380px;height:380px;left:-140px;top:-150px}.hero:after{width:300px;height:300px;right:-110px;bottom:-130px}
- .logo-wrap{position:relative;display:inline-block;width:min(58vw,230px);min-height:90px}
+ .logo-wrap{position:relative;display:inline-block;width:min(50vw,198px);min-height:90px}
  .logo-wrap img{display:block;width:100%;height:auto;background:none;animation:glow 2.6s ease-in-out infinite}
  .shine{position:absolute;inset:0;pointer-events:none;background:linear-gradient(105deg,transparent 38%,rgba(255,255,255,.95) 50%,transparent 62%);background-size:260% 100%;background-repeat:no-repeat;-webkit-mask-repeat:no-repeat;mask-repeat:no-repeat;-webkit-mask-position:center;mask-position:center;-webkit-mask-size:100% 100%;mask-size:100% 100%;animation:shine 3s linear infinite;mix-blend-mode:screen}
  .sp{position:absolute;color:#fff;font-style:normal;text-shadow:0 0 8px var(--gold),0 0 16px var(--gold);opacity:0;animation:twinkle 2.6s ease-in-out infinite;pointer-events:none}
  .sp.a{left:-4%;top:8%;font-size:1.1rem}.sp.b{right:-2%;top:22%;font-size:.9rem;animation-delay:.8s}.sp.c{left:10%;bottom:2%;font-size:.8rem;animation-delay:1.5s}.sp.d{right:12%;bottom:-2%;font-size:1.2rem;animation-delay:2.1s}
  .ph{width:130px;height:130px;margin:0 auto;border-radius:50%;border:3px dashed rgba(255,255,255,.55);display:flex;align-items:center;justify-content:center;font-size:2.6rem;font-weight:700;letter-spacing:2px}
- .brandtxt{position:relative;display:block;width:min(86vw,420px);margin:14px auto 0;padding:8px 14px;border-radius:14px;background:#fff;box-shadow:0 4px 16px rgba(0,0,0,.25);overflow:hidden}
- .brandtxt img{display:block;width:100%;height:auto;animation:wipe 6s ease-in-out infinite}
+ .brandtxt{position:relative;display:block;width:min(80vw,380px);margin:14px auto 0}
+ .brandtxt img{display:block;width:100%;height:auto;filter:drop-shadow(0 1px 2px rgba(0,0,0,.7)) drop-shadow(0 0 6px rgba(0,0,0,.35));animation:wipe 6s ease-in-out infinite}
  @keyframes wipe{0%{clip-path:inset(0 100% 0 0)}35%,85%{clip-path:inset(0 0 0 0)}100%{clip-path:inset(0 0 0 0);opacity:0}}
- .brandtxt:after{content:"";position:absolute;inset:0;background:linear-gradient(105deg,transparent 38%,rgba(242,193,78,.55) 50%,transparent 62%);background-size:260% 100%;background-repeat:no-repeat;animation:shine 3.4s linear infinite}
  .track .msg{height:auto;width:auto;flex:none;background:none;box-shadow:none;padding:0 26px;color:#d6e6f5;font-size:1rem;white-space:nowrap;cursor:default;display:block;border-radius:0}
  .track .msg:after{content:"✦";margin-left:52px;color:var(--gold)}
  .appicon{width:46px;height:46px;border-radius:12px;vertical-align:middle;margin-right:10px;box-shadow:0 1px 4px rgba(0,0,0,.2)}
@@ -32,7 +31,7 @@
  .cubes{position:relative;width:100%;aspect-ratio:205/230}
  .cubes img{position:absolute;inset:0;width:100%;height:100%;opacity:0;animation:pop .6s cubic-bezier(.2,1.4,.4,1) both,flash 3.6s ease-in-out infinite}
  @keyframes pop{from{opacity:0;transform:scale(.4) translateY(-14px)}to{opacity:1;transform:none}}
- @keyframes flash{0%,70%,100%{filter:none}80%{filter:brightness(2.4) saturate(.6) drop-shadow(0 0 10px rgba(255,236,170,.95))}}
+ @keyframes flash{0%,70%,100%{filter:none}80%{filter:brightness(2.2) saturate(.55)}}
  @keyframes sway{0%,100%{transform:translateX(-16px) rotate(-3deg)}50%{transform:translateX(16px) rotate(3deg)}}
  @keyframes glow{0%,100%{filter:drop-shadow(0 0 3px rgba(242,193,78,.25)) brightness(1)}50%{filter:drop-shadow(0 0 12px rgba(242,193,78,.7)) brightness(1.12)}}
  @keyframes shine{0%{background-position:160% 0}100%{background-position:-60% 0}}
@@ -72,7 +71,7 @@
  .copy a{color:#9cc3e6;text-decoration:none}
  .lb{position:fixed;inset:0;background:rgba(0,0,0,.88);display:flex;align-items:center;justify-content:center;z-index:50;padding:14px}
  .lb[hidden]{display:none}.lb img{max-width:100%;max-height:100%;border-radius:10px}
- @media (prefers-reduced-motion:reduce){.cubes img{animation:none;opacity:1}.brandtxt:after,.brandtxt img{animation:none}.logo-wrap,.logo-wrap img,.shine,.sp,.track,.cur{animation:none}.sp{opacity:0}}
+ @media (prefers-reduced-motion:reduce){.cubes img{animation:none;opacity:1}.brandtxt img{animation:none}.logo-wrap,.logo-wrap img,.shine,.sp,.track,.cur{animation:none}.sp{opacity:0}}
 </style>
 </head>
 <body>
@@ -83,7 +82,7 @@
   <img id="logo" alt="Logo de l'établissement" hidden>
   <div class="shine" id="shine" hidden></div>
   </div>
- <div class="brandtxt"><img src="logo-text.png" alt="Ets MOUREDE &amp; ASSOCIES"></div>
+ <div class="brandtxt"><img src="logo-text-or.png" alt="Ets MOUREDE &amp; ASSOCIES"></div>
  <p id="slogan"></p>
  <div class="cta"><a class="btn" href="index.html?hub=1">Accéder aux enquêtes</a><a class="btn ghost" href="#app">Découvrir l'application</a></div>
 </section>
@@ -112,7 +111,7 @@
   ],legal:[]};
  var cfg=DEF, typedTimer=0;
  function api(a,d){return callApi(a,d||{}).then(function(r){if(!r||!r.ok)throw new Error(r&&r.error||'Erreur');return r;});}
- function setLogo(src){
+ function setLogo(src){return;
   if(!src)return;
   var im=$('logo');im.src=src;im.hidden=false;$('ph').hidden=true;$('cubes').hidden=true;
   var sh=$('shine');sh.hidden=false;sh.style.webkitMaskImage=sh.style.maskImage='url("'+src+'")';
