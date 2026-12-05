@@ -40,7 +40,8 @@
  $('back').href='index.html#'+level;
  var act=getActivity(level),code=getQr(level);
  function say(t,c){var m=$('msg');m.className=c||'';m.textContent=t||'';}
- function toAccess(){location.replace('Acces.html?scan=1&level='+level+'&next='+encodeURIComponent(next));}
+ try{sessionStorage.setItem('enq_skip_'+level,'1');}catch(e){}
+function toAccess(){location.replace('Acces.html?scan=1&level='+level+'&next='+encodeURIComponent(next));}
  if(!code||!act){toAccess();}
  else{
   $('actBanner').textContent='📅 '+act.name+(act.cible?' — '+act.cible:'');
@@ -62,7 +63,7 @@
    b.disabled=false;
    if(r&&r.error==='ACT_INVALID'){clearQr(level);clearEnq(level);say("Cette activité n'est plus ouverte. Scannez le code de la bonne activité.",'err');setTimeout(toAccess,1500);return;}
    if(!r||!r.ok){say((r&&r.error)||"Échec de l'inscription.",'err');return;}
-   setEnq(level,{code:code,id:r.id,nom:r.nom,prenom:r.prenom,numero:r.numero});
+   setEnq(level,{code:code,id:r.id,nom:r.nom,prenom:r.prenom,numero:r.numero});try{sessionStorage.removeItem('enq_skip_'+level);}catch(e){}
    try{localStorage.setItem('momo_last',momo);}catch(e){}
     try{localStorage.setItem('fact_ident',JSON.stringify({nom:r.nom,prenom:r.prenom,numero:r.numero}));}catch(e){}
    if(r.appareil&&r.appareil!=='OK'){say('✅ Bienvenue '+r.prenom+'. ⚠️ '+(r.appareil==='REFUSE'?'Ce téléphone a été refusé par l\'administrateur : utilisez l\'un de vos 2 téléphones autorisés.':'Ce téléphone est le 3e utilisé avec votre compte : la demande est envoyée à l\'administrateur. Vos réponses resteront sur ce téléphone jusqu\'à son autorisation.'),'err');setTimeout(function(){location.replace(next);},4500);return;}

@@ -33,6 +33,8 @@ function doPost(e) {
       var enqId = d._enq; delete d._enq;
       var act = need ? activityByCode_(body.qr) : null;
       if (act) {
+        // Avant le début officiel de l'activité : aucune réponse n'est prise en compte
+        if (act.debut && day_(new Date()) < act.debut) return json_({ ok: false, error: 'ACT_PAS_COMMENCEE', debut: act.debut });
         var fk = FORM_KEY_[action];
         if (act.forms.length && fk && act.forms.indexOf(fk) === -1) return json_({ ok: false, error: 'FORM_NOT_ALLOWED' });
         d[ACT_COL] = act.name; d[ACT_ID_COL] = act.id;
@@ -1096,7 +1098,6 @@ function handleMatchQrCode(rawText) {
   for (var k = 0; k < acts.length; k++) {
     var a = acts[k]; if (a.code.toUpperCase() !== up) continue;
     if (!a.active) return { ok: false, error: "Cette activité est désactivée. Demandez à l'administrateur." };
-    if (a.debut && today < a.debut) return { ok: false, error: "Cette activité commence le " + a.debut + "." };
     if (a.fin && today > a.fin) return { ok: false, error: "Cette activité est terminée (fin le " + a.fin + ")." };
     return { ok: true, role: a.level === 'hopital' ? 'enqueteur_hopital' : 'enqueteur', level: a.level, label: a.name + (a.cible ? ' — ' + a.cible : ''), activity: activityPublic_(a) };
   }
@@ -1198,13 +1199,13 @@ function activityByCode_(code) {
   var today = day_(new Date()), f = null;
   activitiesRows_().forEach(function (a) {
     if (a.code.toUpperCase() !== code || !a.active) return;
-    if (a.debut && today < a.debut) return;
+    // Avant la date de début, le code fonctionne (connexion, inscription, ouverture des formulaires) ; seul l'envoi des réponses est refusé (voir doPost).
     if (a.fin && today > dayPlus_(a.fin, ACT_GRACE_DAYS)) return;
     f = a;
   });
   return f;
 }
-function activityPublic_(a) { return { id: a.id, name: a.name, level: a.level, cible: a.cible, forms: a.forms, communes: a.communes, debut: a.debut, fin: a.fin }; }
+function activityPublic_(a) { return { id: a.id, name: a.name, level: a.level, cible: a.cible, forms: a.forms, communes: a.communes, debut: a.debut, fin: a.fin, avant: !!(a.debut && day_(new Date()) < a.debut) }; }
 function handleListActivities(token) {
   var c = requireRight_(token, 'codes'); if (!c.ok) return c;
   actSheet_();

@@ -106,7 +106,8 @@ function callApi(action, data, password) {
   window.qrExit = function () { clearQr(level); location.replace(to("&expired=1")); };
   if (!getQr(level)) { location.replace(to()); return; }
   // Première connexion dans une activité : l'enquêteur renseigne d'abord nom, prénom et numéro d'enquêteur
-  if (getActivity(level) && !getEnq(level)) { location.replace("Enqueteur.html?level=" + level + "&next=" + encodeURIComponent(here)); return; }
+  var skipEnq = false; try { skipEnq = !!sessionStorage.getItem("enq_skip_" + level); } catch (x) {}
+  if (getActivity(level) && !getEnq(level) && !skipEnq) { location.replace("Enqueteur.html?level=" + level + "&next=" + encodeURIComponent(here)); return; }
   function verify() {
     if (!navigator.onLine) return;
     callApi("checkQr", { token: getQr(level), level: level }).then(function (r) {
@@ -116,6 +117,27 @@ function callApi(action, data, password) {
   verify();
   setInterval(verify, 60000);
 })();
+
+/* Avant le début de l'activité : on peut se connecter, s'inscrire et parcourir les formulaires, mais pas enregistrer de réponse.
+   Non inscrit (retour arrière depuis l'inscription) : même chose, l'envoi demande d'abord l'inscription. */
+function actNotStarted(a) {
+  if (!a || !a.debut) return false;
+  var d = new Date(), t = d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2);
+  return t < a.debut;
+}
+function frDate(s) { var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s || ""); return m ? m[3] + "/" + m[2] + "/" + m[1] : (s || ""); }
+document.addEventListener("click", function (e) {
+  if (!/Form(?!Personnel)[A-Za-z]*\.html$/.test(location.pathname)) return;
+  var b = e.target && e.target.closest ? e.target.closest("#submitBtn") : null; if (!b) return;
+  var lv = pageLevel(), a = getActivity(lv), msg = "";
+  if (actNotStarted(a)) msg = "⏳ L'activité commence le " + frDate(a.debut) + " : vous pouvez consulter le formulaire, mais l'enregistrement des réponses ne sera possible qu'à partir de cette date.";
+  else if (a && !getEnq(lv)) msg = "👤 Terminez d'abord votre inscription d'enquêteur pour enregistrer des réponses.";
+  if (!msg) return;
+  e.preventDefault(); e.stopImmediatePropagation();
+  var g = document.getElementById("actGate");
+  if (g) { g.textContent = msg; g.scrollIntoView({ block: "center" }); }
+  else alert(msg);
+}, true);
 
 // Bandeau « Activité » en haut des formulaires d'enquête + restriction de la commune quand l'activité en désigne
 document.addEventListener("DOMContentLoaded", function () {
@@ -130,7 +152,13 @@ document.addEventListener("DOMContentLoaded", function () {
     var ch = document.createElement("a"); ch.href = "Enqueteur.html?change=1&level=" + pageLevel() + "&next=" + encodeURIComponent(location.pathname.split("/").pop());
     ch.textContent = "Ce n'est pas moi"; ch.style.cssText = "color:#0f4c81;margin-left:4px"; d.appendChild(ch);
   }
+  var g = document.createElement("div"); g.id = "actGate";
+  g.style.cssText = "background:#fff4e5;color:#8a4b00;padding:8px 14px;font-size:.85rem;text-align:center";
+  if (actNotStarted(a)) g.textContent = "⏳ L'activité commence le " + frDate(a.debut) + " : vous pouvez consulter le formulaire, mais l'enregistrement des réponses ne sera possible qu'à partir de cette date.";
+  else if (!en) { g.appendChild(document.createTextNode("👤 Vous n'êtes pas encore inscrit comme enquêteur. ")); var rg = document.createElement("a"); rg.href = "Enqueteur.html?level=" + pageLevel() + "&next=" + encodeURIComponent(location.pathname.split("/").pop()); rg.textContent = "S'inscrire"; rg.style.cssText = "color:#0f4c81;font-weight:600"; g.appendChild(rg); }
+  else g = null;
   var anchor = document.getElementById("status-banner") || document.querySelector("main");
+  if (g && anchor && anchor.parentNode) anchor.parentNode.insertBefore(g, anchor);
   if (anchor && anchor.parentNode) anchor.parentNode.insertBefore(d, anchor);
 });
 if ('serviceWorker' in navigator) { window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); }); }
