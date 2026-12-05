@@ -1,4 +1,4 @@
-/* Attestation de bonne fin d'exécution (enquêteur de terrain) — génération d'un PDF d'une page, non modifiable.
+/* Attestation de bonne fin d'exécution (enquêteur de terrain, superviseur de proximité, coordonnateur) — génération d'un PDF d'une page, non modifiable.
    Reproduit le canevas Word fourni (zone sanitaire / hôpital). Aucune donnée n'est envoyée : tout se fait dans le navigateur.
    Dépend de jsPDF (window.jspdf) pour l'assemblage du PDF. Les polices et images sont dans le dossier att/. */
 (function (g) {
@@ -7,6 +7,16 @@
   var MOIS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
   var SIGNATAIRE = { nom: 'KABA M. M. Sandra M.', fonction: 'La Directrice' };
   var QUALITE_DEFAUT = 'Enquêteur (trice) de Terrain';
+  /* Trois modèles de texte (même présentation) selon la fonction exercée ; la zone sanitaire ou l'hôpital vient de l'activité. */
+  var FONCTIONS = {
+    enqueteur: { label: 'Enquêteur', qualite: QUALITE_DEFAUT,
+      corps: 'A ce titre, il/elle a réalisé les interviews auprès des usagers selon le questionnaire; collecté fidèlement les réponses et noté les observations; respecté les règles d’éthique et de confidentialité; remonté les difficultés rencontrées au superviseur; assuré la qualité de la saisie initiale via tablette ou smartphone. Il/elle a accompli ces tâches avec sérieux, rigueur et professionnalisme, conformément aux outils méthodologiques et numériques mis à disposition.' },
+    superviseur: { label: 'Superviseur', qualite: 'Superviseur de proximité',
+      corps: 'A ce titre, il/elle a encadré et accompagné les enquêteurs dans leur site d\'interview; contrôlé la qualité des données collectées (cohérence, exhaustivité); organisé la logistique quotidienne (planning, affectation des sites); servi de relais entre enquêteurs et coordination centrale; identifié et résolu rapidement les problèmes opérationnels. Il/elle a accompli ces tâches avec sérieux, rigueur et professionnalisme, conformément aux outils méthodologiques et numériques mis à disposition.' },
+    coordonnateur: { label: 'Coordonnateur', qualite: 'Coordonateur des activités & Gestionnaire de données',
+      corps: 'A ce titre, il/elle a proposé le protocole du projet; élaboré et digitalisé les différents outils de collecte de données (Kobotoolbox, Google Forms, Google Sheets, Apps Script, formulaires web); planifié et piloté l’ensemble du processus d’enquête; assuré la formation et le briefing des équipes; suivi l’avancement et ajusté les ressources au besoin; centralisé, nettoyé et validé les bases de données; produit des tableaux de bord, synthèses et rapports pour la direction; veillé à la confidentialité et à l’intégrité des informations recueillies. Il/elle a accompli ces tâches avec sérieux, rigueur et professionnalisme, conformément aux outils méthodologiques et numériques mis à disposition.' }
+  };
+  function fonctionOf(d) { return FONCTIONS[d && d.fonction] ? d.fonction : 'enqueteur'; }
   var assets = null;
 
   function frDate(iso) {
@@ -68,7 +78,7 @@
     });
   }
 
-  /** Données : {nom, prenom, level:'zone'|'hopital', libelle, debut, fin, annee, lieu, dateSignature, qualite} */
+  /** Données : {nom, prenom, fonction:'enqueteur'|'superviseur'|'coordonnateur', level:'zone'|'hopital', libelle, debut, fin, annee, lieu, dateSignature, qualite} */
   function render(d) {
     return loadAssets().then(function (A) {
       var cv = document.createElement('canvas'); cv.width = Math.round(PW * S); cv.height = Math.round(PH * S);
@@ -90,25 +100,33 @@
       cx.font = GEORGE(sz, true); while (cx.measureText(full).width > 640 && sz > 12) { sz -= 1; cx.font = GEORGE(sz, true); }
       cx.textAlign = 'center'; cx.fillStyle = '#142A5A'; cx.fillText(full, PW / 2, 179.8);
       cx.fillStyle = '#000'; cx.font = NARROW(13); cx.fillText('a effectivement participé en tant que', PW / 2, 206.8);
-      var q = String(d.qualite || QUALITE_DEFAUT), qs = 20;
+      var FN = FONCTIONS[fonctionOf(d)], q = String(d.qualite || FN.qualite), qs = 20;
       cx.font = GEORGE(qs, true); while (cx.measureText(q).width > 640 && qs > 12) { qs -= 1; cx.font = GEORGE(qs, true); }
       cx.fillStyle = '#142A5A'; cx.fillText(q, PW / 2, 240.6);
       // corps
       cx.textAlign = 'left'; cx.fillStyle = '#000';
-      var X0 = 55.1, W = 732.3, PITCH = 20.8, GAP = 6.1, y = 273.1;
+      var X0 = 55.1, W = 732.3, GAP = 6.1, Y0 = 273.1, LIMIT = 411, y = Y0;
       var lieuTxt = d.level === 'hopital' ? "de l'Hôpital de zone de " : 'de la Zone Sanitaire ';
       var A1 = [{ t: 'Dans le cadre de l’enquête de satisfaction des usagers menée au sein ' + lieuTxt, b: 0 }, { t: String(d.libelle || ''), b: 1 },
         { t: " au titre de l'année ", b: 0 }, { t: String(d.annee || ''), b: 1 }, { t: ' du ', b: 0 }, { t: frDate(d.debut), b: 1 }, { t: ' au ', b: 0 }, { t: frDate(d.fin), b: 1 }, { t: '.', b: 0 }];
-      var B1 = [{ t: 'A ce titre, il/elle a réalisé les interviews auprès des usagers selon le questionnaire; collecté fidèlement les réponses et noté les observations; respecté les règles d’éthique et de confidentialité; remonté les difficultés rencontrées au superviseur; assuré la qualité de la saisie initiale via tablette ou smartphone. Il/elle a accompli ces tâches avec sérieux, rigueur et professionnalisme, conformément aux outils méthodologiques et numériques mis à disposition.', b: 0 }];
-      [A1, B1].forEach(function (para) {
-        var lines = wrap(cx, para, 13, W);
+      var B1 = [{ t: FN.corps, b: 0 }];
+      // 13 pt comme le canevas d'origine ; le corps est réduit par pas de 0,5 pt s'il est plus long (coordonnateur…) pour rester au-dessus de la signature
+      var fs = 13, lay;
+      for (;;) {
+        var pitch = fs * 1.6;
+        lay = [A1, B1].map(function (para) { return wrap(cx, para, fs, W); });
+        var nl = lay[0].length + lay[1].length;
+        if (Y0 + nl * pitch + 2 * GAP <= LIMIT || fs <= 10.5) break;
+        fs -= 0.5;
+      }
+      lay.forEach(function (lines) {
         lines.forEach(function (ln, i) {
           var last = i === lines.length - 1, extra = 0;
-          if (!last) { var sp = 0; ln.forEach(function (r) { sp += (r.t.match(/ /g) || []).length; }); extra = sp ? (W - runsWidth(cx, ln, 13)) / sp : 0; }
-          drawRuns(cx, ln, X0, y, 13, extra);
-          if (!last) y += PITCH;
+          if (!last) { var sp = 0; ln.forEach(function (r) { sp += (r.t.match(/ /g) || []).length; }); extra = sp ? (W - runsWidth(cx, ln, fs)) / sp : 0; }
+          drawRuns(cx, ln, X0, y, fs, extra);
+          if (!last) y += pitch;
         });
-        y += PITCH + GAP;
+        y += pitch + GAP;
       });
       cx.font = NARROW(13); cx.fillText('La présente attestation est délivrée pour servir et valoir ce que de droit.', X0, y);
       y += 14.3 + 0;                                  // « Fait à … » (aligné à droite)
@@ -140,7 +158,7 @@
     });
   }
   function slug(s) { return String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^A-Za-z0-9]+/g, '_').replace(/^_|_$/g, ''); }
-  function fileName(d) { return 'Attestation_' + (d.level === 'hopital' ? 'Hopital' : 'Zone_Sanitaire') + '_' + slug(String(d.nom || '').toUpperCase()) + '_' + slug(d.prenom) + '.pdf'; }
+  function fileName(d) { var f = fonctionOf(d); return 'Attestation_' + (f === 'enqueteur' ? '' : FONCTIONS[f].label + '_') + (d.level === 'hopital' ? 'Hopital' : 'Zone_Sanitaire') + '_' + slug(String(d.nom || '').toUpperCase()) + '_' + slug(d.prenom) + '.pdf'; }
 
-  g.Attestation = { render: render, toPdfBlob: toPdfBlob, fileName: fileName, frDate: frDate, loadAssets: loadAssets, QUALITE_DEFAUT: QUALITE_DEFAUT, MOIS: MOIS };
+  g.Attestation = { render: render, toPdfBlob: toPdfBlob, fileName: fileName, frDate: frDate, loadAssets: loadAssets, QUALITE_DEFAUT: QUALITE_DEFAUT, FONCTIONS: FONCTIONS, MOIS: MOIS };
 })(window);

@@ -85,6 +85,8 @@ function doPost(e) {
     else if (action === "deleteEnqueteur") out = handleDeleteEnqueteur(d.token, d.id);
     else if (action === "deleteFacture") out = handleDeleteFacture(d.token, d.id);
     else if (action === "saveAttestParams") out = handleSaveAttestParams(d.token, d.params);
+    else if (action === "setAttestFonction") out = handleSetAttestFonction(d.token, d.ids, d.fonction);
+    else if (action === "saveAttestParamsF") out = handleSaveAttestParamsF(d.token, d.params);
     else if (action === "listAccessCodes") out = handleListAccessCodes(d.token);
     else if (action === "saveAccessCode") out = handleSaveAccessCode(d.token, d.level, d.name, d.code);
     else if (action === "setAccessCodeActive") out = handleSetAccessCodeActive(d.token, d.level, d.name, d.active);
@@ -1517,6 +1519,35 @@ var ENQ_HEADERS = ['ID', 'IdActivité', 'Activité', 'Niveau', 'Cible', 'Début'
 var ENQ_ID_COL = 'IdEnquêteur', ENQ_NUM_COL = 'N° enquêteur'; // colonnes ajoutées par le serveur aux feuilles de réponses
 var FACT_HEADERS = ['ID', 'IdEnqueteur', 'Fichier', 'FileId', 'Taille', 'AjoutéLe'];
 var ATT_HEADERS = ['IdActivité', 'Libellé', 'Début', 'Fin', 'Année', 'Lieu', 'DateSignature', 'Qualité', 'ModifiéLe'];
+/* v63 : fonction exercée (enquêteur, superviseur de proximité, coordonnateur) -> texte d'attestation propre à chacune, même présentation.
+ * AttestFonctions : une ligne par personne (à défaut : « superviseur » si son numéro commence par S-, sinon « enquêteur »).
+ * AttestParamsF : dates et intitulé propres aux superviseurs / coordonnateurs d'une activité (vides = dates de collecte de l'activité). */
+var ATF_SHEET = 'AttestFonctions', ATF_HEADERS = ['IdEnquêteur', 'Fonction', 'ModifiéLe'];
+var APF_SHEET = 'AttestParamsF', APF_HEADERS = ['IdActivité', 'Fonction', 'Début', 'Fin', 'Qualité', 'ModifiéLe'];
+var ATT_FONCTIONS = ['enqueteur', 'superviseur', 'coordonnateur'];
+function attFonctionDefault_(numero) { return /^S-/i.test(String(numero || '')) ? 'superviseur' : 'enqueteur'; }
+function attFonctionMap_() {
+  var m = {}; rowsOf_(tsheet_(ATF_SHEET, ATF_HEADERS), ATF_HEADERS.length).forEach(function (r) { var f = String(r.v[1]); if (ATT_FONCTIONS.indexOf(f) > -1) m[String(r.v[0])] = f; });
+  return m;
+}
+function attParamsFMap_() {
+  var m = {};
+  rowsOf_(tsheet_(APF_SHEET, APF_HEADERS), APF_HEADERS.length).forEach(function (r) {
+    var a = String(r.v[0]), f = String(r.v[1]); if (ATT_FONCTIONS.indexOf(f) < 1) return;
+    (m[a] = m[a] || {})[f] = { debut: day_(r.v[2]), fin: day_(r.v[3]), qualite: String(r.v[4] || '') };
+  });
+  return m;
+}
+/** Paramètres d'attestation d'une fonction : ceux de l'activité, dont dates et intitulé sont remplacés par ceux de la fonction (superviseur / coordonnateur). */
+function attParamsForFonction_(base, pf, fonction) {
+  if (!base) return null;
+  var o = {}; Object.keys(base).forEach(function (k) { o[k] = base[k]; });
+  if (fonction === 'enqueteur') return o;
+  var x = (pf || {})[fonction] || {};
+  o.qualite = x.qualite || '';          // vide = intitulé par défaut de la fonction (côté page)
+  if (x.debut) o.debut = x.debut; if (x.fin) o.fin = x.fin;
+  return o;
+}
 var FACT_MAX_FILES = 5;                 // factures par envoi
 var FACT_MAX_BYTES = 6 * 1024 * 1024;   // 6 Mo par facture
 var FACT_MAX_PER_ENQ = 40;              // factures au total par enquêteur et par activité
@@ -1526,7 +1557,7 @@ var FICH_CHUNK = 40000;                 // caractères par cellule (limite Googl
 
 /** À exécuter UNE FOIS dans l'éditeur Apps Script : crée les feuilles (Enqueteurs, Factures, FacturesFichiers, AttestParams). */
 function setupEnqueteursEtFactures() {
-  enqSheet_(); tsheet_(FACT_SHEET_NAME, FACT_HEADERS); tsheet_(ATT_SHEET_NAME, ATT_HEADERS); tsheet_(FICH_SHEET_NAME, FICH_HEADERS);
+  enqSheet_(); tsheet_(FACT_SHEET_NAME, FACT_HEADERS); tsheet_(ATT_SHEET_NAME, ATT_HEADERS); tsheet_(ATF_SHEET, ATF_HEADERS); tsheet_(APF_SHEET, APF_HEADERS); tsheet_(FICH_SHEET_NAME, FICH_HEADERS);
   Logger.log('Feuilles prêtes. Les factures sont stockées dans la feuille ' + FICH_SHEET_NAME + '.');
 }
 /** Feuille Enqueteurs (registre des enquêteurs inscrits) ; ajoute la colonne « Numéro » aux anciennes feuilles. */
@@ -1844,7 +1875,8 @@ function handleGetAttestation(d) {
   if (String(ex.v[11]) !== 'OUI') return { ok: true, status: 'attente', factures: nf, nom: String(ex.v[7]), prenom: String(ex.v[8]) };
   var p = attestParamsMap_()[a.id];
   if (!p || !p.dateSignature) return { ok: true, status: 'attente', factures: nf, nom: String(ex.v[7]), prenom: String(ex.v[8]) };
-  return { ok: true, status: 'valide', nom: String(ex.v[7]), prenom: String(ex.v[8]), level: a.level, cible: a.cible, debut: a.debut, fin: a.fin, params: p };
+  var fn = attFonctionMap_()[String(ex.v[0])] || attFonctionDefault_(ex.v[13]);
+  return { ok: true, status: 'valide', nom: String(ex.v[7]), prenom: String(ex.v[8]), level: a.level, cible: a.cible, debut: a.debut, fin: a.fin, fonction: fn, params: attParamsForFonction_(p, attParamsFMap_()[a.id], fn) };
 }
 function attestParamsMap_() {
   var m = {};
@@ -1857,7 +1889,7 @@ function attestParamsMap_() {
 function handleListEnqueteurs(token) {
   var c = requireRight_(token, 'attest'); if (!c.ok) return c;
   var live = {}; activitiesRows_().forEach(function (a) { live[a.id] = a; });
-  var params = attestParamsMap_(), fm = {}, acts = {}, enq = [];
+  var params = attestParamsMap_(), paramsF = attParamsFMap_(), fonc = attFonctionMap_(), fm = {}, acts = {}, enq = [];
   rowsOf_(tsheet_(FACT_SHEET_NAME, FACT_HEADERS), FACT_HEADERS.length).forEach(function (r) {
     var k = String(r.v[1]); (fm[k] = fm[k] || []).push({ id: String(r.v[0]), name: String(r.v[2]), size: Number(r.v[4]) || 0, date: String(r.v[5]) });
   });
@@ -1867,13 +1899,13 @@ function handleListEnqueteurs(token) {
       var l = live[aid];
       acts[aid] = l ? { id: aid, name: l.name, level: l.level, cible: l.cible, debut: l.debut, fin: l.fin, active: l.active, supprimee: false }
                     : { id: aid, name: String(v[2]), level: String(v[3]), cible: String(v[4]), debut: day_(v[5]), fin: day_(v[6]), active: false, supprimee: true };
-      acts[aid].params = params[aid] || null;
+      acts[aid].params = params[aid] || null; acts[aid].paramsF = paramsF[aid] || {};
     }
-    enq.push({ id: String(v[0]), actId: aid, nom: String(v[7]), prenom: String(v[8]), numero: String(v[13] || ''), created: String(v[10]), valide: String(v[11]) === 'OUI', valideLe: String(v[12] || ''), factures: (fm[String(v[0])] || []) });
+    enq.push({ id: String(v[0]), actId: aid, nom: String(v[7]), prenom: String(v[8]), numero: String(v[13] || ''), created: String(v[10]), valide: String(v[11]) === 'OUI', valideLe: String(v[12] || ''), fonction: fonc[String(v[0])] || attFonctionDefault_(v[13]), factures: (fm[String(v[0])] || []) });
   });
   var list = Object.keys(acts).map(function (k) { return acts[k]; });
   // les activités encore ouvertes sans enquêteur sont aussi proposées (pour régler leurs paramètres à l'avance)
-  Object.keys(live).forEach(function (k) { if (!acts[k]) { var l = live[k]; list.push({ id: k, name: l.name, level: l.level, cible: l.cible, debut: l.debut, fin: l.fin, active: l.active, supprimee: false, params: params[k] || null }); } });
+  Object.keys(live).forEach(function (k) { if (!acts[k]) { var l = live[k]; list.push({ id: k, name: l.name, level: l.level, cible: l.cible, debut: l.debut, fin: l.fin, active: l.active, supprimee: false, params: params[k] || null, paramsF: paramsF[k] || {} }); } });
   list.sort(function (x, y) { return (x.debut || '') < (y.debut || '') ? 1 : (x.debut || '') > (y.debut || '') ? -1 : 0; });
   return { ok: true, activities: list, enqueteurs: enq };
 }
@@ -1946,6 +1978,46 @@ function handleSaveAttestParams(token, p) {
   try {
     var sh = tsheet_(ATT_SHEET_NAME, ATT_HEADERS), ex = rowsOf_(sh, ATT_HEADERS.length).filter(function (r) { return String(r.v[0]) === id; })[0];
     sh.getRange(ex ? ex.row : sh.getLastRow() + 1, 1, 1, ATT_HEADERS.length).setNumberFormat('@').setValues([row]);
+    return { ok: true };
+  } finally { lock.releaseLock(); }
+}
+
+/** v63 : fonction exercée par une ou plusieurs personnes (enquêteur / superviseur / coordonnateur) : détermine le texte de l'attestation. */
+function handleSetAttestFonction(token, ids, fonction) {
+  var c = requireRight_(token, 'attest'); if (!c.ok) return c;
+  fonction = String(fonction || ''); if (ATT_FONCTIONS.indexOf(fonction) < 0) return { ok: false, error: 'Fonction inconnue.' };
+  if (!ids || !ids.length) return { ok: false, error: 'Aucune personne.' };
+  var lock = LockService.getScriptLock(); lock.waitLock(30000);
+  try {
+    var sh = tsheet_(ATF_SHEET, ATF_HEADERS), rows = rowsOf_(sh, ATF_HEADERS.length), at = {}, now = new Date().toISOString();
+    rows.forEach(function (r) { at[String(r.v[0])] = r.row; });
+    ids.forEach(function (id) {
+      id = String(id); var vals = [[id, fonction, now]];
+      sh.getRange(at[id] || (sh.getLastRow() + 1), 1, 1, ATF_HEADERS.length).setNumberFormat('@').setValues(vals);
+      if (!at[id]) at[id] = sh.getLastRow();
+    });
+    return { ok: true, modifies: ids.length };
+  } finally { lock.releaseLock(); }
+}
+/** v63 : dates et intitulé propres aux superviseurs et aux coordonnateurs d'une activité. p = { actId, items: { superviseur: {debut, fin, qualite}, coordonnateur: {...} } } */
+function handleSaveAttestParamsF(token, p) {
+  var c = requireRight_(token, 'attest'); if (!c.ok) return c;
+  p = p || {}; var id = String(p.actId || '').trim(); if (!id) return { ok: false, error: 'Activité inconnue.' };
+  var rx = /^\d{4}-\d{2}-\d{2}$/, items = p.items || {}, rows = [];
+  for (var i = 1; i < ATT_FONCTIONS.length; i++) {
+    var f = ATT_FONCTIONS[i], x = items[f] || {}, d = String(x.debut || ''), e = String(x.fin || '');
+    if ((d && !rx.test(d)) || (e && !rx.test(e))) return { ok: false, error: 'Date invalide.' };
+    if (d && e && e < d) return { ok: false, error: 'La date de fin précède la date de début (' + f + ').' };
+    rows.push([id, f, d, e, cleanName_(x.qualite).slice(0, 80), new Date().toISOString()]);
+  }
+  var lock = LockService.getScriptLock(); lock.waitLock(30000);
+  try {
+    var sh = tsheet_(APF_SHEET, APF_HEADERS), ex = rowsOf_(sh, APF_HEADERS.length), at = {};
+    ex.forEach(function (r) { at[String(r.v[0]) + '|' + String(r.v[1])] = r.row; });
+    rows.forEach(function (r) {
+      var k = r[0] + '|' + r[1], row = at[k] || (sh.getLastRow() + 1);
+      sh.getRange(row, 1, 1, APF_HEADERS.length).setNumberFormat('@').setValues([r]); at[k] = row;
+    });
     return { ok: true };
   } finally { lock.releaseLock(); }
 }

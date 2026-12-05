@@ -100,9 +100,26 @@
     <div class="row"><button class="pri" onclick="saveParams()">Enregistrer les paramètres</button><button class="alt" onclick="preview()">👁 Aperçu de l'attestation</button><span id="pState" class="hint" style="margin:0"></span></div>
    </div>
 
+   <!-- Superviseurs et coordonnateurs -->
+   <div class="box">
+    <h2>Attestations des superviseurs et des coordonnateurs</h2>
+    <p class="hint">Même présentation que celle des enquêteurs, avec le texte propre à chaque fonction. Le nom de la zone sanitaire ou de l'hôpital (selon l'activité), l'année, le lieu et la date de signature sont ceux des paramètres ci-dessus. Les dates : laissez vides pour reprendre celles de la collecte. Chaque personne reçoit sa fonction grâce au menu « Fonction » de la liste ci-dessous (les superviseurs qui déposent leur facture depuis « Ma facture » sont automatiquement « Superviseur »).</p>
+    <div class="grid g3">
+     <div><label class="l" for="pf-sup-qual">Superviseur : intitulé</label><input id="pf-sup-qual" placeholder="Superviseur de proximité"></div>
+     <div><label class="l" for="pf-sup-debut">Superviseur : début</label><input id="pf-sup-debut" type="date"></div>
+     <div><label class="l" for="pf-sup-fin">Superviseur : fin</label><input id="pf-sup-fin" type="date"></div>
+    </div>
+    <div class="grid g3">
+     <div><label class="l" for="pf-coo-qual">Coordonnateur : intitulé</label><input id="pf-coo-qual" placeholder="Coordonateur des activités &amp; Gestionnaire de données"></div>
+     <div><label class="l" for="pf-coo-debut">Coordonnateur : début</label><input id="pf-coo-debut" type="date"></div>
+     <div><label class="l" for="pf-coo-fin">Coordonnateur : fin</label><input id="pf-coo-fin" type="date"></div>
+    </div>
+    <div class="row"><button class="pri" onclick="saveParamsF()">Enregistrer</button><button class="alt" onclick="preview('superviseur')">👁 Aperçu superviseur</button><button class="alt" onclick="preview('coordonnateur')">👁 Aperçu coordonnateur</button><span id="pfState" class="hint" style="margin:0"></span></div>
+   </div>
+
    <!-- Enquêteurs -->
    <div class="box">
-    <h2>Enquêteurs de l'activité</h2>
+    <h2>Enquêteurs, superviseurs et coordonnateurs de l'activité</h2>
     <div class="stat" id="stat"></div>
     <div class="row">
      <input id="q" type="search" placeholder="Rechercher un nom…" style="max-width:260px;margin:0" oninput="drawList()">
@@ -115,7 +132,7 @@
     <div id="zipMsg" class="hint" style="margin-top:6px"></div>
     <div id="warn"></div>
     <div style="margin-top:10px">
-     <div class="tb hd"><div>Enquêteur</div><div>Factures</div><div>Attestation validée</div><div>PDF</div></div>
+     <div class="tb hd"><div>Personne et fonction</div><div>Factures</div><div>Attestation validée</div><div>PDF</div></div>
      <div id="list"></div>
     </div>
    </div>
@@ -180,6 +197,14 @@
   var p=a.params||{}, debut=p.debut||a.debut||'', fin=p.fin||a.fin||'';
   return {level:a.level,libelle:p.libelle||libDefault(a),debut:debut,fin:fin,annee:p.annee||debut.slice(0,4)||fin.slice(0,4),lieu:p.lieu||'Cotonou',dateSignature:p.dateSignature||'',qualite:p.qualite||Attestation.QUALITE_DEFAUT};
  }
+ var FN_LBL={enqueteur:'Enquêteur',superviseur:'Superviseur de proximité',coordonnateur:'Coordonnateur / gestionnaire de données'};
+ /** Valeurs d'une fonction : celles de l'activité, avec dates et intitulé propres aux superviseurs / coordonnateurs s'ils sont renseignés. */
+ function effF(a,fn){
+  var e=eff(a);if(!fn||fn==='enqueteur')return e;
+  var x=(a.paramsF||{})[fn]||{};
+  e.debut=x.debut||e.debut;e.fin=x.fin||e.fin;e.annee=(a.params&&a.params.annee)||e.debut.slice(0,4)||e.fin.slice(0,4);e.qualite=x.qualite||'';
+  return e;
+ }
  function missing(a){
   var e=eff(a),m=[];
   if(!(a.params&&a.params.dateSignature))m.push('la date de signature');
@@ -194,6 +219,10 @@
   $('lbLib').textContent=a.level==='hopital'?"Nom de l'hôpital (affiché après « Hôpital de zone de »)":'Nom de la zone sanitaire (affiché après « Zone Sanitaire »)';
   $('p-lib').value=e.libelle;$('p-qual').value=e.qualite;$('p-debut').value=e.debut;$('p-fin').value=e.fin;$('p-annee').value=e.annee;$('p-lieu').value=e.lieu;$('p-sign').value=e.dateSignature;
   $('pHint').textContent=(a.level==='hopital'?'🏥 Hôpital':'🏘️ Zone sanitaire')+' · Activité « '+a.name+' ». Les champs sont préremplis à partir de l\'activité ; modifiez-les si besoin puis enregistrez.';
+  var pf=a.paramsF||{},sp=pf.superviseur||{},cp=pf.coordonnateur||{};
+  $('pf-sup-qual').value=sp.qualite||'';$('pf-sup-debut').value=sp.debut||'';$('pf-sup-fin').value=sp.fin||'';
+  $('pf-coo-qual').value=cp.qualite||'';$('pf-coo-debut').value=cp.debut||'';$('pf-coo-fin').value=cp.fin||'';
+  $('pfState').textContent='';
   $('pState').textContent=a.params?'✅ Paramètres enregistrés':'⚠️ Non enregistrés : renseignez la date de signature puis enregistrez';
   drawSel();drawList();
  }
@@ -209,13 +238,29 @@
    toast('Paramètres enregistrés');drawAct();
   }).catch(function(e){err(e.message);});
  }
- function dataFor(a,e,useForm){
-  var base=useForm?readParams():null, v=eff(a);
-  if(useForm)v={level:a.level,libelle:base.libelle,debut:base.debut,fin:base.fin,annee:base.annee,lieu:base.lieu||'Cotonou',dateSignature:base.dateSignature,qualite:base.qualite||Attestation.QUALITE_DEFAUT};
-  v.nom=e?e.nom:'DUPONT';v.prenom=e?e.prenom:'Jean';return v;
+ function readParamsF(){
+  return {superviseur:{qualite:$('pf-sup-qual').value.trim(),debut:$('pf-sup-debut').value,fin:$('pf-sup-fin').value},
+          coordonnateur:{qualite:$('pf-coo-qual').value.trim(),debut:$('pf-coo-debut').value,fin:$('pf-coo-fin').value}};
  }
- function preview(){
-  var a=actOf(cur),e=enqOf(cur)[0],d=dataFor(a,e,true);
+ function saveParamsF(){
+  var items=readParamsF();err('');
+  api('saveAttestParamsF',{params:{actId:cur,items:items}}).then(function(){
+   actOf(cur).paramsF=items;toast('Attestations superviseur / coordonnateur enregistrées');$('pfState').textContent='✅ Enregistré';drawList();
+  }).catch(function(e){err(e.message);});
+ }
+ function dataFor(a,e,useForm,fn){
+  fn=fn||(e&&e.fonction)||'enqueteur';
+  var v=effF(a,fn);
+  if(useForm){
+   var b=readParams();
+   v={level:a.level,libelle:b.libelle,debut:b.debut,fin:b.fin,annee:b.annee,lieu:b.lieu||'Cotonou',dateSignature:b.dateSignature,qualite:b.qualite||Attestation.QUALITE_DEFAUT};
+   if(fn!=='enqueteur'){var x=readParamsF()[fn];v.debut=x.debut||b.debut;v.fin=x.fin||b.fin;v.qualite=x.qualite||'';}
+  }
+  v.fonction=fn;v.nom=e?e.nom:'DUPONT';v.prenom=e?e.prenom:'Jean';return v;
+ }
+ function preview(fn){
+  fn=fn||'enqueteur';
+  var a=actOf(cur),all=enqOf(cur),e=all.filter(function(x){return x.fonction===fn;})[0]||all[0],d=dataFor(a,e,true,fn);
   if(!d.dateSignature)d.dateSignature=today();
   Attestation.render(d).then(function(cv){var t=$('pv');t.width=cv.width;t.height=cv.height;t.getContext('2d').drawImage(cv,0,0);$('modal').style.display='flex';}).catch(function(x){err(x.message);});
  }
@@ -237,7 +282,8 @@
    var fac=e.factures.length;
    d.innerHTML=
     '<div class="nm"><span class="n">'+esc(e.nom)+' '+esc(e.prenom)+(e.numero?' <small style="color:#6b7280">N° '+esc(e.numero)+'</small>':'')+'</span><small>Inscrit le '+esc((e.created||'').slice(0,10).split('-').reverse().join('/'))+'</small>'+
-     '<div class="row" style="margin-top:4px"><button class="alt" data-k="edit" style="padding:3px 9px;font-size:.75rem">✎ Modifier</button><button class="dng" data-k="del" style="padding:3px 9px;font-size:.75rem">🗑</button></div></div>'+
+     '<div class="row" style="margin-top:4px"><button class="alt" data-k="edit" style="padding:3px 9px;font-size:.75rem">✎ Modifier</button><button class="dng" data-k="del" style="padding:3px 9px;font-size:.75rem">🗑</button></div>'+
+     '<div style="margin-top:4px"><select data-k="fn" aria-label="Fonction" style="padding:4px 6px;font-size:.78rem;max-width:100%">'+Object.keys(FN_LBL).map(function(k){return '<option value="'+k+'"'+((e.fonction||'enqueteur')===k?' selected':'')+'>'+esc(FN_LBL[k])+'</option>';}).join('')+'</select></div></div>'+
     '<div><details'+(openRows[e.id]?' open':'')+'><summary>'+fac+' facture'+(fac>1?'s':'')+(fac?'':' ⚠️')+'</summary>'+
      e.factures.map(function(f){return '<div class="fl"><span>📄 '+esc(f.name)+' <small style="color:#6b7280">('+size(f.size)+')</small></span><button class="alt" data-k="open" data-f="'+f.id+'">Ouvrir</button><button class="alt" data-k="dlf" data-f="'+f.id+'" title="Télécharger">⬇️</button><button class="dng" data-k="delf" data-f="'+f.id+'">🗑</button></div>';}).join('')+
      '</details></div>'+
@@ -249,7 +295,14 @@
  $('list').addEventListener('toggle',function(ev){var r=ev.target.closest('.tb');if(r&&ev.target.tagName==='DETAILS')openRows[r.dataset.id]=ev.target.open;},true);
  function eById(id){return enq.filter(function(e){return e.id===id;})[0];}
  $('list').addEventListener('change',function(ev){
-  var c=ev.target;if(c.dataset.k!=='val')return;
+  var c=ev.target;
+  if(c.dataset.k==='fn'){
+   var r0=c.closest('.tb'),e0=eById(r0.dataset.id),f0=c.value,old0=e0.fonction||'enqueteur';c.disabled=true;
+   api('setAttestFonction',{ids:[e0.id],fonction:f0}).then(function(){e0.fonction=f0;c.disabled=false;toast('Fonction : '+FN_LBL[f0]);})
+    .catch(function(x){c.value=old0;c.disabled=false;err(x.message);});
+   return;
+  }
+  if(c.dataset.k!=='val')return;
   var row=c.closest('.tb'),e=eById(row.dataset.id),want=c.checked;
   c.disabled=true;
   api('setAttestationValide',{ids:[e.id],valide:want}).then(function(r){e.valide=want;e.valideLe=r.date||'';toast(want?'Attestation validée':'Validation retirée');drawList();drawSel();})
