@@ -1,3 +1,12 @@
+## Nombre d'enquêteurs de l'activité et numéro en liste déroulante (v77)
+- **Administration → activité** : la plage « de … à … » est remplacée par un seul champ **Nombre d'enquêteurs** (ex. 20 = numéros 1 à 20). Les activités déjà réglées avec une plage différente (ex. 5 à 25) sont conservées telles quelles.
+- **Facture et attestation (inscription)** : l'enquêteur choisit son numéro dans une **liste déroulante** ; dès qu'un numéro est pris, il **disparaît de la liste** pour les suivants (le serveur refuse aussi un numéro hors plage ou déjà attribué). Sans nombre défini, le numéro reste en saisie libre.
+- Mise à jour : `Code.gs` (nouvelle version du déploiement), `AdminQR.html`, `sw.js` (cache `sat-v77`).
+
+## Correction : Suivi → Configuration d'une activité hôpital (v76)
+- Message d'erreur « Cannot set properties of null (setting 'oninput') » : la configuration d'une activité **hôpital** n'a pas le bloc « Quota et montant par centre » (réservé aux zones sanitaires), mais le code essayait d'y brancher ses champs. Les deux champs sont désormais branchés seulement s'ils existent : la page se charge normalement pour une zone sanitaire comme pour un hôpital.
+- Mise à jour : `AdminSuivi.html`, `sw.js` (cache `sat-v76`).
+
 ## Première ouverture : seul le scan du QR est proposé (v75)
 - Sur la page « Enquêtes de satisfaction » (`index.html`), tant que personne n'est identifié (aucun compte connecté, aucune activité scannée), **seul le bouton « Scanner le code QR de mon activité » s'affiche**. Les rubriques « Collecter des données » et « Facture et attestation » n'apparaissent qu'après le scan (ou après connexion d'un compte). L'accès direct à `#niveau`, `#zone`, `#hopital` est renvoyé vers cet écran.
 - Après le scan, le parcours existant continue : l'enquêteur s'inscrit (nom, prénom, numéro) puis, une fois admis, accède à ses formulaires ; un superviseur ou un compte à QR personnel arrive directement sur sa plateforme.

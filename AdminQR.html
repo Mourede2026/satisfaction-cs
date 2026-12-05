@@ -84,7 +84,7 @@
    </div>
    <label style="margin-top:10px">Formulaires ouverts (aucun coché = tous)</label><div class="chk" id="a-forms"></div>
    <div class="grid" style="margin-top:6px"><div><label>Début (facultatif)</label><input id="a-debut" type="date"></div><div><label>Fin (facultatif)</label><input id="a-fin" type="date"></div></div>
-   <div class="grid" style="margin-top:6px"><div><label>Numéros d'enquêteurs : de</label><input id="a-nmin" type="number" min="1" max="500" placeholder="1"></div><div><label>à</label><input id="a-nmax" type="number" min="1" max="500" placeholder="20"></div></div>
+   <div style="margin-top:6px"><label for="a-nmax">Nombre d'enquêteurs de l'activité</label><input id="a-nmax" type="number" min="1" max="500" placeholder="Ex. 20"><input id="a-nmin" type="hidden"><div class="hint" style="margin-top:4px">Les enquêteurs choisissent leur numéro (1 à ce nombre) dans une liste déroulante lors de leur inscription ; un numéro déjà pris disparaît de la liste. Vide = saisie libre du numéro.</div></div>
    <p class="hint" style="margin:4px 0 0">Plage des numéros attendus pour cette activité (ex. 1 à 20) : l'enquêteur choisit son numéro dans une liste déroulante, et un numéro déjà pris disparaît de la liste. Laissez vide pour une saisie libre.</p>
    <div class="row"><button class="pri" onclick="saveAct()">Enregistrer l'activité</button><button class="alt" id="a-cancel" style="display:none" onclick="resetActForm()">Annuler la modification</button></div>
   </div>
@@ -284,7 +284,7 @@
   acts.forEach(function(a,i){
    var st=actState(a),d=document.createElement('div');d.className='box';d.style.margin='0';
    var forms=(a.forms&&a.forms.length)?a.forms.map(function(k){var f=FORMS_BY[a.level].filter(function(x){return x[0]===k;})[0];return f?f[1]:k;}).join(', '):'Tous les formulaires à code';
-   var per=(a.debut||a.fin)?(a.debut?'du '+frDate(a.debut):'')+(a.fin?' au '+frDate(a.fin):''):'Sans limite de dates';per+=(a.numMax?' · N° '+a.numMin+' à '+a.numMax:'');
+   var per=(a.debut||a.fin)?(a.debut?'du '+frDate(a.debut):'')+(a.fin?' au '+frDate(a.fin):''):'Sans limite de dates';per+=(a.numMax?' · '+(a.numMin>1?'N° '+a.numMin+' à '+a.numMax:a.numMax+' enquêteur'+(a.numMax>1?'s':'')):'');
    d.innerHTML='<h3>'+esc(a.name)+'<span class="badge '+st[1]+'">'+st[0]+'</span></h3>'+
     '<p class="meta">'+(a.level==='hopital'?'🏥 Hôpital':'🏘️ Zone sanitaire')+(a.cible?' · '+esc(a.cible):'')+'</p>'+
     '<p class="meta">'+esc(forms)+'</p>'+

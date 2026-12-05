@@ -1268,6 +1268,7 @@ function handleSaveActivity(token, p) {
     // v71 : plage des numéros d'enquêteurs attendus (ex. 1 à 20) ; non transmise = inchangée, vide = pas de plage
     var nMin = (p.numMin === undefined || p.numMin === null) ? (ex ? ex.numMin : 0) : (parseInt(p.numMin, 10) || 0);
     var nMax = (p.numMax === undefined || p.numMax === null) ? (ex ? ex.numMax : 0) : (parseInt(p.numMax, 10) || 0);
+    if (nMax && !nMin) nMin = 1;   // v77 : « nombre d'enquêteurs » = numéros 1 à N
     if (nMin || nMax) { if (!(nMin >= 1 && nMax >= nMin && nMax <= 500)) return { ok: false, error: 'Plage de numéros invalide : début à partir de 1, fin supérieure ou égale au début (500 au maximum).' }; }
     var code = ex ? ex.code : '';
     if (!code || p.renew) { do { code = Utilities.getUuid().replace(/-/g, '').slice(0, 8).toUpperCase(); } while (codeEnUsage_(code, 0, '', ex ? ex.row : 0)); }
