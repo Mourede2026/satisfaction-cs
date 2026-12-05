@@ -155,6 +155,7 @@
   callApi('enqStatus',{code:code,id:e.id,dev:(typeof getDeviceId==='function'?getDeviceId():'')}).then(function(r){
    if(!r||!r.ok)return;
    if(!r.known){clearEnq(lvl());lockIdent(false);numLoad();$('admBox').style.display='none';return;}
+   if(!r.numero&&e.numero){clearEnq(lvl());lockIdent(false);numLoad();$('admBox').style.display='none';return;}   // refusé par l'administrateur : numéro libéré, il doit en choisir un nouveau
    var ok=!!r.admis&&(!r.appareil||r.appareil==='OK'),e2=getEnq(lvl())||e;e2.admis=ok;setEnq(lvl(),e2);
    admDraw(ok?true:(r.admis&&r.appareil==='ATTENTE'?'tel':(r.admis&&r.appareil==='REFUSE'?'refus':false)));
    if(!ok)admTimer=setTimeout(admCheck,15000);

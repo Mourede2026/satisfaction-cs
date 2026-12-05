@@ -1692,6 +1692,10 @@ function enqUpsert_(a, nom, prenom, numero) {
   if (byName) {
     var old = numKey_(byName.v[13]);
     if (old && old !== nk) return { ok: false, error: 'Ce nom et ce prénom sont déjà enregistrés avec le numéro d\'enquêteur ' + String(byName.v[13]) + '.' };
+    if (!old && a.numMin && a.numMax && String(byName.v[15] || '') === 'NON') {   // enquêteur refusé (numéro libéré) : nouveau numéro dans la plage uniquement
+      var nn_ = /^\d+$/.test(numero) ? parseInt(numero, 10) : 0;
+      if (!(nn_ >= a.numMin && nn_ <= a.numMax)) return { ok: false, error: 'Choisissez un numéro d\'enquêteur compris entre ' + a.numMin + ' et ' + a.numMax + '.' };
+    }
     if (!old) sh.getRange(byName.row, 14).setNumberFormat('@').setValue(numero); // ancien enquêteur sans numéro : on le complète
     return { ok: true, created: false, row: byName.row, id: String(byName.v[0]), nom: String(byName.v[7]), prenom: String(byName.v[8]), numero: numero };
   }
@@ -1847,7 +1851,7 @@ function handleEnqStatus(d) {
   var a = activityForInvoice_(d.code); if (!a) return { ok: false, error: 'ACT_INVALID' };
   var e = d.id ? enqById_(a.id, d.id) : null;
   var ap = (e && d.dev) ? devCheck_(a.id, e.id, d.dev) : 'OK';   // téléphone : OK, ATTENTE (décision de l'administrateur) ou REFUSE
-  return { ok: true, known: !!e, admis: !!(e && e.admis), appareil: ap };
+  return { ok: true, known: !!e, admis: !!(e && e.admis), appareil: ap, numero: e ? e.numero : '' };
 }
 /** v71 : l'administrateur admet (ou retire l'accès) un ou plusieurs enquêteurs aux formulaires. */
 function handleSetEnqAdmis(token, ids, admis) {
@@ -1855,12 +1859,24 @@ function handleSetEnqAdmis(token, ids, admis) {
   ids = (ids || []).map(String); if (!ids.length) return { ok: false, error: 'Aucun enquêteur sélectionné.' };
   var lock = LockService.getScriptLock(); lock.waitLock(30000);
   try {
-    var sh = enqSheet_(), n = 0;
+    var sh = enqSheet_(), n = 0, liberes = [];
     rowsOf_(sh, ENQ_HEADERS.length).forEach(function (r) {
       if (ids.indexOf(String(r.v[0])) < 0) return;
-      sh.getRange(r.row, 16).setNumberFormat('@').setValue(admis ? 'OUI' : 'NON'); n++;
+      if (admis) {
+        // Un enquêteur refusé a perdu son numéro : il doit se réinscrire en choisissant un numéro encore disponible avant d'être admis.
+        if (!String(r.v[13] || '').trim() && String(r.v[15] || '') === 'NON') return;
+        sh.getRange(r.row, 16).setNumberFormat('@').setValue('OUI'); n++;
+      } else {
+        // Refus : l'enquêteur est désactivé (plus d'accès aux formulaires) ET son numéro est libéré pour un autre enquêteur.
+        var num = String(r.v[13] || '').trim();
+        sh.getRange(r.row, 16).setNumberFormat('@').setValue('NON');
+        if (num) { sh.getRange(r.row, 14).setNumberFormat('@').setValue(''); liberes.push(num); }
+        n++;
+      }
     });
-    return { ok: true, n: n };
+    SpreadsheetApp.flush();
+    if (admis && !n) return { ok: false, error: "Cet enquêteur n'a plus de numéro (il a été refusé). Il doit d'abord se réinscrire en choisissant un numéro disponible." };
+    return { ok: true, n: n, liberes: liberes };
   } finally { lock.releaseLock(); }
 }
 function handleRegisterEnqueteur(d) {
@@ -1870,7 +1886,8 @@ function handleRegisterEnqueteur(d) {
   if (!numero) return { ok: false, error: 'Indiquez votre numéro d\'enquêteur (lettres, chiffres et tirets).' };
   var lock = LockService.getScriptLock(); lock.waitLock(30000);
   try {
-    if (a.numMin && a.numMax && !enqFind_(a, nom, prenom, numero)) {   // nouveau : le numéro doit être dans la plage fixée par l'administrateur
+    var exist_ = enqFind_(a, nom, prenom, numero);
+    if (a.numMin && a.numMax && (!exist_ || !numKey_(exist_.v[13]))) {   // nouveau (ou enquêteur refusé, sans numéro) : le numéro doit être dans la plage fixée par l'administrateur
       var nn = /^\d+$/.test(numero) ? parseInt(numero, 10) : 0;
       if (!(nn >= a.numMin && nn <= a.numMax)) return { ok: false, error: 'Choisissez un numéro d\'enquêteur compris entre ' + a.numMin + ' et ' + a.numMax + '.' };
     }

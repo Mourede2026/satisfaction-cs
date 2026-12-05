@@ -304,8 +304,10 @@
    return;
   }
   if(c.dataset.k==='adm'){
-   var r1=c.closest('.tb'),e1=eById(r1.dataset.id),w1=c.checked;c.disabled=true;
-   api('setEnqAdmis',{ids:[e1.id],admis:w1}).then(function(){e1.admis=w1;toast(w1?'Enquêteur admis : il voit les formulaires':'Accès aux formulaires retiré');drawList();})
+   var r1=c.closest('.tb'),e1=eById(r1.dataset.id),w1=c.checked;
+   if(!w1&&!confirm('Refuser '+e1.nom+' '+e1.prenom+' ?\nIl sera désactivé (plus d\'accès aux formulaires)'+(e1.numero?' et son numéro N° '+e1.numero+' redeviendra disponible pour un autre enquêteur.':'.'))){c.checked=true;return;}
+   c.disabled=true;
+   api('setEnqAdmis',{ids:[e1.id],admis:w1}).then(function(){e1.admis=w1;if(!w1){var n0=e1.numero;e1.numero='';toast('Enquêteur refusé et désactivé'+(n0?' : le numéro '+n0+' est de nouveau disponible':''));}else toast('Enquêteur admis : il voit les formulaires');drawList();})
     .catch(function(x){c.checked=!w1;c.disabled=false;err(x.message);});
    return;
   }
