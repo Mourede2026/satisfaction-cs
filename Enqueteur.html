@@ -32,43 +32,4 @@
  </div>
  <a class="back" id="back" href="index.html">&larr; Retour à l'accueil</a>
 </main>
-<script src="config.js"></script>
-<script>
- var $=function(i){return document.getElementById(i);};
- var p=new URLSearchParams(location.search),level=p.get('level')==='hopital'?'hopital':'zone',change=!!p.get('change');
- var next=p.get('next')||'';if(!/^[A-Za-z0-9_\-]+\.html(#[a-z]+)?$/.test(next))next='index.html#'+level;
- $('back').href='index.html#'+level;
- var act=getActivity(level),code=getQr(level);
- function say(t,c){var m=$('msg');m.className=c||'';m.textContent=t||'';}
- try{sessionStorage.setItem('enq_skip_'+level,'1');}catch(e){}
-function toAccess(){location.replace('Acces.html?scan=1&level='+level+'&next='+encodeURIComponent(next));}
- if(!code||!act){toAccess();}
- else{
-  $('actBanner').textContent='📅 '+act.name+(act.cible?' — '+act.cible:'');
-  var cur=getEnq(level);
-  if(cur&&!change){location.replace(next);}
-  else{
-   var src=cur||lastEnqIdent();
-   $('nom').value=src.nom||'';$('prenom').value=src.prenom||'';$('numero').value=src.numero||'';try{$('momo').value=localStorage.getItem('momo_last')||'';}catch(e){}
-   if(change)say("Vous changez d'enquêteur sur cet appareil : renseignez votre identité.");
-  }
- }
- $('go').onclick=function(){
-  var nom=$('nom').value.trim(),prenom=$('prenom').value.trim(),numero=$('numero').value.trim(),momo=$('momo').value.replace(/[\s.\-]/g,'');
-   if(!/^\d{8}$/.test(momo)){say('Indiquez votre numéro MTN MoMo : exactement 8 chiffres (sans le 01).','err');return;}
-  if(!nom||!prenom||!numero){say('Indiquez votre nom, votre prénom et votre numéro d\'enquêteur.','err');return;}
-  if(!navigator.onLine){say("Pas de connexion Internet : l'inscription nécessite une connexion. Réessayez dès qu'elle revient.",'err');return;}
-  var b=$('go');b.disabled=true;say('Inscription…');
-  callApi('registerEnqueteur',{code:code,nom:nom,prenom:prenom,numero:numero,momo:momo,dev:(typeof getDeviceId==='function'?getDeviceId():'')}).then(function(r){
-   b.disabled=false;
-   if(r&&r.error==='ACT_INVALID'){clearQr(level);clearEnq(level);say("Cette activité n'est plus ouverte. Scannez le code de la bonne activité.",'err');setTimeout(toAccess,1500);return;}
-   if(!r||!r.ok){say((r&&r.error)||"Échec de l'inscription.",'err');return;}
-   setEnq(level,{code:code,id:r.id,nom:r.nom,prenom:r.prenom,numero:r.numero});try{sessionStorage.removeItem('enq_skip_'+level);}catch(e){}
-   try{localStorage.setItem('momo_last',momo);}catch(e){}
-    try{localStorage.setItem('fact_ident',JSON.stringify({nom:r.nom,prenom:r.prenom,numero:r.numero}));}catch(e){}
-   if(r.appareil&&r.appareil!=='OK'){say('✅ Bienvenue '+r.prenom+'. ⚠️ '+(r.appareil==='REFUSE'?'Ce téléphone a été refusé par l\'administrateur : utilisez l\'un de vos 2 téléphones autorisés.':'Ce téléphone est le 3e utilisé avec votre compte : la demande est envoyée à l\'administrateur. Vos réponses resteront sur ce téléphone jusqu\'à son autorisation.'),'err');setTimeout(function(){location.replace(next);},4500);return;}
-    say('✅ Bienvenue '+r.prenom+' (N° '+r.numero+').','ok');
-   setTimeout(function(){location.replace(next);},700);
-  }).catch(function(e){b.disabled=false;say((e&&e.message)||'Erreur de connexion.','err');});
- };
-</script></body></html>
+<script>location.replace('Facture.html'+(/[?&]change=1/.test(location.search)?'?change=1':''));</script></body></html>

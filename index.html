@@ -97,8 +97,8 @@
   function renderCibles(level){
     var L = LEVELS[level], has = !!getQr(level);
     // Activité scannée : l'enquêteur doit d'abord s'inscrire (nom, prénom, numéro) avant de collecter
-    var skipEnq = false; try { skipEnq = !!sessionStorage.getItem('enq_skip_' + level); } catch (e) {}
-    if (has && getActivity(level) && !getEnq(level) && !skipEnq) { location.replace('Enqueteur.html?level=' + level + '&next=' + encodeURIComponent('index.html#' + level)); return; }
+    var _en = getEnq(level);   // v71 : inscription sur « Facture et attestation » puis admission par l'administrateur
+    if (has && getActivity(level) && !(_en && _en.admis)) { location.replace('Facture.html'); return; }
     var bk = document.querySelector('#v-cibles a.back'); if (bk) bk.setAttribute('href', (has && getActivity(level)) ? '#' : '#niveau');
     $('cTitle').textContent = L.title; $('cSub').textContent = L.sub;
     var acc = $('cAccess'); acc.innerHTML = '';

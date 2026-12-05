@@ -243,3 +243,11 @@ Nouvelle page (lien « 📑 Rapports » dans les pages admin) qui rédige le **r
 - **Tableau de bord, onglet 🗺️ Carte** : une carte par cible ; **couleur = téléphone** (4 derniers caractères de l'identifiant, avec l'enquêteur le plus fréquent), **forme = cible** (● usagers, ◆ hôpital usagers, ⬢ hôpital communauté). Filtres activité et centre ; clic sur la légende pour masquer un téléphone.
 - **Zone recommandée** : un point est **cerclé de rouge** s'il est à plus de X km (5 par défaut, modifiable) du centre de la zone. Le centre de référence est le point défini dans `CENTRE_REF` (`config.js`, avec rayon en km, dessiné en cercle 📌) ; sans point défini, c'est le centre de gravité des positions du centre.
 - Les anciennes réponses sans position ou sans identifiant de téléphone apparaissent respectivement comme « sans position » ou « Téléphone inconnu » (gris).
+
+## v71 — Inscription, admission et numéros d'enquêteurs
+
+- Après la connexion (code QR ou code saisi), l'enquêteur arrive sur **Facture et attestation** : il renseigne nom, prénom, numéro d'enquêteur (liste déroulante) et numéro MoMo, puis attend.
+- Les **formulaires restent fermés** tant que l'administrateur n'a pas activé « Admis aux formulaires » (page Attestations, ligne de l'enquêteur). Le serveur refuse aussi les réponses d'un enquêteur non admis (elles restent gardées sur son téléphone).
+- Les enquêteurs déjà inscrits avant cette version sont considérés comme admis.
+- **Plage des numéros** : dans Administration → activité, champs « Numéros d'enquêteurs : de … à … » (ex. 1 à 20). Un numéro déjà pris disparaît de la liste. Sans plage, la saisie reste libre.
+- `Code.gs` : à redéployer ; les nouvelles colonnes (NumMin, NumMax, Admis) sont ajoutées automatiquement aux feuilles existantes.

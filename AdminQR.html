@@ -84,6 +84,8 @@
    </div>
    <label style="margin-top:10px">Formulaires ouverts (aucun coché = tous)</label><div class="chk" id="a-forms"></div>
    <div class="grid" style="margin-top:6px"><div><label>Début (facultatif)</label><input id="a-debut" type="date"></div><div><label>Fin (facultatif)</label><input id="a-fin" type="date"></div></div>
+   <div class="grid" style="margin-top:6px"><div><label>Numéros d'enquêteurs : de</label><input id="a-nmin" type="number" min="1" max="500" placeholder="1"></div><div><label>à</label><input id="a-nmax" type="number" min="1" max="500" placeholder="20"></div></div>
+   <p class="hint" style="margin:4px 0 0">Plage des numéros attendus pour cette activité (ex. 1 à 20) : l'enquêteur choisit son numéro dans une liste déroulante, et un numéro déjà pris disparaît de la liste. Laissez vide pour une saisie libre.</p>
    <div class="row"><button class="pri" onclick="saveAct()">Enregistrer l'activité</button><button class="alt" id="a-cancel" style="display:none" onclick="resetActForm()">Annuler la modification</button></div>
   </div>
   <h2>🏘️ Codes par zone sanitaire</h2><div class="grid" id="list-zone"></div>
@@ -263,7 +265,7 @@
  }
  function checked(id){return Array.prototype.map.call($(id).querySelectorAll('input:checked'),function(i){return i.value;});}
  function resetActForm(){
-  editId='';$('a-name').value='';$('a-cible').value='';$('a-debut').value='';$('a-fin').value='';$('a-level').value='zone';actLevelChange();
+  editId='';$('a-name').value='';$('a-cible').value='';$('a-debut').value='';$('a-fin').value='';$('a-nmin').value='';$('a-nmax').value='';$('a-level').value='zone';actLevelChange();
   $('actFormTitle').textContent='Créer une activité';$('a-cancel').style.display='none';if(window.Inv)Inv.fromForm(true);
  }
  function loadActs(){
@@ -282,7 +284,7 @@
   acts.forEach(function(a,i){
    var st=actState(a),d=document.createElement('div');d.className='box';d.style.margin='0';
    var forms=(a.forms&&a.forms.length)?a.forms.map(function(k){var f=FORMS_BY[a.level].filter(function(x){return x[0]===k;})[0];return f?f[1]:k;}).join(', '):'Tous les formulaires à code';
-   var per=(a.debut||a.fin)?(a.debut?'du '+frDate(a.debut):'')+(a.fin?' au '+frDate(a.fin):''):'Sans limite de dates';
+   var per=(a.debut||a.fin)?(a.debut?'du '+frDate(a.debut):'')+(a.fin?' au '+frDate(a.fin):''):'Sans limite de dates';per+=(a.numMax?' · N° '+a.numMin+' à '+a.numMax:'');
    d.innerHTML='<h3>'+esc(a.name)+'<span class="badge '+st[1]+'">'+st[0]+'</span></h3>'+
     '<p class="meta">'+(a.level==='hopital'?'🏥 Hôpital':'🏘️ Zone sanitaire')+(a.cible?' · '+esc(a.cible):'')+'</p>'+
     '<p class="meta">'+esc(forms)+'</p>'+
@@ -299,7 +301,7 @@
   });
  }
  function saveAct(extra){
-  var a={id:editId,name:$('a-name').value.trim(),level:$('a-level').value,cible:$('a-cible').value.trim(),forms:checked('a-forms'),debut:$('a-debut').value,fin:$('a-fin').value};
+  var a={id:editId,name:$('a-name').value.trim(),level:$('a-level').value,cible:$('a-cible').value.trim(),forms:checked('a-forms'),debut:$('a-debut').value,fin:$('a-fin').value,numMin:$('a-nmin').value,numMax:$('a-nmax').value};
   if(!a.name){err("Indiquez le nom de l'activité.");return;}
   err('');if(window.Inv)Inv.persist();api('saveActivity',{activity:a}).then(function(){toast(editId?'Activité modifiée':'Activité créée');resetActForm();loadActs();}).catch(function(e){err(e.message);});
  }
@@ -313,7 +315,7 @@
   else if(k==='print')printBox(b);
   else if(k==='inv'){Inv.fromActivity(a);}
   else if(k==='edit'){
-   editId=a.id;$('a-name').value=a.name;$('a-level').value=a.level;actLevelChange(a);$('a-cible').value=a.cible||'';$('a-debut').value=a.debut||'';$('a-fin').value=a.fin||'';
+   editId=a.id;$('a-name').value=a.name;$('a-level').value=a.level;actLevelChange(a);$('a-cible').value=a.cible||'';$('a-debut').value=a.debut||'';$('a-fin').value=a.fin||'';$('a-nmin').value=a.numMin||'';$('a-nmax').value=a.numMax||'';
    $('actFormTitle').textContent="Modifier l'activité (le code QR ne change pas)";$('a-cancel').style.display='inline-block';$('actForm').scrollIntoView({behavior:'smooth'});Inv.fromForm(true);
   }
   else if(k==='renew'){if(!confirm("Générer un nouveau code pour « "+a.name+" » ? L'ancien QR cessera de fonctionner : réimprimez-le et rediffusez-le."))return;

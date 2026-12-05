@@ -72,7 +72,7 @@
  <div id="err"></div>
 
  <div id="panel" style="display:none">
-  <p class="hint">Les enquêteurs déposent leur nom, prénom et leurs factures normalisées depuis la page <b>Facture et attestation</b>. Choisissez une activité (période de collecte), vérifiez les factures, puis <b>validez</b> chaque enquêteur : seules les attestations validées peuvent être générées en PDF. Ces informations ne sont visibles que par l'administrateur principal.</p>
+  <p class="hint">Les enquêteurs déposent leur nom, prénom et leurs factures normalisées depuis la page <b>Facture et attestation</b>. Choisissez une activité (période de collecte), vérifiez les factures, puis <b>validez</b> chaque enquêteur : seules les attestations validées peuvent être générées en PDF. Pour chaque enquêteur inscrit, l'interrupteur « Admis aux formulaires » lui ouvre l'accès aux formulaires de l'activité (tant qu'il est en attente, il ne voit que sa page Facture et attestation). Ces informations ne sont visibles que par l'administrateur principal.</p>
   <div class="box">
    <label class="l" for="sel" style="margin-top:0">Activité / période de collecte</label>
    <select id="sel" onchange="pick(this.value)"></select>
@@ -283,7 +283,8 @@
    d.innerHTML=
     '<div class="nm"><span class="n">'+esc(e.nom)+' '+esc(e.prenom)+(e.numero?' <small style="color:#6b7280">N° '+esc(e.numero)+'</small>':'')+'</span><small>Inscrit le '+esc((e.created||'').slice(0,10).split('-').reverse().join('/'))+'</small>'+
      '<div class="row" style="margin-top:4px"><button class="alt" data-k="edit" style="padding:3px 9px;font-size:.75rem">✎ Modifier</button><button class="dng" data-k="del" style="padding:3px 9px;font-size:.75rem">🗑</button></div>'+
-     '<div style="margin-top:4px"><select data-k="fn" aria-label="Fonction" style="padding:4px 6px;font-size:.78rem;max-width:100%">'+Object.keys(FN_LBL).map(function(k){return '<option value="'+k+'"'+((e.fonction||'enqueteur')===k?' selected':'')+'>'+esc(FN_LBL[k])+'</option>';}).join('')+'</select></div></div>'+
+     '<div style="margin-top:4px"><select data-k="fn" aria-label="Fonction" style="padding:4px 6px;font-size:.78rem;max-width:100%">'+Object.keys(FN_LBL).map(function(k){return '<option value="'+k+'"'+((e.fonction||'enqueteur')===k?' selected':'')+'>'+esc(FN_LBL[k])+'</option>';}).join('')+'</select></div>'+
+     '<div style="margin-top:6px"><label class="sw"><input type="checkbox" data-k="adm"'+(e.admis!==false?' checked':'')+'><i></i><span>'+(e.admis!==false?'Admis aux formulaires':'Formulaires : en attente de validation')+'</span></label></div></div>'+
     '<div><details'+(openRows[e.id]?' open':'')+'><summary>'+fac+' facture'+(fac>1?'s':'')+(fac?'':' ⚠️')+'</summary>'+
      e.factures.map(function(f){return '<div class="fl"><span>📄 '+esc(f.name)+' <small style="color:#6b7280">('+size(f.size)+')</small></span><button class="alt" data-k="open" data-f="'+f.id+'">Ouvrir</button><button class="alt" data-k="dlf" data-f="'+f.id+'" title="Télécharger">⬇️</button><button class="dng" data-k="delf" data-f="'+f.id+'">🗑</button></div>';}).join('')+
      '</details></div>'+
@@ -300,6 +301,12 @@
    var r0=c.closest('.tb'),e0=eById(r0.dataset.id),f0=c.value,old0=e0.fonction||'enqueteur';c.disabled=true;
    api('setAttestFonction',{ids:[e0.id],fonction:f0}).then(function(){e0.fonction=f0;c.disabled=false;toast('Fonction : '+FN_LBL[f0]);})
     .catch(function(x){c.value=old0;c.disabled=false;err(x.message);});
+   return;
+  }
+  if(c.dataset.k==='adm'){
+   var r1=c.closest('.tb'),e1=eById(r1.dataset.id),w1=c.checked;c.disabled=true;
+   api('setEnqAdmis',{ids:[e1.id],admis:w1}).then(function(){e1.admis=w1;toast(w1?'Enquêteur admis : il voit les formulaires':'Accès aux formulaires retiré');drawList();})
+    .catch(function(x){c.checked=!w1;c.disabled=false;err(x.message);});
    return;
   }
   if(c.dataset.k!=='val')return;

@@ -48,10 +48,15 @@
    <div class="act" id="actBanner"></div>
    <p>À la fin de l'activité, joignez votre <b>facture normalisée (PDF)</b>. Si vous êtes déjà enregistré, vos informations sont reprises automatiquement : ajoutez seulement vos factures. Vous pouvez ajouter plusieurs factures, à plusieurs moments. Votre attestation sera établie à partir de ces informations, après validation par l'administrateur.</p>
    <div id="identBox" class="act" style="display:none;margin-top:10px"><span id="identTxt"></span> <a href="#" id="identEdit" style="color:#0f4c81;margin-left:6px">Ce n'est pas moi / modifier</a></div>
+   <div id="admBox" style="display:none;margin-top:10px;border-radius:12px;padding:12px 14px;font-size:.9rem"><div id="admTxt"></div><button id="admGo" style="display:none;margin-top:10px">📝 Ouvrir les formulaires</button><button class="alt" id="admRef" style="margin-top:8px">🔄 Actualiser</button></div>
    <div id="identFields">
    <label for="nom">Nom</label><input id="nom" type="text" autocomplete="family-name" autocapitalize="characters">
    <label for="prenom">Prénom(s)</label><input id="prenom" type="text" autocomplete="given-name" autocapitalize="words">
-   <label for="numero">Numéro d'enquêteur</label><input id="numero" type="text" autocomplete="off" autocapitalize="characters" placeholder="Ex. 07">
+   <label for="numSel">Numéro d'enquêteur</label>
+   <select id="numSel" style="display:none;width:100%;padding:12px;border:1px solid #dfe4ea;border-radius:10px;font-size:1rem;margin-top:5px;background:#fff;font-family:inherit"></select>
+   <input id="numero" type="text" autocomplete="off" autocapitalize="characters" placeholder="Ex. 07">
+   <div class="hint" id="numHint"></div>
+   <label for="momo">Numéro MTN MoMo (8 chiffres, sans le 01)</label><input id="momo" type="text" inputmode="numeric" maxlength="10" autocomplete="tel">
    <button class="alt" id="reg" style="margin-top:14px">✅ M'enregistrer (sans facture)</button>
    <p class="hint" style="margin-top:6px">Vous pouvez envoyer seulement votre identité dès maintenant : l'administrateur et le superviseur vous verront dans la liste des enquêteurs. La facture pourra être ajoutée plus tard.</p>
    <div id="regmsg" style="font-size:.9rem;min-height:1.2em"></div>
@@ -107,7 +112,9 @@
   var per=(act.debut||act.fin)?' · '+(act.debut?'du '+frDate(act.debut):'')+(act.fin?' au '+frDate(act.fin):''):'';
   $('actBanner').textContent='📅 '+act.name+(act.cible?' — '+act.cible:'')+per;
   try{var id=getEnqByCode(code)||JSON.parse(load('fact_ident')||'null');if(id){if(!$('nom').value)$('nom').value=id.nom||'';if(!$('prenom').value)$('prenom').value=id.prenom||'';if(!$('numero').value)$('numero').value=id.numero||'';}}catch(e){}
-  lockIdent($('nom').value.trim()&&$('prenom').value.trim()&&$('numero').value.trim());
+  try{$('momo').value=$('momo').value||localStorage.getItem('momo_last')||'';}catch(e){}
+  var lk=$('nom').value.trim()&&$('prenom').value.trim()&&$('numero').value.trim();
+  lockIdent(lk);if(!lk)numLoad();admCheck();
   show('v-form');draw();$('v-att').style.display='block';attStatus(true);
  }
  // Identité déjà enregistrée : les champs sont masqués, l'enquêteur ajoute seulement ses factures
@@ -115,7 +122,43 @@
   $('identFields').style.display=on?'none':'block';$('identBox').style.display=on?'block':'none';
   if(on)$('identTxt').textContent='👤 '+$('prenom').value.trim()+' '+$('nom').value.trim()+' (N° '+$('numero').value.trim()+')';
  }
- $('identEdit').onclick=function(e){e.preventDefault();lockIdent(false);};
+ $('identEdit').onclick=function(e){e.preventDefault();lockIdent(false);numLoad();};
+ /* v71 : numéros d'enquêteur en liste déroulante (plage fixée par l'administrateur), les numéros déjà pris disparaissent */
+ function numLoad(){
+  $('numSel').style.display='none';$('numero').style.display='';$('numHint').textContent='';
+  if(!code)return;
+  callApi('enqNumeros',{code:code}).then(function(r){
+   if(!r||!r.ok||!r.min||!r.max)return;
+   var taken={};(r.taken||[]).forEach(function(n){taken[n]=1;});
+   var curN=parseInt($('numero').value,10),h='<option value="">— Choisissez votre numéro —</option>',left=0;
+   for(var n=r.min;n<=r.max;n++){if(taken[n]&&n!==curN)continue;left++;h+='<option value="'+n+'"'+(n===curN?' selected':'')+'>'+n+'</option>';}
+   $('numSel').innerHTML=h;$('numSel').style.display='block';$('numero').style.display='none';
+   $('numHint').textContent=left?(left+' numéro'+(left>1?'s':'')+' disponible'+(left>1?'s':'')+' sur '+(r.max-r.min+1)+' : un numéro déjà pris n\'apparaît plus dans la liste.'):'Tous les numéros sont attribués : contactez l\'administrateur.';
+  }).catch(function(){});
+ }
+ $('numSel').onchange=function(){$('numero').value=this.value;};
+ /* v71 : après l'inscription, l'enquêteur attend la validation de l'administrateur avant d'ouvrir les formulaires */
+ function lvl(){return act&&act.level==='hopital'?'hopital':'zone';}
+ function admDraw(ok){
+  var b=$('admBox');b.style.display='block';
+  if(ok){b.style.background='#e6f6ee';b.style.color='#1a7f4b';$('admTxt').innerHTML='✅ <b>Votre inscription est validée.</b> Vous pouvez ouvrir les formulaires de votre activité.';$('admGo').style.display='block';}
+  else{b.style.background='#fff4e5';b.style.color='#8a4b00';$('admTxt').innerHTML='⏳ <b>Inscription enregistrée.</b> Les formulaires s\'ouvriront dès que l\'administrateur aura validé votre inscription. Cette page se met à jour automatiquement.';$('admGo').style.display='none';}
+ }
+ var admTimer=0;
+ function admCheck(){
+  clearTimeout(admTimer);
+  var e=code?getEnq(lvl()):null;
+  if(!e){$('admBox').style.display='none';return;}
+  if(!navigator.onLine){admDraw(!!e.admis);return;}
+  callApi('enqStatus',{code:code,id:e.id}).then(function(r){
+   if(!r||!r.ok)return;
+   if(!r.known){clearEnq(lvl());lockIdent(false);numLoad();$('admBox').style.display='none';return;}
+   var ok=!!r.admis,e2=getEnq(lvl())||e;e2.admis=ok;setEnq(lvl(),e2);admDraw(ok);
+   if(!ok)admTimer=setTimeout(admCheck,15000);
+  }).catch(function(){admTimer=setTimeout(admCheck,30000);});
+ }
+ $('admRef').onclick=admCheck;
+ $('admGo').onclick=function(){location.href='index.html#'+lvl();};
  function tryCode(c,quiet){
   c=(c||'').trim();if(!c)return Promise.resolve(false);
   return callApi('matchFactureCode',{text:c}).then(function(r){
@@ -164,20 +207,22 @@
  /* ---------- Enregistrement de l'identité seule (sans facture) ---------- */
  function regSay(t,c){var m=$('regmsg');m.className=c||'';m.textContent=t||'';}
  $('reg').onclick=function(){
-  var nom=$('nom').value.trim(),prenom=$('prenom').value.trim(),numero=$('numero').value.trim();
-  if(!nom||!prenom||!numero){regSay('Indiquez votre nom, votre prénom et votre numéro d\'enquêteur.','err');return;}
+  var nom=$('nom').value.trim(),prenom=$('prenom').value.trim(),numero=$('numero').value.trim(),momo=$('momo').value.replace(/[\s.\-]/g,'');
+  if(!nom||!prenom||!numero){regSay('Indiquez votre nom, votre prénom et choisissez votre numéro d\'enquêteur.','err');return;}
+  if(!/^\d{8}$/.test(momo)){regSay('Indiquez votre numéro MTN MoMo : exactement 8 chiffres (sans le 01).','err');return;}
   if(!navigator.onLine){regSay("Pas de connexion Internet : réessayez dès qu'elle revient.",'err');return;}
   var b=$('reg');b.disabled=true;regSay('Enregistrement…');
-  callApi('registerEnqueteur',{code:code,nom:nom,prenom:prenom,numero:numero}).then(function(r){
+  callApi('registerEnqueteur',{code:code,nom:nom,prenom:prenom,numero:numero,momo:momo,dev:(typeof getDeviceId==='function'?getDeviceId():'')}).then(function(r){
    b.disabled=false;
    if(r&&r.error==='ACT_INVALID'){gate("Cette activité n'accepte plus d'inscription. Scannez le code de la bonne activité ou contactez l'administrateur.");return;}
-   if(!r||!r.ok){regSay((r&&r.error)||"Échec de l'enregistrement.",'err');return;}
+   if(!r||!r.ok){regSay((r&&r.error)||"Échec de l'enregistrement.",'err');numLoad();return;}
+   try{localStorage.setItem('momo_last',momo);}catch(e){}
    store('fact_ident',JSON.stringify({nom:r.nom,prenom:r.prenom,numero:r.numero}));
    var lv=act&&act.level==='hopital'?'hopital':'zone';
    if(getQr(lv)===code)setEnq(lv,{code:code,id:r.id,nom:r.nom,prenom:r.prenom,numero:r.numero});
    $('nom').value=r.nom;$('prenom').value=r.prenom;$('numero').value=r.numero;
    regSay('✅ '+(r.created?'Enregistré : ':'Déjà enregistré : ')+r.prenom+' '+r.nom+' (N° '+r.numero+'). Vous apparaissez dans la liste des enquêteurs.','ok');
-   lockIdent(true);attStatus(true);
+   lockIdent(true);attStatus(true);admCheck();
   }).catch(function(e){b.disabled=false;regSay((e&&e.message)||'Erreur de connexion.','err');});
  };
 
@@ -248,6 +293,7 @@
 
  /* ---------- Démarrage : activité déjà connue sur cet appareil ? ---------- */
  (function(){
+  if(/[?&]change=1/.test(location.search)){['zone','hopital'].forEach(function(lv){clearEnq(lv);});store('fact_ident',null);}   // « Ce n'est pas moi »
   var c=load('fact_code'),a=null;try{a=JSON.parse(load('fact_act')||'null');}catch(e){}
   if(!c||!a){ // activité scannée pour la collecte (zone ou hôpital) ?
    ['zone','hopital'].forEach(function(lv){if(!c){var t=getQr(lv),x=getActivity(lv);if(t&&x){c=t;a=x;}}});

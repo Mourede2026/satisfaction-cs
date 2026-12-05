@@ -40,6 +40,11 @@ function doPost(e) {
         d[ACT_COL] = act.name; d[ACT_ID_COL] = act.id;
         // Enquêteur inscrit : identité posée par le serveur (prénom + numéro), jamais par le client
         var en = enqId ? enqById_(act.id, enqId) : null;
+        // v71 : formulaires d'enquête (hors personnel) réservés aux enquêteurs inscrits ET admis par l'administrateur
+        if (!/Personnel/.test(action)) {
+          if (!en) return json_({ ok: false, error: 'ENQ_NON_INSCRIT' });
+          if (!en.admis) return json_({ ok: false, error: 'ENQ_NON_ADMIS' });
+        }
         if (en && d._dev) { var dst = devCheck_(act.id, en.id, d._dev); if (dst !== 'OK') return json_({ ok: false, error: 'APPAREIL_' + dst }); }
         if (en) { d[ENQ_ID_COL] = en.id; d[ENQ_NUM_COL] = en.numero; d["Identification de l'enquêteur"] = en.prenom; d['Enqueteur'] = en.prenom; }
       }
@@ -55,6 +60,9 @@ function doPost(e) {
     else if (action === "submitCommunauteHopital") out = appendRecord_(SHEET_COMMUNAUTE_H, d, 'dept');
     else if (action === "checkQr") out = { ok: true, valid: qrTokenValid_(d.token, d.level === 'hopital' ? ['enqueteur_hopital'] : d.level === 'zone' ? ['enqueteur'] : QR_ROLES) };
     else if (action === "registerEnqueteur") out = handleRegisterEnqueteur(d);
+    else if (action === "enqNumeros") out = handleEnqNumeros(d);
+    else if (action === "enqStatus") out = handleEnqStatus(d);
+    else if (action === "setEnqAdmis") out = handleSetEnqAdmis(d.token, d.ids, d.admis);
     else if (action === "myCounts") out = handleMyCounts(d);
     else if (action === "setMomo") out = handleSetMomo(d);
     else if (action === "comptaGet") out = handleComptaGet(d.token, d.actId);
@@ -1193,11 +1201,16 @@ function handleDeleteAccessCode(token, level, name) {
 
 /* ---------- Activités : un code QR par activité ---------- */
 var ACT_SHEET_NAME = 'Activites', ACT_COL = 'Activité', ACT_ID_COL = 'IdActivité';
-var ACT_HEADERS = ['ID', 'Activité', 'Niveau', 'Cible', 'Formulaires', 'Communes', 'Début', 'Fin', 'Code', 'Actif', 'Créée le'];
+var ACT_HEADERS = ['ID', 'Activité', 'Niveau', 'Cible', 'Formulaires', 'Communes', 'Début', 'Fin', 'Code', 'Actif', 'Créée le', 'NumMin', 'NumMax'];
 var ACT_FORMS = { zone: ['usagers', 'cogecs'], hopital: ['usagers', 'communaute'] };
 var FORM_KEY_ = { submitUsagers: 'usagers', submitCogecs: 'cogecs', submitUsagersHopital: 'usagers', submitCommunauteHopital: 'communaute' };
 var ACT_GRACE_DAYS = 1; // les réponses d'un enquêteur hors connexion restent acceptées 1 jour après la fin
-function actSheet_() { return getOrCreateSheet_(ACT_SHEET_NAME, ACT_HEADERS); }
+function actSheet_() {
+  var sh = getOrCreateSheet_(ACT_SHEET_NAME, ACT_HEADERS), n = ACT_HEADERS.length;   // v71 : colonnes NumMin / NumMax ajoutées aux anciennes feuilles
+  if (sh.getMaxColumns() < n) sh.insertColumnsAfter(sh.getMaxColumns(), n - sh.getMaxColumns());
+  if (String(sh.getRange(1, n).getValue()).trim() !== ACT_HEADERS[n - 1]) sh.getRange(1, n - 1, 1, 2).setValues([[ACT_HEADERS[n - 2], ACT_HEADERS[n - 1]]]);
+  return sh;
+}
 function csvList_(v) { return String(v || '').split(',').map(function (x) { return x.trim(); }).filter(Boolean); }
 function activitiesRows_() {
   var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(ACT_SHEET_NAME);
@@ -1205,7 +1218,7 @@ function activitiesRows_() {
   var v = sh.getDataRange().getValues(), out = [];
   for (var i = 1; i < v.length; i++) {
     if (!v[i][0] || v[i][8] === '') continue;
-    out.push({ row: i + 1, id: String(v[i][0]), name: String(v[i][1]), level: String(v[i][2]), cible: String(v[i][3] || ''), forms: csvList_(v[i][4]), communes: [], debut: day_(v[i][6]), fin: day_(v[i][7]), code: String(v[i][8]).trim(), active: v[i][9] !== 'NON' });
+    out.push({ row: i + 1, id: String(v[i][0]), name: String(v[i][1]), level: String(v[i][2]), cible: String(v[i][3] || ''), forms: csvList_(v[i][4]), communes: [], debut: day_(v[i][6]), fin: day_(v[i][7]), code: String(v[i][8]).trim(), active: v[i][9] !== 'NON', numMin: parseInt(v[i][11], 10) || 0, numMax: parseInt(v[i][12], 10) || 0 });
   }
   return out;
 }
@@ -1225,7 +1238,7 @@ function activityByCode_(code) {
   });
   return f;
 }
-function activityPublic_(a) { return { id: a.id, name: a.name, level: a.level, cible: a.cible, forms: a.forms, communes: a.communes, debut: a.debut, fin: a.fin, avant: !!(a.debut && day_(new Date()) < a.debut) }; }
+function activityPublic_(a) { return { id: a.id, name: a.name, level: a.level, cible: a.cible, forms: a.forms, communes: a.communes, debut: a.debut, fin: a.fin, numMin: a.numMin || 0, numMax: a.numMax || 0, avant: !!(a.debut && day_(new Date()) < a.debut) }; }
 function handleListActivities(token) {
   var c = requireRight_(token, 'codes'); if (!c.ok) return c;
   actSheet_();
@@ -1249,11 +1262,15 @@ function handleSaveActivity(token, p) {
   try {
     var ex = null; activitiesRows_().forEach(function (a) { if (p.id && a.id === p.id) ex = a; });
     if (p.id && !ex) return { ok: false, error: 'Activité introuvable.' };
+    // v71 : plage des numéros d'enquêteurs attendus (ex. 1 à 20) ; non transmise = inchangée, vide = pas de plage
+    var nMin = (p.numMin === undefined || p.numMin === null) ? (ex ? ex.numMin : 0) : (parseInt(p.numMin, 10) || 0);
+    var nMax = (p.numMax === undefined || p.numMax === null) ? (ex ? ex.numMax : 0) : (parseInt(p.numMax, 10) || 0);
+    if (nMin || nMax) { if (!(nMin >= 1 && nMax >= nMin && nMax <= 500)) return { ok: false, error: 'Plage de numéros invalide : début à partir de 1, fin supérieure ou égale au début (500 au maximum).' }; }
     var code = ex ? ex.code : '';
     if (!code || p.renew) { do { code = Utilities.getUuid().replace(/-/g, '').slice(0, 8).toUpperCase(); } while (codeEnUsage_(code, 0, '', ex ? ex.row : 0)); }
     var sh = actSheet_(), row = ex ? ex.row : sh.getLastRow() + 1;
     var active = ex ? (ex.active ? 'OUI' : 'NON') : 'OUI';
-    sh.getRange(row, 1, 1, ACT_HEADERS.length).setNumberFormat('@').setValues([[ex ? ex.id : 'A' + Utilities.getUuid().replace(/-/g, '').slice(0, 6).toUpperCase(), name, level, cible, forms.join(','), communes.join(','), debut, fin, code, active, new Date().toISOString()]]);
+    sh.getRange(row, 1, 1, ACT_HEADERS.length).setNumberFormat('@').setValues([[ex ? ex.id : 'A' + Utilities.getUuid().replace(/-/g, '').slice(0, 6).toUpperCase(), name, level, cible, forms.join(','), communes.join(','), debut, fin, code, active, new Date().toISOString(), nMin || '', nMax || '']]);
     return { ok: true, code: code };
   } finally { lock.releaseLock(); }
 }
@@ -1515,7 +1532,7 @@ function hospitalData_(account, sel, periods, am, aObj) {
 // Les factures PDF sont enregistrées directement dans Google Sheets (feuille « FacturesFichiers », découpées en morceaux : aucune autorisation Google Drive n'est nécessaire). Les données (nom, prénom, validation) sont dans
 // les feuilles Enqueteurs, Factures et AttestParams. Seul le compte « admin » peut les lire, les valider et les modifier.
 var ENQ_SHEET_NAME = 'Enqueteurs', FACT_SHEET_NAME = 'Factures', ATT_SHEET_NAME = 'AttestParams';
-var ENQ_HEADERS = ['ID', 'IdActivité', 'Activité', 'Niveau', 'Cible', 'Début', 'Fin', 'Nom', 'Prénom', 'Clé', 'CrééLe', 'Validée', 'ValidéeLe', 'Numéro', 'MoMo'];
+var ENQ_HEADERS = ['ID', 'IdActivité', 'Activité', 'Niveau', 'Cible', 'Début', 'Fin', 'Nom', 'Prénom', 'Clé', 'CrééLe', 'Validée', 'ValidéeLe', 'Numéro', 'MoMo', 'Admis'];
 var ENQ_ID_COL = 'IdEnquêteur', ENQ_NUM_COL = 'N° enquêteur'; // colonnes ajoutées par le serveur aux feuilles de réponses
 var FACT_HEADERS = ['ID', 'IdEnqueteur', 'Fichier', 'FileId', 'Taille', 'AjoutéLe'];
 var ATT_HEADERS = ['IdActivité', 'Libellé', 'Début', 'Fin', 'Année', 'Lieu', 'DateSignature', 'Qualité', 'ModifiéLe'];
@@ -1645,7 +1662,7 @@ function activityForInvoice_(code) {
 }
 function cleanNum_(s) { return String(s || '').replace(/[^A-Za-z0-9\-\/]/g, '').slice(0, 15); }
 function numKey_(s) { var k = String(s || '').toLowerCase().replace(/[^a-z0-9]/g, ''); return /^\d+$/.test(k) ? k.replace(/^0+(?=\d)/, '') : k; } // « 07 » et « 7 » = même numéro
-function enqView_(r) { var v = r.v; return { id: String(v[0]), actId: String(v[1]), nom: String(v[7]), prenom: String(v[8]), numero: String(v[13] || ''), valide: String(v[11]) === 'OUI', momo: String(v[14] || '') }; }
+function enqView_(r) { var v = r.v; return { id: String(v[0]), actId: String(v[1]), nom: String(v[7]), prenom: String(v[8]), numero: String(v[13] || ''), valide: String(v[11]) === 'OUI', momo: String(v[14] || ''), admis: String(v[15] || '') !== 'NON' }; }   // admis : accès aux formulaires accordé par l'administrateur (vide = ancien enquêteur, admis)
 /** Enquêteur inscrit d'une activité, par son identifiant. */
 function enqById_(actId, id) {
   var f = null;
@@ -1665,7 +1682,7 @@ function enqUpsert_(a, nom, prenom, numero) {
     if (String(r.v[9]) === key) byName = r;
   });
   if (byNum) {
-    if (String(byNum.v[9]) !== key) return { ok: false, error: 'Ce numéro d\'enquêteur (' + numero + ') est déjà attribué à ' + String(byNum.v[8]) + ' ' + String(byNum.v[7]) + '. Vérifiez votre numéro, votre nom et votre prénom.' };
+    if (String(byNum.v[9]) !== key) return { ok: false, error: 'Ce numéro d\'enquêteur (' + numero + ') est déjà attribué à une autre personne. Choisissez un autre numéro.' };
     return { ok: true, created: false, row: byNum.row, id: String(byNum.v[0]), nom: String(byNum.v[7]), prenom: String(byNum.v[8]), numero: String(byNum.v[13]) };
   }
   if (byName) {
@@ -1675,7 +1692,7 @@ function enqUpsert_(a, nom, prenom, numero) {
     return { ok: true, created: false, row: byName.row, id: String(byName.v[0]), nom: String(byName.v[7]), prenom: String(byName.v[8]), numero: numero };
   }
   var id = newId_('E');
-  sh.getRange(sh.getLastRow() + 1, 1, 1, ENQ_HEADERS.length).setNumberFormat('@').setValues([[id, a.id, a.name, a.level, a.cible, a.debut, a.fin, nom, prenom, key, new Date().toISOString(), 'NON', '', numero, '']]);
+  sh.getRange(sh.getLastRow() + 1, 1, 1, ENQ_HEADERS.length).setNumberFormat('@').setValues([[id, a.id, a.name, a.level, a.cible, a.debut, a.fin, nom, prenom, key, new Date().toISOString(), 'NON', '', numero, '', 'NON']]);
   return { ok: true, created: true, id: id, nom: nom, prenom: prenom, numero: numero };
 }
 /** Enquêteur déjà inscrit (lecture seule) : numéro + nom + prénom ; pour les anciens enquêteurs sans numéro, nom + prénom. */
@@ -1787,6 +1804,36 @@ function handleMyCounts(d) {
     rejDuree: me ? me.rejDuree : 0, rejInterv: me ? me.rejInterv : 0, rejPlafond: me ? me.rejPlafond : 0,
     quotas: c.quotas, montantCentre: c.mins.montantCentre, modeCentre: !!(c.mins.montantCentre > 0 && Object.keys(c.quotas).length), centres: centresOut, gain: me && me.centresDetail ? me.aPayer : null };
 }
+/** v71 : numéros d'enquêteur de l'activité (plage fixée par l'administrateur) et numéros déjà pris. */
+function handleEnqNumeros(d) {
+  var a = activityForInvoice_(d.code); if (!a) return { ok: false, error: 'ACT_INVALID' };
+  var taken = [];
+  rowsOf_(enqSheet_(), ENQ_HEADERS.length).forEach(function (r) {
+    if (String(r.v[1]) !== a.id) return;
+    var k = numKey_(r.v[13]); if (/^\d+$/.test(k)) taken.push(parseInt(k, 10));
+  });
+  return { ok: true, min: a.numMin || 0, max: a.numMax || 0, taken: taken };
+}
+/** v71 : l'enquêteur inscrit est-il admis par l'administrateur à voir les formulaires ? */
+function handleEnqStatus(d) {
+  var a = activityForInvoice_(d.code); if (!a) return { ok: false, error: 'ACT_INVALID' };
+  var e = d.id ? enqById_(a.id, d.id) : null;
+  return { ok: true, known: !!e, admis: !!(e && e.admis) };
+}
+/** v71 : l'administrateur admet (ou retire l'accès) un ou plusieurs enquêteurs aux formulaires. */
+function handleSetEnqAdmis(token, ids, admis) {
+  var c = requireRight_(token, 'attest'); if (!c.ok) return c;
+  ids = (ids || []).map(String); if (!ids.length) return { ok: false, error: 'Aucun enquêteur sélectionné.' };
+  var lock = LockService.getScriptLock(); lock.waitLock(30000);
+  try {
+    var sh = enqSheet_(), n = 0;
+    rowsOf_(sh, ENQ_HEADERS.length).forEach(function (r) {
+      if (ids.indexOf(String(r.v[0])) < 0) return;
+      sh.getRange(r.row, 16).setNumberFormat('@').setValue(admis ? 'OUI' : 'NON'); n++;
+    });
+    return { ok: true, n: n };
+  } finally { lock.releaseLock(); }
+}
 function handleRegisterEnqueteur(d) {
   var a = activityForInvoice_(d.code); if (!a) return { ok: false, error: 'ACT_INVALID' };
   var nom = fmtNom_(d.nom), prenom = fmtPrenom_(d.prenom), numero = cleanNum_(d.numero);
@@ -1794,6 +1841,10 @@ function handleRegisterEnqueteur(d) {
   if (!numero) return { ok: false, error: 'Indiquez votre numéro d\'enquêteur (lettres, chiffres et tirets).' };
   var lock = LockService.getScriptLock(); lock.waitLock(30000);
   try {
+    if (a.numMin && a.numMax && !enqFind_(a, nom, prenom, numero)) {   // nouveau : le numéro doit être dans la plage fixée par l'administrateur
+      var nn = /^\d+$/.test(numero) ? parseInt(numero, 10) : 0;
+      if (!(nn >= a.numMin && nn <= a.numMax)) return { ok: false, error: 'Choisissez un numéro d\'enquêteur compris entre ' + a.numMin + ' et ' + a.numMax + '.' };
+    }
     var u = enqUpsert_(a, nom, prenom, numero); if (!u.ok) return u;
     var mo = String(d.momo == null ? '' : d.momo).trim();
     if (mo) { var m8 = cleanMomo_(mo); if (!m8) return { ok: false, error: 'Le numéro MTN MoMo doit comporter exactement 8 chiffres (sans le 01).' }; enqSetMomo_(a.id, u.id, m8); }
@@ -1901,7 +1952,7 @@ function handleListEnqueteurs(token) {
                     : { id: aid, name: String(v[2]), level: String(v[3]), cible: String(v[4]), debut: day_(v[5]), fin: day_(v[6]), active: false, supprimee: true };
       acts[aid].params = params[aid] || null; acts[aid].paramsF = paramsF[aid] || {};
     }
-    enq.push({ id: String(v[0]), actId: aid, nom: String(v[7]), prenom: String(v[8]), numero: String(v[13] || ''), created: String(v[10]), valide: String(v[11]) === 'OUI', valideLe: String(v[12] || ''), fonction: fonc[String(v[0])] || attFonctionDefault_(v[13]), factures: (fm[String(v[0])] || []) });
+    enq.push({ id: String(v[0]), actId: aid, nom: String(v[7]), prenom: String(v[8]), numero: String(v[13] || ''), created: String(v[10]), valide: String(v[11]) === 'OUI', valideLe: String(v[12] || ''), fonction: fonc[String(v[0])] || attFonctionDefault_(v[13]), admis: String(v[15] || '') !== 'NON', factures: (fm[String(v[0])] || []) });
   });
   var list = Object.keys(acts).map(function (k) { return acts[k]; });
   // les activités encore ouvertes sans enquêteur sont aussi proposées (pour régler leurs paramètres à l'avance)

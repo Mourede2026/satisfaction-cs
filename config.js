@@ -216,12 +216,17 @@ function callApi(action, data, password) {
   window.qrExit = function () { clearQr(level); location.replace(to("&expired=1")); };
   if (!getQr(level)) { location.replace(to()); return; }
   // Première connexion dans une activité : l'enquêteur renseigne d'abord nom, prénom et numéro d'enquêteur
-  var skipEnq = false; try { skipEnq = !!sessionStorage.getItem("enq_skip_" + level); } catch (x) {}
-  if (getActivity(level) && !getEnq(level) && !skipEnq) { location.replace("Enqueteur.html?level=" + level + "&next=" + encodeURIComponent(here)); return; }
+  // v71 : inscription (page Facture et attestation) puis admission par l'administrateur avant d'ouvrir un formulaire
+  var _e0 = getEnq(level);
+  if (getActivity(level) && !(_e0 && _e0.admis)) { location.replace("Facture.html"); return; }
   function verify() {
     if (!navigator.onLine) return;
     callApi("checkQr", { token: getQr(level), level: level }).then(function (r) {
       if (r && r.ok && !r.valid) window.qrExit();
+    }).catch(function () {});
+    var en = getEnq(level);   // admission retirée (ou enquêteur supprimé) : retour à la page Facture et attestation
+    if (en && getActivity(level)) callApi("enqStatus", { code: getQr(level), id: en.id }).then(function (r) {
+      if (r && r.ok && !(r.known && r.admis)) { en.admis = false; setEnq(level, en); location.replace("Facture.html"); }
     }).catch(function () {});
   }
   verify();
@@ -241,7 +246,7 @@ document.addEventListener("click", function (e) {
   var b = e.target && e.target.closest ? e.target.closest("#submitBtn") : null; if (!b) return;
   var lv = pageLevel(), a = getActivity(lv), msg = "";
   if (actNotStarted(a)) msg = "⏳ L'activité commence le " + frDate(a.debut) + " : vous pouvez consulter le formulaire, mais l'enregistrement des réponses ne sera possible qu'à partir de cette date.";
-  else if (a && !getEnq(lv)) msg = "👤 Terminez d'abord votre inscription d'enquêteur pour enregistrer des réponses.";
+  else if (a && !(getEnq(lv) && getEnq(lv).admis)) msg = "👤 Votre inscription doit d'abord être validée par l'administrateur (page Facture et attestation).";
   if (!msg) return;
   e.preventDefault(); e.stopImmediatePropagation();
   var g = document.getElementById("actGate");
