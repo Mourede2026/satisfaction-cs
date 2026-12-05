@@ -1544,7 +1544,7 @@ function attParamsForFonction_(base, pf, fonction) {
   var o = {}; Object.keys(base).forEach(function (k) { o[k] = base[k]; });
   if (fonction === 'enqueteur') return o;
   var x = (pf || {})[fonction] || {};
-  o.qualite = x.qualite || '';          // vide = intitulé par défaut de la fonction (côté page)
+  o.qualite = '';                       // intitulé imposé par la fonction (superviseur / coordonnateur), non modifiable
   if (x.debut) o.debut = x.debut; if (x.fin) o.fin = x.fin;
   return o;
 }
@@ -1973,7 +1973,7 @@ function handleSaveAttestParams(token, p) {
   if ((debut && !rx.test(debut)) || (fin && !rx.test(fin)) || (ds && !rx.test(ds))) return { ok: false, error: 'Date invalide.' };
   if (debut && fin && fin < debut) return { ok: false, error: 'La date de fin précède la date de début.' };
   if (annee && !/^\d{4}$/.test(annee)) return { ok: false, error: 'Année invalide.' };
-  var row = [id, cleanName_(p.libelle).slice(0, 80), debut, fin, annee, cleanName_(p.lieu).slice(0, 60), ds, cleanName_(p.qualite).slice(0, 60), new Date().toISOString()];
+  var row = [id, cleanName_(p.libelle).slice(0, 80), debut, fin, annee, cleanName_(p.lieu).slice(0, 60), ds, '', new Date().toISOString()];
   var lock = LockService.getScriptLock(); lock.waitLock(30000);
   try {
     var sh = tsheet_(ATT_SHEET_NAME, ATT_HEADERS), ex = rowsOf_(sh, ATT_HEADERS.length).filter(function (r) { return String(r.v[0]) === id; })[0];
@@ -2008,7 +2008,7 @@ function handleSaveAttestParamsF(token, p) {
     var f = ATT_FONCTIONS[i], x = items[f] || {}, d = String(x.debut || ''), e = String(x.fin || '');
     if ((d && !rx.test(d)) || (e && !rx.test(e))) return { ok: false, error: 'Date invalide.' };
     if (d && e && e < d) return { ok: false, error: 'La date de fin précède la date de début (' + f + ').' };
-    rows.push([id, f, d, e, cleanName_(x.qualite).slice(0, 80), new Date().toISOString()]);
+    rows.push([id, f, d, e, '', new Date().toISOString()]);   // intitulé non modifiable : rien n'est stocké
   }
   var lock = LockService.getScriptLock(); lock.waitLock(30000);
   try {

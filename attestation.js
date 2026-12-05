@@ -100,7 +100,7 @@
       cx.font = GEORGE(sz, true); while (cx.measureText(full).width > 640 && sz > 12) { sz -= 1; cx.font = GEORGE(sz, true); }
       cx.textAlign = 'center'; cx.fillStyle = '#142A5A'; cx.fillText(full, PW / 2, 179.8);
       cx.fillStyle = '#000'; cx.font = NARROW(13); cx.fillText('a effectivement participé en tant que', PW / 2, 206.8);
-      var FN = FONCTIONS[fonctionOf(d)], q = String(d.qualite || FN.qualite), qs = 20;
+      var FN = FONCTIONS[fonctionOf(d)], q = FN.qualite, qs = 20; // intitulé imposé selon la fonction (enquêteur, superviseur, coordonnateur), non modifiable
       cx.font = GEORGE(qs, true); while (cx.measureText(q).width > 640 && qs > 12) { qs -= 1; cx.font = GEORGE(qs, true); }
       cx.fillStyle = '#142A5A'; cx.fillText(q, PW / 2, 240.6);
       // corps
