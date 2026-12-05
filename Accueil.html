@@ -15,21 +15,22 @@
  .hero{position:relative;overflow:hidden;text-align:center;color:#fff;padding:42px 18px 34px;background:radial-gradient(circle at 50% 18%,#1d6fb5 0,var(--brand) 38%,var(--deep) 100%)}
  .hero:before,.hero:after{content:"";position:absolute;border-radius:50%;background:rgba(255,255,255,.05)}
  .hero:before{width:380px;height:380px;left:-140px;top:-150px}.hero:after{width:300px;height:300px;right:-110px;bottom:-130px}
- .logo-wrap{position:relative;display:inline-block;width:min(58vw,230px);min-height:90px;animation:sway 5.5s ease-in-out infinite}
+ .logo-wrap{position:relative;display:inline-block;width:min(58vw,230px);min-height:90px}
  .logo-wrap img{display:block;width:100%;height:auto;background:none;animation:glow 2.6s ease-in-out infinite}
  .shine{position:absolute;inset:0;pointer-events:none;background:linear-gradient(105deg,transparent 38%,rgba(255,255,255,.95) 50%,transparent 62%);background-size:260% 100%;background-repeat:no-repeat;-webkit-mask-repeat:no-repeat;mask-repeat:no-repeat;-webkit-mask-position:center;mask-position:center;-webkit-mask-size:100% 100%;mask-size:100% 100%;animation:shine 3s linear infinite;mix-blend-mode:screen}
  .sp{position:absolute;color:#fff;font-style:normal;text-shadow:0 0 8px var(--gold),0 0 16px var(--gold);opacity:0;animation:twinkle 2.6s ease-in-out infinite;pointer-events:none}
  .sp.a{left:-4%;top:8%;font-size:1.1rem}.sp.b{right:-2%;top:22%;font-size:.9rem;animation-delay:.8s}.sp.c{left:10%;bottom:2%;font-size:.8rem;animation-delay:1.5s}.sp.d{right:12%;bottom:-2%;font-size:1.2rem;animation-delay:2.1s}
  .ph{width:130px;height:130px;margin:0 auto;border-radius:50%;border:3px dashed rgba(255,255,255,.55);display:flex;align-items:center;justify-content:center;font-size:2.6rem;font-weight:700;letter-spacing:2px}
  .brandtxt{position:relative;display:block;width:min(86vw,420px);margin:14px auto 0;padding:8px 14px;border-radius:14px;background:#fff;box-shadow:0 4px 16px rgba(0,0,0,.25);overflow:hidden}
- .brandtxt img{display:block;width:100%;height:auto}
+ .brandtxt img{display:block;width:100%;height:auto;animation:wipe 6s ease-in-out infinite}
+ @keyframes wipe{0%{clip-path:inset(0 100% 0 0)}35%,85%{clip-path:inset(0 0 0 0)}100%{clip-path:inset(0 0 0 0);opacity:0}}
  .brandtxt:after{content:"";position:absolute;inset:0;background:linear-gradient(105deg,transparent 38%,rgba(242,193,78,.55) 50%,transparent 62%);background-size:260% 100%;background-repeat:no-repeat;animation:shine 3.4s linear infinite}
  .track .msg{height:auto;width:auto;flex:none;background:none;box-shadow:none;padding:0 26px;color:#d6e6f5;font-size:1rem;white-space:nowrap;cursor:default;display:block;border-radius:0}
  .track .msg:after{content:"✦";margin-left:52px;color:var(--gold)}
  .appicon{width:46px;height:46px;border-radius:12px;vertical-align:middle;margin-right:10px;box-shadow:0 1px 4px rgba(0,0,0,.2)}
  .ph[hidden]{display:none}
  @keyframes sway{0%,100%{transform:translateX(-16px) rotate(-3deg)}50%{transform:translateX(16px) rotate(3deg)}}
- @keyframes glow{0%,100%{filter:drop-shadow(0 0 4px rgba(242,193,78,.35)) brightness(1)}50%{filter:drop-shadow(0 0 18px rgba(242,193,78,.95)) brightness(1.18)}}
+ @keyframes glow{0%,100%{filter:drop-shadow(0 0 3px rgba(242,193,78,.25)) brightness(1)}50%{filter:drop-shadow(0 0 12px rgba(242,193,78,.7)) brightness(1.12)}}
  @keyframes shine{0%{background-position:160% 0}100%{background-position:-60% 0}}
  @keyframes twinkle{0%,100%{opacity:0;transform:scale(.4) rotate(0)}50%{opacity:1;transform:scale(1.15) rotate(25deg)}}
  h1{margin:18px 0 6px;font-size:clamp(1.5rem,6vw,2.4rem);min-height:1.3em;letter-spacing:.5px}
@@ -42,7 +43,7 @@
  .band{background:#0a2f50;padding:14px 0;overflow:hidden}
  .marquee{overflow:hidden;width:100%}
  .track{display:flex;gap:12px;width:max-content;animation:scroll var(--dur,30s) linear infinite}
- .marquee:hover .track,.marquee:active .track{animation-play-state:paused}
+ .band.txt{padding:10px 0;border-top:1px solid rgba(255,255,255,.12)}
  .track img:not(.msg),.track .tile{height:150px;width:225px;object-fit:cover;border-radius:12px;flex:none;background:#14507f;cursor:zoom-in;box-shadow:0 2px 8px rgba(0,0,0,.35)}
  .track .tile{display:flex;align-items:center;justify-content:center;color:#9cc3e6;font-size:.8rem;text-align:center;padding:12px;cursor:default}
  @keyframes scroll{to{transform:translateX(-50%)}}
@@ -67,7 +68,7 @@
  .copy a{color:#9cc3e6;text-decoration:none}
  .lb{position:fixed;inset:0;background:rgba(0,0,0,.88);display:flex;align-items:center;justify-content:center;z-index:50;padding:14px}
  .lb[hidden]{display:none}.lb img{max-width:100%;max-height:100%;border-radius:10px}
- @media (prefers-reduced-motion:reduce){.brandtxt:after{animation:none}.logo-wrap,.logo-wrap img,.shine,.sp,.track,.cur{animation:none}.sp{opacity:0}}
+ @media (prefers-reduced-motion:reduce){.brandtxt:after,.brandtxt img{animation:none}.logo-wrap,.logo-wrap img,.shine,.sp,.track,.cur{animation:none}.sp{opacity:0}}
 </style>
 </head>
 <body>
@@ -76,14 +77,13 @@
   <div class="ph" id="ph" hidden>ETS</div>
   <img id="logo" src="logo-diamond.png" alt="Logo de l'établissement">
   <div class="shine" id="shine" style="-webkit-mask-image:url(logo-diamond.png);mask-image:url(logo-diamond.png)"></div>
-  <i class="sp a">✦</i><i class="sp b">✦</i><i class="sp c">✦</i><i class="sp d">✦</i>
- </div>
+  </div>
  <div class="brandtxt"><img src="logo-text.png" alt="Ets MOUREDE &amp; ASSOCIES"></div>
- <h1><span id="typed"></span><span class="cur"></span></h1>
  <p id="slogan"></p>
  <div class="cta"><a class="btn" href="index.html?hub=1">Accéder aux enquêtes</a><a class="btn ghost" href="#app">Découvrir l'application</a></div>
 </section>
 <div class="band"><div class="marquee"><div class="track" id="track"></div></div></div>
+<div class="band txt"><div class="marquee"><div class="track" id="track2"></div></div></div>
 <main>
  <section class="card" id="about"><h2>Notre établissement</h2><p id="presentation"></p></section>
  <section class="card" id="app"><h2><img class="appicon" src="zone-icon-192.png" alt="">L'application</h2><p class="hint">Touchez une rubrique pour en savoir plus.</p><div id="sections"></div></section>
@@ -148,20 +148,9 @@
    im.src=f;
   })();
  }
- function typeLoop(text){
-  clearTimeout(typedTimer);var el=$('typed');
-  if(matchMedia('(prefers-reduced-motion: reduce)').matches){el.textContent=text;return;}
-  var i=0,dir=1,wait=0;
-  (function tick(){
-   if(wait>0){wait--;typedTimer=setTimeout(tick,60);return;}
-   i+=dir;el.textContent=text.slice(0,i);
-   if(i>=text.length){dir=-1;wait=34;}else if(i<=0){dir=1;wait=8;}
-   typedTimer=setTimeout(tick,dir>0?110:50);
-  })();
- }
  function render(c){
   cfg=c||DEF;var t=cfg.titre||DEF.titre;
-  document.title=t;$('copyName').textContent=t;typeLoop(t);
+  document.title=t;$('copyName').textContent=t;
   $('slogan').textContent=cfg.slogan||'';$('slogan').hidden=!cfg.slogan;
   var pr=$('presentation');pr.textContent=cfg.presentation||"Présentation de l'établissement à renseigner par l'administrateur (menu Gérer l'accueil).";
   if(!cfg.presentation)pr.className='hint';else pr.className='';
@@ -174,7 +163,7 @@
  function b64src(r){return 'data:'+r.mime+';base64,'+r.b64;}
  function buildMarquee(imgs){
   var tr=$('track');tr.innerHTML='';
-  if(!imgs.length){var MS=['Votre avis compte pour améliorer les soins de santé','Enquêtes de satisfaction des usagers, du personnel soignant et des COGECS','Collecte sur le terrain, même sans connexion','Merci de votre participation'];[0,1].forEach(function(){MS.forEach(function(m){var t=document.createElement('div');t.className='msg';t.textContent=m;tr.appendChild(t);});});tr.style.setProperty('--dur','40s');return;}
+  if(!imgs.length){for(var k=0;k<8;k++){var t=document.createElement('div');t.className='tile';t.textContent=k===0?"Ajoutez des images depuis « Gérer l'accueil »":'';tr.appendChild(t);}tr.style.setProperty('--dur','40s');return;}
   var copies={},reps=Math.max(1,Math.ceil(8/imgs.length)),list=[];
   for(var r=0;r<reps;r++)imgs.forEach(function(m){list.push(m);});
   [0,1].forEach(function(){list.forEach(function(m){var im=document.createElement('img');im.alt='';im.style.opacity='.35';im.addEventListener('click',function(){if(im.src){$('lbImg').src=im.src;$('lb').hidden=false;}});(copies[m.id]=copies[m.id]||[]).push(im);tr.appendChild(im);});});
@@ -182,6 +171,7 @@
   var q=imgs.slice();
   (function next(){var m=q.shift();if(!m)return;api('accueilMedia',{id:m.id}).then(function(r){var s=b64src(r);copies[m.id].forEach(function(im){im.src=s;im.style.opacity='1';});}).catch(function(){}).then(next);})();
  }
+ (function(){var MS=['Votre avis compte pour améliorer les soins de santé','Enquêtes de satisfaction des usagers, du personnel soignant et des COGECS','Collecte sur le terrain, même sans connexion','Merci de votre participation'],tr=$('track2');[0,1].forEach(function(){MS.forEach(function(m){var t=document.createElement('div');t.className='msg';t.textContent=m;tr.appendChild(t);});});tr.style.setProperty('--dur','40s');})();
  function fmt(n){return n>1048576?(n/1048576).toFixed(1)+' Mo':Math.max(1,Math.round(n/1024))+' Ko';}
  function buildDocs(docs){
   var s=$('docs');s.hidden=!docs.length;var box=$('docList');box.innerHTML='';

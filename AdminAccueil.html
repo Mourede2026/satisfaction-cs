@@ -71,7 +71,6 @@
 
   <div class="box">
    <h2>📝 Textes de l'accueil</h2>
-   <label>Titre (animé en boucle)</label><input id="c-titre" maxlength="80" placeholder="ETS Moureux et associé">
    <label>Slogan (facultatif)</label><input id="c-slogan" maxlength="160">
    <label>Présentation de l'établissement</label><textarea id="c-pres" maxlength="3000" placeholder="Qui sommes-nous, nos missions, nos domaines d'intervention…"></textarea>
    <h2 style="margin-top:18px">📱 Rubriques « L'application »</h2>
@@ -130,7 +129,7 @@
   api('accueilGet').then(function(r){state=r;fillCfg(r.config||{});drawMedias();}).catch(function(e){err(e.message);});
  }
  function fillCfg(c){
-  $('c-titre').value=c.titre||'';$('c-slogan').value=c.slogan||'';$('c-pres').value=c.presentation||'';
+  $('c-slogan').value=c.slogan||'';$('c-pres').value=c.presentation||'';
   $('secs').innerHTML='';(c.sections||[]).forEach(function(s){addSec(s.t,s.x);});
   $('legal').innerHTML='';
   var L=(c.legal&&c.legal.length)?c.legal:[{k:"N° d'enregistrement (RCCM)",v:''},{k:'IFU',v:''},{k:'Adresse',v:''},{k:'Téléphone',v:''},{k:'E-mail',v:''}];
@@ -147,7 +146,7 @@
   d.querySelector('button').onclick=function(){d.remove();};$('legal').appendChild(d);
  }
  function saveCfg(){
-  var cfg={titre:$('c-titre').value,slogan:$('c-slogan').value,presentation:$('c-pres').value,sections:[],legal:[]};
+  var cfg={titre:'',slogan:$('c-slogan').value,presentation:$('c-pres').value,sections:[],legal:[]};
   document.querySelectorAll('#secs .pair').forEach(function(d){cfg.sections.push({t:d.querySelector('.st').value,x:d.querySelector('.sx').value});});
   document.querySelectorAll('#legal .pair').forEach(function(d){cfg.legal.push({k:d.querySelector('.lk').value,v:d.querySelector('.lv').value});});
   api('accueilSave',{config:cfg}).then(function(){toast('Textes enregistrés.');try{localStorage.removeItem('acc_cache');}catch(e){}}).catch(function(e){err(e.message);});
