@@ -28,7 +28,11 @@
  .track .msg{height:auto;width:auto;flex:none;background:none;box-shadow:none;padding:0 26px;color:#d6e6f5;font-size:1rem;white-space:nowrap;cursor:default;display:block;border-radius:0}
  .track .msg:after{content:"✦";margin-left:52px;color:var(--gold)}
  .appicon{width:46px;height:46px;border-radius:12px;vertical-align:middle;margin-right:10px;box-shadow:0 1px 4px rgba(0,0,0,.2)}
- .ph[hidden]{display:none}
+ .ph[hidden],.logo-wrap img[hidden],.cubes[hidden]{display:none}
+ .cubes{position:relative;width:100%;aspect-ratio:205/230}
+ .cubes img{position:absolute;inset:0;width:100%;height:100%;opacity:0;animation:pop .6s cubic-bezier(.2,1.4,.4,1) both,flash 3.6s ease-in-out infinite}
+ @keyframes pop{from{opacity:0;transform:scale(.4) translateY(-14px)}to{opacity:1;transform:none}}
+ @keyframes flash{0%,70%,100%{filter:none}80%{filter:brightness(2.4) saturate(.6) drop-shadow(0 0 10px rgba(255,236,170,.95))}}
  @keyframes sway{0%,100%{transform:translateX(-16px) rotate(-3deg)}50%{transform:translateX(16px) rotate(3deg)}}
  @keyframes glow{0%,100%{filter:drop-shadow(0 0 3px rgba(242,193,78,.25)) brightness(1)}50%{filter:drop-shadow(0 0 12px rgba(242,193,78,.7)) brightness(1.12)}}
  @keyframes shine{0%{background-position:160% 0}100%{background-position:-60% 0}}
@@ -68,15 +72,16 @@
  .copy a{color:#9cc3e6;text-decoration:none}
  .lb{position:fixed;inset:0;background:rgba(0,0,0,.88);display:flex;align-items:center;justify-content:center;z-index:50;padding:14px}
  .lb[hidden]{display:none}.lb img{max-width:100%;max-height:100%;border-radius:10px}
- @media (prefers-reduced-motion:reduce){.brandtxt:after,.brandtxt img{animation:none}.logo-wrap,.logo-wrap img,.shine,.sp,.track,.cur{animation:none}.sp{opacity:0}}
+ @media (prefers-reduced-motion:reduce){.cubes img{animation:none;opacity:1}.brandtxt:after,.brandtxt img{animation:none}.logo-wrap,.logo-wrap img,.shine,.sp,.track,.cur{animation:none}.sp{opacity:0}}
 </style>
 </head>
 <body>
 <section class="hero">
  <div class="logo-wrap" id="logoWrap">
   <div class="ph" id="ph" hidden>ETS</div>
-  <img id="logo" src="logo-diamond.png" alt="Logo de l'établissement">
-  <div class="shine" id="shine" style="-webkit-mask-image:url(logo-diamond.png);mask-image:url(logo-diamond.png)"></div>
+  <div class="cubes" id="cubes" role="img" aria-label="Logo"></div>
+  <img id="logo" alt="Logo de l'établissement" hidden>
+  <div class="shine" id="shine" hidden></div>
   </div>
  <div class="brandtxt"><img src="logo-text.png" alt="Ets MOUREDE &amp; ASSOCIES"></div>
  <p id="slogan"></p>
@@ -109,12 +114,12 @@
  function api(a,d){return callApi(a,d||{}).then(function(r){if(!r||!r.ok)throw new Error(r&&r.error||'Erreur');return r;});}
  function setLogo(src){
   if(!src)return;
-  var im=$('logo');im.src=src;im.hidden=false;$('ph').hidden=true;
+  var im=$('logo');im.src=src;im.hidden=false;$('ph').hidden=true;$('cubes').hidden=true;
   var sh=$('shine');sh.hidden=false;sh.style.webkitMaskImage=sh.style.maskImage='url("'+src+'")';
  }
  /* Logo par défaut : celui qui est déjà dans l'application (fichier du site), arrière-plan uni retiré automatiquement.
     Utilisé tant que l'administrateur n'a pas importé un autre logo dans « Gérer l'accueil ». */
- var LOGO_FILES=['logo-diamond.png'],srvLogo=false;
+ var LOGO_FILES=[],srvLogo=false;
  function removeBg(ctx,w,h,tol){
   var im=ctx.getImageData(0,0,w,h),d=im.data,N=w*h;
   var corners=[0,w-1,(h-1)*w,N-1],r=0,g=0,b=0,n=0;
@@ -185,6 +190,7 @@
    l.appendChild(b);l.appendChild(sm);d.appendChild(l);d.appendChild(bt);box.appendChild(d);
   });
  }
+ (function(){var box=$('cubes');for(var k=1;k<=12;k++){var im=new Image(),n=(k<10?'0':'')+k;im.src='losange/c'+n+'.png';im.alt='';im.style.animationDelay=((k-1)*0.16)+'s,'+(1.9+(k-1)*0.14)+'s';box.appendChild(im);}})();
  $('yr').textContent=new Date().getFullYear();
  // 1) affichage immédiat depuis le cache local, 2) mise à jour depuis le serveur
  var cache=null;try{cache=JSON.parse(localStorage.getItem('acc_cache')||'null');}catch(e){}
@@ -196,7 +202,7 @@ if(cache&&cache.logo){setLogo(cache.logo);srvLogo=true;}else defaultLogo(functio
   buildMarquee(meds.filter(function(m){return m.type==='image';}));
   buildDocs(meds.filter(function(m){return m.type==='doc';}));
   var keep={config:r.config,logoId:logo?logo.id:'',logo:(cache&&logo&&cache.logoId===logo.id)?cache.logo:''};
-  if(!logo){try{localStorage.setItem('acc_cache',JSON.stringify(keep));}catch(e){}srvLogo=false;defaultLogo(setLogo);return;}
+  if(!logo){try{localStorage.setItem('acc_cache',JSON.stringify(keep));}catch(e){}srvLogo=false;$('logo').hidden=true;$('shine').hidden=true;$('cubes').hidden=false;return;}
   if(keep.logo){try{localStorage.setItem('acc_cache',JSON.stringify(keep));}catch(e){}return;}
   api('accueilMedia',{id:logo.id}).then(function(m){var s=b64src(m);srvLogo=true;setLogo(s);keep.logo=s;try{localStorage.setItem('acc_cache',JSON.stringify(keep));}catch(e){}});
  }).catch(function(){buildMarquee([]);});
