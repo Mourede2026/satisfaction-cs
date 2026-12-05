@@ -21,6 +21,13 @@
  .sp{position:absolute;color:#fff;font-style:normal;text-shadow:0 0 8px var(--gold),0 0 16px var(--gold);opacity:0;animation:twinkle 2.6s ease-in-out infinite;pointer-events:none}
  .sp.a{left:-4%;top:8%;font-size:1.1rem}.sp.b{right:-2%;top:22%;font-size:.9rem;animation-delay:.8s}.sp.c{left:10%;bottom:2%;font-size:.8rem;animation-delay:1.5s}.sp.d{right:12%;bottom:-2%;font-size:1.2rem;animation-delay:2.1s}
  .ph{width:130px;height:130px;margin:0 auto;border-radius:50%;border:3px dashed rgba(255,255,255,.55);display:flex;align-items:center;justify-content:center;font-size:2.6rem;font-weight:700;letter-spacing:2px}
+ .brandtxt{position:relative;display:block;width:min(86vw,420px);margin:14px auto 0;padding:8px 14px;border-radius:14px;background:#fff;box-shadow:0 4px 16px rgba(0,0,0,.25);overflow:hidden}
+ .brandtxt img{display:block;width:100%;height:auto}
+ .brandtxt:after{content:"";position:absolute;inset:0;background:linear-gradient(105deg,transparent 38%,rgba(242,193,78,.55) 50%,transparent 62%);background-size:260% 100%;background-repeat:no-repeat;animation:shine 3.4s linear infinite}
+ .track .msg{height:auto;width:auto;flex:none;background:none;box-shadow:none;padding:0 26px;color:#d6e6f5;font-size:1rem;white-space:nowrap;cursor:default;display:block;border-radius:0}
+ .track .msg:after{content:"✦";margin-left:52px;color:var(--gold)}
+ .appicon{width:46px;height:46px;border-radius:12px;vertical-align:middle;margin-right:10px;box-shadow:0 1px 4px rgba(0,0,0,.2)}
+ .ph[hidden]{display:none}
  @keyframes sway{0%,100%{transform:translateX(-16px) rotate(-3deg)}50%{transform:translateX(16px) rotate(3deg)}}
  @keyframes glow{0%,100%{filter:drop-shadow(0 0 4px rgba(242,193,78,.35)) brightness(1)}50%{filter:drop-shadow(0 0 18px rgba(242,193,78,.95)) brightness(1.18)}}
  @keyframes shine{0%{background-position:160% 0}100%{background-position:-60% 0}}
@@ -36,7 +43,7 @@
  .marquee{overflow:hidden;width:100%}
  .track{display:flex;gap:12px;width:max-content;animation:scroll var(--dur,30s) linear infinite}
  .marquee:hover .track,.marquee:active .track{animation-play-state:paused}
- .track img,.track .tile{height:150px;width:225px;object-fit:cover;border-radius:12px;flex:none;background:#14507f;cursor:zoom-in;box-shadow:0 2px 8px rgba(0,0,0,.35)}
+ .track img:not(.msg),.track .tile{height:150px;width:225px;object-fit:cover;border-radius:12px;flex:none;background:#14507f;cursor:zoom-in;box-shadow:0 2px 8px rgba(0,0,0,.35)}
  .track .tile{display:flex;align-items:center;justify-content:center;color:#9cc3e6;font-size:.8rem;text-align:center;padding:12px;cursor:default}
  @keyframes scroll{to{transform:translateX(-50%)}}
  main{width:100%;max-width:880px;margin:0 auto;padding:18px 16px}
@@ -60,17 +67,18 @@
  .copy a{color:#9cc3e6;text-decoration:none}
  .lb{position:fixed;inset:0;background:rgba(0,0,0,.88);display:flex;align-items:center;justify-content:center;z-index:50;padding:14px}
  .lb[hidden]{display:none}.lb img{max-width:100%;max-height:100%;border-radius:10px}
- @media (prefers-reduced-motion:reduce){.logo-wrap,.logo-wrap img,.shine,.sp,.track,.cur{animation:none}.sp{opacity:0}}
+ @media (prefers-reduced-motion:reduce){.brandtxt:after{animation:none}.logo-wrap,.logo-wrap img,.shine,.sp,.track,.cur{animation:none}.sp{opacity:0}}
 </style>
 </head>
 <body>
 <section class="hero">
  <div class="logo-wrap" id="logoWrap">
-  <div class="ph" id="ph">ETS</div>
-  <img id="logo" alt="Logo de l'établissement" hidden>
-  <div class="shine" id="shine" hidden></div>
+  <div class="ph" id="ph" hidden>ETS</div>
+  <img id="logo" src="logo-diamond.png" alt="Logo de l'établissement">
+  <div class="shine" id="shine" style="-webkit-mask-image:url(logo-diamond.png);mask-image:url(logo-diamond.png)"></div>
   <i class="sp a">✦</i><i class="sp b">✦</i><i class="sp c">✦</i><i class="sp d">✦</i>
  </div>
+ <div class="brandtxt"><img src="logo-text.png" alt="Ets MOUREDE &amp; ASSOCIES"></div>
  <h1><span id="typed"></span><span class="cur"></span></h1>
  <p id="slogan"></p>
  <div class="cta"><a class="btn" href="index.html?hub=1">Accéder aux enquêtes</a><a class="btn ghost" href="#app">Découvrir l'application</a></div>
@@ -78,7 +86,7 @@
 <div class="band"><div class="marquee"><div class="track" id="track"></div></div></div>
 <main>
  <section class="card" id="about"><h2>Notre établissement</h2><p id="presentation"></p></section>
- <section class="card" id="app"><h2>L'application</h2><p class="hint">Touchez une rubrique pour en savoir plus.</p><div id="sections"></div></section>
+ <section class="card" id="app"><h2><img class="appicon" src="zone-icon-192.png" alt="">L'application</h2><p class="hint">Touchez une rubrique pour en savoir plus.</p><div id="sections"></div></section>
  <section class="card" id="docs" hidden><h2>Documents</h2><p class="hint">Touchez « Télécharger » pour récupérer un document.</p><div id="docList"></div></section>
 </main>
 <footer>
@@ -106,7 +114,7 @@
  }
  /* Logo par défaut : celui qui est déjà dans l'application (fichier du site), arrière-plan uni retiré automatiquement.
     Utilisé tant que l'administrateur n'a pas importé un autre logo dans « Gérer l'accueil ». */
- var LOGO_FILES=['att/logo.png','inv/mourede.png','icon-512.png'],srvLogo=false;
+ var LOGO_FILES=['logo-diamond.png'],srvLogo=false;
  function removeBg(ctx,w,h,tol){
   var im=ctx.getImageData(0,0,w,h),d=im.data,N=w*h;
   var corners=[0,w-1,(h-1)*w,N-1],r=0,g=0,b=0,n=0;
@@ -134,7 +142,7 @@
    im.onerror=next;
    im.onload=function(){
     var max=480,sc=Math.min(1,max/Math.max(im.naturalWidth,im.naturalHeight)),w=Math.max(1,Math.round(im.naturalWidth*sc)),h=Math.max(1,Math.round(im.naturalHeight*sc));
-    try{var c=document.createElement('canvas');c.width=w;c.height=h;var x=c.getContext('2d');x.drawImage(im,0,0,w,h);removeBg(x,w,h,40);done(c.toDataURL('image/png'));}
+    try{var c=document.createElement('canvas');c.width=w;c.height=h;var x=c.getContext('2d');x.drawImage(im,0,0,w,h);done(c.toDataURL('image/png'));}
     catch(e){done(f);}
    };
    im.src=f;
@@ -166,7 +174,7 @@
  function b64src(r){return 'data:'+r.mime+';base64,'+r.b64;}
  function buildMarquee(imgs){
   var tr=$('track');tr.innerHTML='';
-  if(!imgs.length){for(var k=0;k<8;k++){var t=document.createElement('div');t.className='tile';t.textContent=k===0?"Ajoutez des images depuis « Gérer l'accueil »":'';tr.appendChild(t);}tr.style.setProperty('--dur','40s');return;}
+  if(!imgs.length){var MS=['Votre avis compte pour améliorer les soins de santé','Enquêtes de satisfaction des usagers, du personnel soignant et des COGECS','Collecte sur le terrain, même sans connexion','Merci de votre participation'];[0,1].forEach(function(){MS.forEach(function(m){var t=document.createElement('div');t.className='msg';t.textContent=m;tr.appendChild(t);});});tr.style.setProperty('--dur','40s');return;}
   var copies={},reps=Math.max(1,Math.ceil(8/imgs.length)),list=[];
   for(var r=0;r<reps;r++)imgs.forEach(function(m){list.push(m);});
   [0,1].forEach(function(){list.forEach(function(m){var im=document.createElement('img');im.alt='';im.style.opacity='.35';im.addEventListener('click',function(){if(im.src){$('lbImg').src=im.src;$('lb').hidden=false;}});(copies[m.id]=copies[m.id]||[]).push(im);tr.appendChild(im);});});
@@ -198,7 +206,7 @@ if(cache&&cache.logo){setLogo(cache.logo);srvLogo=true;}else defaultLogo(functio
   buildMarquee(meds.filter(function(m){return m.type==='image';}));
   buildDocs(meds.filter(function(m){return m.type==='doc';}));
   var keep={config:r.config,logoId:logo?logo.id:'',logo:(cache&&logo&&cache.logoId===logo.id)?cache.logo:''};
-  if(!logo){try{localStorage.setItem('acc_cache',JSON.stringify(keep));}catch(e){}$('logo').hidden=true;$('shine').hidden=true;$('ph').hidden=false;srvLogo=false;defaultLogo(setLogo);return;}
+  if(!logo){try{localStorage.setItem('acc_cache',JSON.stringify(keep));}catch(e){}srvLogo=false;defaultLogo(setLogo);return;}
   if(keep.logo){try{localStorage.setItem('acc_cache',JSON.stringify(keep));}catch(e){}return;}
   api('accueilMedia',{id:logo.id}).then(function(m){var s=b64src(m);srvLogo=true;setLogo(s);keep.logo=s;try{localStorage.setItem('acc_cache',JSON.stringify(keep));}catch(e){}});
  }).catch(function(){buildMarquee([]);});
