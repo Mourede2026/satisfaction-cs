@@ -97,7 +97,7 @@
     <button class="alt" id="shBtn" onclick="exportPng(true)" style="display:none">📤 Partager l'image</button>
    </div>
   </div>
-  <div class="tabs" id="tabs"><button id="t-suivi" class="on" onclick="tab('suivi')">📈 Suivi</button><button id="t-rej" onclick="tab('rej')">🚫 Rejets</button><button id="t-sat" onclick="tab('sat')">😊 Satisfaction</button><button id="t-tel" style="display:none" onclick="tab('tel')">📱 Téléphones</button><button id="t-pt" style="display:none" onclick="tab('pt')">📷 Par téléphone</button><button id="t-conf" onclick="tab('conf')">⚙️ Configuration</button></div>
+  <div class="tabs" id="tabs"><button id="t-suivi" class="on" onclick="tab('suivi')">📈 Suivi</button><button id="t-rej" onclick="tab('rej')">🚫 Rejets</button><button id="t-sat" onclick="tab('sat')">😊 Satisfaction</button><button id="t-tel" style="display:none" onclick="tab('tel')">📱 Téléphones</button><button id="t-pt" style="display:none" onclick="tab('pt')">📷 Par téléphone</button><button id="t-eff" style="display:none" onclick="tab('eff')">🧑‍⚕️ Effectif</button><button id="t-conf" onclick="tab('conf')">⚙️ Configuration</button></div>
 
   <div id="v-suivi"><div id="report"><div class="empty">Chargement…</div></div></div>
 
@@ -108,6 +108,8 @@
   <div id="v-tel" style="display:none"></div>
 
   <div id="v-pt" style="display:none"></div>
+
+  <div id="v-eff" style="display:none"></div>
 
   <div id="v-conf" style="display:none"></div>
  </div>
@@ -145,11 +147,12 @@
   }).catch(function(e){err(e.message||'Erreur de connexion.');});
  }
  function suiviOk(a){var lv=a.level;if(lv==='admin'||lv==='superviseur_act')return true;return lv==='responsable'&&((a.droits||{}).mods||[]).indexOf('suivi')>-1;}
+ function hasEff(){return !!(me&&((me.droits||{}).mods||[]).indexOf('eff')>-1);}
  function hasD(m){return me&&me.level==='responsable'?(((me.droits||{}).mods)||[]).indexOf(m)>-1:true;}
  function onLogged(r){var lv=r.account.level;
   tok=r.token;me=r.account;err('');$('login').style.display='none';$('panel').style.display='block';$('logout').style.display='inline';
   var adm=lv==='admin';isAdm=adm;$('t-tel').style.display=adm?'':'none';$('t-pt').style.display=adm?'':'none';$('adminLinks').style.display=adm?'inline':'none';
-  $('t-rej').style.display=hasD('rej')?'':'none';$('t-sat').style.display=hasD('sat')?'':'none';$('t-conf').style.display=hasD('conf')?'':'none';
+  $('t-rej').style.display=hasD('rej')?'':'none';$('t-sat').style.display=hasD('sat')?'':'none';$('t-conf').style.display=hasD('conf')?'':'none';$('t-eff').style.display=(!adm&&hasEff())?'':'none';
   if(navigator.canShare&&navigator.share)$('shBtn').style.display='';
   loadList();}
  window.addEventListener('load',function(){var s=AdmSession.restore(['admin','superviseur_act','responsable']);if(s&&suiviOk(s.account))onLogged(s);});
@@ -162,11 +165,11 @@
    pick(cur);
   }).catch(function(e){err(e.message);});
  }
- function pick(id){cur=id;cfg=null;data=null;sat=null;if(view==='conf')loadConf();else refresh(true);}
+ function pick(id){cur=id;cfg=null;data=null;sat=null;if(view==='conf')loadConf();else if(view==='eff')loadEff();else refresh(true);}
  function tab(v){
-  view=v;['suivi','rej','sat','tel','pt','conf'].forEach(function(k){$('t-'+k).className=v===k?'on':'';$('v-'+k).style.display=v===k?'block':'none';});
+  view=v;['suivi','rej','sat','tel','pt','eff','conf'].forEach(function(k){$('t-'+k).className=v===k?'on':'';$('v-'+k).style.display=v===k?'block':'none';});
   $('expBtn').style.display=$('shBtn').style.display=(v==='suivi')?'':'none';if(v==='suivi'&&!(navigator.canShare&&navigator.share))$('shBtn').style.display='none';
-  if(v==='conf'&&!cfg)loadConf();else if(v==='suivi')refresh(true);else if(v==='sat')loadSat();else if(v==='tel')drawTel();else if(v==='pt'){if(data)drawPT();else refresh(true);}else if(v==='rej'){if(data)drawRej();else refresh(true);}
+  if(v==='conf'&&!cfg)loadConf();else if(v==='eff')loadEff();else if(v==='suivi')refresh(true);else if(v==='sat')loadSat();else if(v==='tel')drawTel();else if(v==='pt'){if(data)drawPT();else refresh(true);}else if(v==='rej'){if(data)drawRej();else refresh(true);}
  }
  function refresh(manual){
   if(!cur)return;
@@ -380,7 +383,7 @@
   // personnel
   var p=d.personnel;
   h+='<div class="sec" id="sec-personnel"><div class="secHead"><h2>Point du personnel</h2><button class="alt no-export secImgBtn" onclick="exportSectionImg(\'sec-personnel\',\'personnel\',this)">📷 Image</button></div>';
-  if(!p.defini&&!p.repondu){h+='<div class="empty">Effectif du personnel non renseigné et aucune réponse du personnel sur la période.'+(me.level==='admin'?' Renseignez-le dans l\'onglet Configuration.':'')+'</div>';}
+  if(!p.defini&&!p.repondu){h+='<div class="empty">Effectif du personnel non renseigné et aucune réponse du personnel sur la période.'+(me.level==='admin'?' Renseignez-le dans l\'onglet Configuration.':hasEff()?' Renseignez-le dans l\'onglet Effectif.':'')+'</div>';}
   else{
    h+='<div class="kpis"><div class="kpi"><b>'+(p.defini?num(p.effectif):'—')+'</b><span>Effectif du personnel</span></div><div class="kpi"><b>'+num(p.repondu)+'</b><span>Ont répondu</span></div><div class="kpi"><b>'+(p.defini?num(Math.max(0,p.effectif-p.repondu)):'—')+'</b><span>Restent à enquêter</span></div><div class="kpi"><b>'+(p.taux!=null?num(p.taux,1)+' %':'—')+'</b><span>Taux de participation</span></div></div>';
    if(p.taux!=null)h+=bar(p.taux,barColor(p.taux));
@@ -663,6 +666,52 @@ function exportSectionImg(id,label,btn){
   b.onclick=function(ev){var t=ev.target.closest('button[data-rm]');if(t){st.effRows.splice(+t.dataset.rm,1);drawEff();}};
  }
  function addEff(){st.effRows.push({structure:'',effectif:''});drawEff();}
+ /* ---------- Effectif du personnel attendu (superviseur autorisé par l'administrateur) ---------- */
+ var se={total:'',rows:[]};
+ function loadEff(){
+  if(!cur)return;
+  $('v-eff').innerHTML='<div class="box"><div class="empty">Chargement…</div></div>';
+  api('suiviEffGet',{actId:cur}).then(function(r){
+   se.total='';se.rows=[];
+   (r.effectifs||[]).forEach(function(e){if(!e.structure)se.total=String(e.effectif);else se.rows.push({structure:e.structure,effectif:String(e.effectif)});});
+   drawEffTab();
+   if(!data)api('suiviGet',{actId:cur}).then(function(d){data=d;drawEffTab();}).catch(function(){});
+  }).catch(function(e){$('v-eff').innerHTML='';err(e.message);});
+ }
+ function effStructs(){var p=data&&data.personnel;return p&&p.soumis?p.soumis.map(function(x){return x.structure;}):[];}
+ function drawEffTab(){
+  var a=a_(),zs=(a.level==='hopital')?'hôpital':'zone sanitaire',p=data&&data.personnel,h='';
+  h+='<div class="box"><h2>🧑‍⚕️ Effectif du personnel attendu — '+esc(a.name||'')+'</h2><p class="hint">Activité de type <b>'+zs+'</b>. Indiquez le nombre de membres du personnel attendus : le total, et/ou le détail par structure (nom tel qu\'écrit dans le formulaire « Personnel »). Dès l\'enregistrement, le <b>point du personnel</b> (effectif, ont répondu, restent à enquêter, taux de participation) est recalculé.</p>'+
+   '<label class="l" for="eeT" style="margin-top:0">Effectif total du personnel</label><input id="eeT" inputmode="numeric" value="'+esc(se.total)+'" placeholder="Laissez vide pour utiliser la somme des structures" style="max-width:340px">'+
+   '<div id="eeTb" style="margin-top:10px"></div>'+
+   '<div class="row"><button class="alt" onclick="addEffE()">➕ Ajouter une structure</button><button class="alt" onclick="fillEffE()">📋 Ajouter les structures ayant déjà répondu</button></div>'+
+   '<datalist id="eeDl">'+effStructs().map(function(x){return '<option value="'+esc(x)+'">';}).join('')+'</datalist>'+
+   '<div class="row" style="margin-top:14px"><button class="pri" id="eeSave" onclick="saveEffE()" style="padding:12px 22px">💾 Enregistrer l\'effectif</button><span class="hint" id="eeMsg" style="margin:0"></span></div></div>';
+  if(p&&(p.defini||p.repondu))h+='<div class="box"><h2>Situation actuelle</h2><div class="kpis"><div class="kpi"><b>'+(p.defini?num(p.effectif):'—')+'</b><span>Effectif attendu</span></div><div class="kpi"><b>'+num(p.repondu)+'</b><span>Ont répondu</span></div><div class="kpi"><b>'+(p.defini?num(Math.max(0,p.effectif-p.repondu)):'—')+'</b><span>Restent à enquêter</span></div><div class="kpi"><b>'+(p.taux!=null?num(p.taux,1)+' %':'—')+'</b><span>Participation</span></div></div></div>';
+  $('v-eff').innerHTML=h;drawEffRows();$('eeT').oninput=function(){se.total=this.value;};
+ }
+ function drawEffRows(){
+  var b=$('eeTb');if(!b)return;
+  if(!se.rows.length){b.innerHTML='<div class="hint">Aucune structure détaillée.</div>';return;}
+  b.innerHTML='<div class="scroll"><table class="cfgtb"><thead><tr><th>Structure</th><th style="width:130px">Effectif</th><th></th></tr></thead><tbody>'+se.rows.map(function(r,i){return '<tr><td><input data-s="'+i+'" list="eeDl" value="'+esc(r.structure)+'" placeholder="Ex. CS Agbokpa"></td><td><input inputmode="numeric" data-e="'+i+'" value="'+esc(r.effectif)+'"></td><td><button class="dng" data-rm="'+i+'" style="padding:5px 9px">✕</button></td></tr>';}).join('')+'</tbody></table></div>';
+  b.oninput=function(ev){var t=ev.target;if(t.dataset.s!==undefined)se.rows[+t.dataset.s].structure=t.value;else if(t.dataset.e!==undefined)se.rows[+t.dataset.e].effectif=t.value;};
+  b.onclick=function(ev){var t=ev.target.closest('button[data-rm]');if(t){se.rows.splice(+t.dataset.rm,1);drawEffRows();}};
+ }
+ function addEffE(){se.rows.push({structure:'',effectif:''});drawEffRows();}
+ function fillEffE(){
+  var have={};se.rows.forEach(function(r){have[String(r.structure).trim().toLowerCase()]=1;});var n=0;
+  effStructs().forEach(function(x){if(!have[String(x).trim().toLowerCase()]){se.rows.push({structure:x,effectif:''});n++;}});
+  drawEffRows();toast(n?n+' structure(s) ajoutée(s) : saisissez leur effectif':'Aucune structure à ajouter');
+ }
+ function saveEffE(){
+  var list=[];if(String(se.total).trim()!=='')list.push({structure:'',effectif:se.total});
+  se.rows.forEach(function(r){if(String(r.structure).trim()&&String(r.effectif).trim()!=='')list.push({structure:r.structure,effectif:r.effectif});});
+  var b=$('eeSave');b.disabled=true;
+  api('suiviEffSave',{actId:cur,effectifs:list}).then(function(r){
+   b.disabled=false;if(data)data.personnel=r.personnel;
+   toast('Effectif enregistré');err('');drawEffTab();$('eeMsg').textContent='✅ '+r.lignes+' ligne(s) enregistrée(s) : le point du personnel est à jour.';
+  }).catch(function(e){b.disabled=false;err(e.message);});
+ }
  function saveConf(){
   var cf={objGlobal:{},montant:String(st.montant).trim(),dureeMin:String(st.dureeMin).trim(),intervalleMin:String(st.intervalleMin).trim(),tailleCentre:String(st.tailleCentre).trim(),quotas:st.quotas,montantCentre:String(st.montantCentre).trim(),nbCentres:String(st.nbCentres).trim(),plafonds:st.plafonds};
   st.forms.forEach(function(f){var v=String(st.objGlobal[f]==null?'':st.objGlobal[f]).trim();if(v!=='')cf.objGlobal[f]=v;});

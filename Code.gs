@@ -74,6 +74,8 @@ function doPost(e) {
     else if (action === "suiviDeviceDecision") out = handleSuiviDeviceDecision(d.token, d.actId, d.enqId, d.dev, d.decision);
     else if (action === "suiviConfig") out = handleSuiviConfig(d.token, d.actId);
     else if (action === "suiviSave") out = handleSuiviSave(d.token, d.actId, d.cfg);
+    else if (action === "suiviEffGet") out = handleSuiviEffGet(d.token, d.actId);
+    else if (action === "suiviEffSave") out = handleSuiviEffSave(d.token, d.actId, d.effectifs);
     else if (action === "createSupervisor") out = handleCreateSupervisor(d.token, d.username, d.label, body.password);
     else if (action === "setSupervisorPassword") out = handleSetSupervisorPassword(d.token, d.username, body.password);
     else if (action === "listEnqueteurs") out = handleListEnqueteurs(d.token);
@@ -539,7 +541,13 @@ var ACCOUNTS_HEADERS = ['Identifiant', 'Hash', 'Niveau', 'Département', 'Zone S
  * Stockage : colonne « Droits » de la feuille Comptes (JSON {"mods":[...],"acts":["A1B2C3"] ou ["*"]}), créée automatiquement.
  * Chaque droit est vérifié côté serveur à chaque appel (jamais seulement masqué dans la page). */
 var DROITS_HEADER = 'Droits';
-var DROITS_MODS = ['suivi', 'rej', 'sat', 'conf', 'compta_view', 'compta_pay', 'dash_global', 'dash_usagers', 'dash_personnels', 'dash_cogecs', 'dash_hopital', 'dash_carte', 'dash_trend', 'accueil', 'rapports', 'attest', 'codes'];
+/* v61 : droits du tableau de bord détaillés par type de structure.
+ *   Zone sanitaire : dash_usagers (usagers), dash_personnels (personnel), dash_cogecs (communauté = COGECS), dash_global (vue globale / par commune).
+ *   Hôpital : dash_h_usagers, dash_h_personnel, dash_h_comm (communauté), dash_h_compare (comparer les hôpitaux).
+ *   eff : saisir l'effectif du personnel attendu (le suivi du personnel se recalcule aussitôt).
+ *   L'ancien droit unique « dash_hopital » est converti à la lecture en ses quatre droits hôpital (aucun compte existant n'est perdu). */
+var DROITS_MODS = ['suivi', 'rej', 'sat', 'conf', 'eff', 'compta_view', 'compta_pay', 'dash_global', 'dash_usagers', 'dash_personnels', 'dash_cogecs', 'dash_h_usagers', 'dash_h_personnel', 'dash_h_comm', 'dash_h_compare', 'dash_carte', 'dash_trend', 'accueil', 'rapports', 'attest', 'codes'];
+var DROITS_HOP_ = ['dash_h_usagers', 'dash_h_personnel', 'dash_h_comm', 'dash_h_compare'];
 function droitsIdx_(create) {
   var sh = accountsSheet_(), n = Math.max(sh.getLastColumn(), 1), h = sh.getRange(1, 1, 1, n).getValues()[0];
   for (var i = 0; i < h.length; i++) if (String(h[i]).trim() === DROITS_HEADER) return i;
@@ -549,7 +557,9 @@ function droitsIdx_(create) {
 }
 function parseDroits_(raw) {
   var o = {}; try { o = JSON.parse(String(raw || '{}')) || {}; } catch (e) { o = {}; }
-  return { mods: (o.mods || []).filter(function (x) { return DROITS_MODS.indexOf(x) > -1; }), acts: (o.acts || []).map(String) };
+  var m0 = (o.mods || []).slice();
+  if (m0.indexOf('dash_hopital') > -1) DROITS_HOP_.forEach(function (x) { if (m0.indexOf(x) < 0) m0.push(x); }); // ancien droit unique « hôpitaux »
+  return { mods: m0.filter(function (x, i) { return DROITS_MODS.indexOf(x) > -1 && m0.indexOf(x) === i; }), acts: (o.acts || []).map(String) };
 }
 function droitsOfRow_(d) { var ix = droitsIdx_(false); return parseDroits_(ix < 0 ? '' : d[ix]); }
 function hasDroit_(dr, m) { return !!dr && dr.mods.indexOf(m) > -1; }
@@ -560,12 +570,13 @@ function actMap_(dr) { if (dr.acts.indexOf('*') > -1) return null; var o = {}; d
 function normDroits_(dr) {
   var m = dr.mods.slice();
   if (['rej', 'sat', 'conf'].some(function (x) { return m.indexOf(x) > -1; }) && m.indexOf('suivi') < 0) m.push('suivi');
+  if (m.indexOf('eff') > -1 && m.indexOf('suivi') < 0) m.push('suivi');
   if (m.indexOf('compta_pay') > -1 && m.indexOf('compta_view') < 0) m.push('compta_view');
   return { mods: m, acts: dr.acts };
 }
 function needDroits_(dr) {
   if (!dr || !dr.mods.length) return 'Cochez au moins un droit pour ce responsable.';
-  var needAct = dr.mods.some(function (m) { return ['suivi', 'rej', 'sat', 'conf', 'compta_view', 'compta_pay'].indexOf(m) > -1; });
+  var needAct = dr.mods.some(function (m) { return ['suivi', 'rej', 'sat', 'conf', 'eff', 'compta_view', 'compta_pay'].indexOf(m) > -1; });
   if (needAct && !dr.acts.length) return 'Choisissez au moins une activité confiée (ou « Toutes les activités »).';
   return '';
 }
@@ -591,9 +602,16 @@ function maskDash_(out, dr) {
   if (!hasDroit_(dr, 'dash_global')) { out.global.byCible = []; out.global.byCommune = []; }
   if (!hasDroit_(dr, 'dash_trend')) out.trend = [];
   if (!hasDroit_(dr, 'dash_carte')) out.gpsByDay = {};
-  if (!hasDroit_(dr, 'dash_hopital')) {
-    Object.keys(out.hopital || {}).forEach(function (k) { var v = out.hopital[k] || {}; out.hopital[k] = { count: 0, avgScore: null, categories: v.categories || [], all: { count: 0, categoryScores: {} }, byHopital: [] }; });
-  }
+  // Hôpital : un droit par type (usagers, personnel, communauté) ; la comparaison entre hôpitaux est un droit à part.
+  var hmap = { usagers: 'dash_h_usagers', personnel: 'dash_h_personnel', communaute: 'dash_h_comm' };
+  Object.keys(out.hopital || {}).forEach(function (k) {
+    var v = out.hopital[k] || {};
+    if (hmap[k] && hasDroit_(dr, hmap[k])) { if (!hasDroit_(dr, 'dash_h_compare')) v.byHopital = []; return; }
+    out.hopital[k] = { count: 0, avgScore: null, categories: v.categories || [], all: { count: 0, categoryScores: {} }, byHopital: [] };
+  });
+  // Évolution : on retire de chaque période les types de structure non accordés.
+  var tmap = { usagers: 'dash_usagers', personnels: 'dash_personnels', cogecs: 'dash_cogecs', hUsagers: 'dash_h_usagers', hPersonnel: 'dash_h_personnel', hCommunaute: 'dash_h_comm' };
+  (out.trend || []).forEach(function (t) { Object.keys(tmap).forEach(function (k) { if (t[k] && !hasDroit_(dr, tmap[k])) t[k] = { count: 0, avgScore: null }; }); });
   return out;
 }
 
@@ -1976,6 +1994,7 @@ function suiviAccess_(token, actId, need) {
   if (lvl === 'admin') return { ok: true, admin: true, user: s.username, label: String(a.data[6] || s.username) };
   if (lvl === SUP_LEVEL) {
     if (actId && !assignedTo_(s.username)[String(actId)]) return { ok: false, error: "Cette activité ne vous est pas affectée." };
+    if (need === 'eff' && !hasDroit_(droitsOfRow_(a.data), 'eff')) return { ok: false, error: "Ce droit ne vous a pas été accordé par l'administrateur." };
     return { ok: true, admin: false, user: s.username, label: String(a.data[6] || s.username) };
   }
   return { ok: false, error: "Accès réservé à l'administrateur et aux superviseurs d'activité." };
@@ -2382,6 +2401,30 @@ function handleSuiviSave(token, actId, cfg) {
     SpreadsheetApp.flush();
   } finally { lock.releaseLock(); }
   return { ok: true, superviseurs: aff ? aff.length : null, objectifs: obj.length, effectifs: eff ? eff.length : null, montant: (par.length && par[0][1] !== '') ? Number(par[0][1]) : null, dureeMin: dMin, intervalleMin: iMin, tailleCentre: tC, plafonds: cfg.plafonds || {}, montantCentre: mc, nbCentres: nc };
+}
+/** v61 : effectif du personnel attendu, saisi par un superviseur auquel l'administrateur a accordé le droit « eff ».
+ *  Remplace les lignes de la feuille Effectifs pour l'activité ; le suivi du personnel est recalculé et renvoyé aussitôt. */
+function handleSuiviEffGet(token, actId) {
+  var c = suiviAccess_(token, actId, 'eff'); if (!c.ok) return c;
+  var act = actById_(actId); if (!act) return { ok: false, error: 'Activité introuvable.' };
+  var eff = suiviRows_(EFF_SHEET, EFF_HEADERS).filter(function (r) { return String(r.v[0]) === act.id; }).map(function (r) { return { structure: String(r.v[1] || ''), effectif: Number(r.v[2]) || 0 }; });
+  return { ok: true, activity: actSummary_(act), effectifs: eff };
+}
+function handleSuiviEffSave(token, actId, list) {
+  var c = suiviAccess_(token, actId, 'eff'); if (!c.ok) return c;
+  var act = actById_(actId); if (!act) return { ok: false, error: 'Activité introuvable.' };
+  var rows = [], seen = {}, bad = '';
+  (list || []).forEach(function (e) {
+    e = e || {};
+    var st = cleanName_(e.structure), raw = String(e.effectif === undefined || e.effectif === null ? '' : e.effectif).replace(/\s/g, '').replace(',', '.');
+    if (raw === '') return;
+    var n = Math.round(Number(raw)); if (!(n >= 0 && n <= 1000000)) { bad = 'Effectif invalide' + (st ? ' pour « ' + st + ' »' : '') + ' (0 à 1 000 000).'; return; }
+    var k = strip_(st); if (seen[k]) return; seen[k] = 1; rows.push([act.id, st, String(n)]);
+  });
+  if (bad) return { ok: false, error: bad };
+  var lock = LockService.getScriptLock(); lock.waitLock(30000);
+  try { suiviReplace_(EFF_SHEET, EFF_HEADERS, act.id, rows); SpreadsheetApp.flush(); } finally { lock.releaseLock(); }
+  return { ok: true, lignes: rows.length, personnel: suiviPersonnel_(act, {}) };
 }
 function handleCreateSupervisor(token, username, label, password) {
   var c = requireAdminSession_(token); if (!c.ok) return c;

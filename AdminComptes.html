@@ -320,7 +320,7 @@
   }
   if(l==='responsable'){
    if(!f.droits.mods.length){err('Cochez au moins un droit pour ce responsable.');return;}
-   var needAct=f.droits.mods.some(function(m){return /^(suivi|rej|sat|conf|compta_)/.test(m);});
+   var needAct=f.droits.mods.some(function(m){return /^(suivi|rej|sat|conf|eff|compta_)/.test(m);});
    if(needAct&&!f.droits.acts.length){err('Choisissez au moins une activité confiée (ou « Toutes les activités »).');return;}
   }
   if(editing){
@@ -341,17 +341,21 @@
 
  /* ---------- Responsabilités : droits à cocher ---------- */
  var DGROUPS=[
-  {t:'📈 Suivi de la collecte',items:[['suivi','Voir l\'avancement (enquêteurs, objectifs, courbes)'],['rej','Rejets et téléphones',1],['sat','Satisfaction de l\'activité',1],['conf','Configuration : objectifs, montants, validation',1]]},
+  {t:'📈 Suivi de la collecte',items:[['suivi','Voir l\'avancement (enquêteurs, objectifs, courbes)'],['rej','Rejets et téléphones',1],['sat','Satisfaction de l\'activité',1],['conf','Configuration : objectifs, montants, validation',1],['eff','Saisir l\'effectif du personnel attendu (zone sanitaire ou hôpital, selon l\'activité) : le suivi du personnel se met à jour aussitôt',1]]},
   {t:'💳 Comptabilité',items:[['compta_view','Consulter les paiements des enquêteurs'],['compta_pay','Enregistrer les paiements',1]]},
-  {t:'📊 Tableau de bord',items:[['dash_global','Vue globale et par commune'],['dash_usagers','Usagers'],['dash_personnels','Personnel soignant'],['dash_cogecs','COGECS'],['dash_hopital','Hôpitaux'],['dash_carte','Carte des positions'],['dash_trend','Évolution par période']],note:'Le tableau de bord se limite par zone géographique (champs ci-dessus ; vides = toutes les données), pas par activité.'},
+  {t:'📊 Tableau de bord · zones sanitaires',items:[['dash_global','Vue globale et par commune'],['dash_usagers','Usagers · zone sanitaire'],['dash_personnels','Personnel · zone sanitaire'],['dash_cogecs','Communauté · zone sanitaire (COGECS)']],note:'Le tableau de bord se limite par zone géographique (champs ci-dessus ; vides = toutes les données), pas par activité.'},
+  {t:'🏥 Tableau de bord · hôpitaux',items:[['dash_h_usagers','Usagers · hôpital'],['dash_h_personnel','Personnel · hôpital'],['dash_h_comm','Communauté · hôpital'],['dash_h_compare','Comparer les hôpitaux']]},
+  {t:'🗺️ Tableau de bord · transversal',items:[['dash_carte','Carte des positions'],['dash_trend','Évolution par période']]},
   {t:'🖼️ Gestion de la plateforme',items:[['accueil',"Gérer la page d'accueil (textes, logo, images, documents)"]],note:"Les comptes, les codes d'accès, les rapports et les attestations restent réservés à l'administrateur."}
  ];
  var DLBL={};DGROUPS.forEach(function(g){g.items.forEach(function(i){DLBL[i[0]]=i[1];});});
  var DPRE=[
-  {t:'Superviseur d\'activité',m:['suivi','rej','sat','conf']},
+  {t:'Superviseur d\'activité',m:['suivi','rej','sat','conf','eff']},
   {t:'Observateur (lecture)',m:['suivi','sat']},
   {t:'Comptable',m:['compta_view','compta_pay']},
-  {t:'Analyste tableau de bord',m:['dash_global','dash_usagers','dash_personnels','dash_cogecs','dash_hopital','dash_carte','dash_trend']},
+  {t:'Analyste · zones sanitaires',m:['dash_global','dash_usagers','dash_personnels','dash_cogecs','dash_carte','dash_trend']},
+  {t:'Analyste · hôpitaux',m:['dash_h_usagers','dash_h_personnel','dash_h_comm','dash_h_compare','dash_trend']},
+  {t:'Analyste · tout le tableau de bord',m:['dash_global','dash_usagers','dash_personnels','dash_cogecs','dash_h_usagers','dash_h_personnel','dash_h_comm','dash_h_compare','dash_carte','dash_trend']},
   {t:'Tout décocher',m:[]}
  ];
  var actsList=[];
