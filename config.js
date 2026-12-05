@@ -1,4 +1,88 @@
 // Configuration + accès enquêteur par code (un code par niveau : zone sanitaire / hôpital)
+/* Installation obligatoire de l'application (PWA) : tant que l'application n'est pas installée sur l'appareil, un écran bloque tout le reste.
+   Si elle est déjà installée (ouverture depuis l'icône, ou installation déjà faite sur cet appareil), l'écran n'apparaît pas.
+   Le lien ouvert (ex. code QR de l'activité) est mémorisé et rouvert automatiquement dans l'application installée. */
+(function () {
+  'use strict';
+  var LS = { get: function (k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set: function (k, v) { try { localStorage.setItem(k, v); } catch (e) {} }, del: function (k) { try { localStorage.removeItem(k); } catch (e) {} } };
+  function standalone() {
+    try {
+      return ['standalone', 'fullscreen', 'minimal-ui', 'window-controls-overlay'].some(function (m) { return window.matchMedia('(display-mode: ' + m + ')').matches; }) || navigator.standalone === true;
+    } catch (e) { return navigator.standalone === true; }
+  }
+  var inApp = standalone();
+  if (inApp) {
+    LS.set('app_installed', '1');
+    // reprise du lien ouvert avant l'installation (Android / ordinateur : le stockage est partagé avec le navigateur)
+    try {
+      var p = JSON.parse(LS.get('app_pending_link') || 'null');
+      if (p) {
+        LS.del('app_pending_link');
+        var u = new URL(p.u, location.href);
+        if (u.origin === location.origin && Date.now() - p.t < 864e5 && u.href !== location.href && /(^|\/)(Accueil\.html)?$/.test(location.pathname)) location.replace(u.href);
+      }
+    } catch (e) {}
+    return;
+  }
+  if (LS.get('app_installed') === '1') return;            // déjà installée sur cet appareil : on continue
+
+  // Application non installée : on mémorise le lien demandé puis on bloque
+  window.__INSTALL_BLOCKED = true;                         // les pages (ex. Acces.html) n'exécutent rien tant que l'application n'est pas installée
+  LS.set('app_pending_link', JSON.stringify({ u: location.href, t: Date.now() }));
+  var ua = navigator.userAgent || '';
+  var isIOS = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  var inAppBrowser = /FBAN|FBAV|Instagram|WhatsApp|Line\/|Snapchat|TikTok|MicroMessenger|; wv\)|GSA\//.test(ua);
+  var safariIOS = isIOS && /Safari/.test(ua) && !/CriOS|FxiOS|EdgiOS|OPiOS|FBAN|FBAV|Instagram/.test(ua);
+  var deferred = null, done = false;
+
+  var css = document.createElement('style');
+  css.textContent = '#instGate{position:fixed;inset:0;z-index:2147483647;background:#0f4c81;color:#fff;display:flex;align-items:center;justify-content:center;padding:20px;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;overflow:auto}' +
+    '#instGate .c{max-width:420px;width:100%;background:#fff;color:#1f2937;border-radius:18px;padding:26px 22px;text-align:center;box-shadow:0 8px 30px rgba(0,0,0,.35)}' +
+    '#instGate img{width:84px;height:84px;border-radius:18px;margin-bottom:10px}' +
+    '#instGate h1{margin:0 0 8px;font-size:1.25rem;color:#0f4c81}#instGate p{margin:8px 0;font-size:.95rem;line-height:1.45}' +
+    '#instGate button{width:100%;margin-top:14px;padding:14px;border:0;border-radius:12px;background:#0f4c81;color:#fff;font-weight:700;font-size:1.05rem;cursor:pointer;font-family:inherit}' +
+    '#instGate button:disabled{opacity:.55}#instGate .st{background:#eef4fb;border-radius:12px;padding:10px 12px;text-align:left;font-size:.9rem;margin-top:10px}' +
+    '#instGate .ok{color:#1a7f4b;font-weight:700}';
+  document.head ? document.head.appendChild(css) : document.addEventListener('DOMContentLoaded', function () { document.head.appendChild(css); });
+
+  var box;
+  function mount() {
+    if (box) return;
+    box = document.createElement('div'); box.id = 'instGate'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true');
+    document.body.appendChild(box);
+    document.documentElement.style.overflow = 'hidden';
+    draw();
+  }
+  function draw() {
+    if (!box) return;
+    var h = '<div class="c"><img src="icon-192.png" alt=""><h1>Installez l\'application pour continuer</h1>';
+    if (done) {
+      h += '<p class="ok">✅ Application installée.</p><p>Fermez cette page et <b>ouvrez l\'application depuis son icône</b> (écran d\'accueil ou liste des applications). Votre lien sera repris automatiquement.</p>';
+    } else if (inAppBrowser) {
+      h += '<p>Ce navigateur intégré ne permet pas l\'installation. Ouvrez ce lien dans <b>' + (isIOS ? 'Safari' : 'Chrome') + '</b> (menu ⋮ ou « Partager » → « Ouvrir dans le navigateur »).</p><button id="igCopy">Copier le lien</button>';
+    } else if (isIOS) {
+      h += safariIOS ? '<p>Sur iPhone / iPad :</p><div class="st">1. Touchez le bouton <b>Partager</b> ⬆️ (en bas de l\'écran)<br>2. Choisissez <b>« Sur l\'écran d\'accueil »</b><br>3. Touchez <b>Ajouter</b>, puis ouvrez l\'application depuis son icône.</div>'
+                         : '<p>Sur iPhone / iPad, ouvrez ce lien dans <b>Safari</b> pour installer l\'application.</p><button id="igCopy">Copier le lien</button>';
+    } else if (deferred) {
+      h += '<p>L\'application est nécessaire pour utiliser cette plateforme. L\'installation est rapide et gratuite.</p><button id="igInst">📲 Installer l\'application</button>';
+    } else {
+      h += '<p>L\'application est nécessaire pour utiliser cette plateforme.</p><div class="st">Ouvrez le menu du navigateur (<b>⋮</b> ou <b>⋯</b>) puis choisissez <b>« Installer l\'application »</b> (ou « Ajouter à l\'écran d\'accueil »).</div><p style="font-size:.8rem;color:#6b7280">Si l\'option n\'apparaît pas, utilisez Google Chrome ou Microsoft Edge.</p>';
+    }
+    h += '</div>';
+    box.innerHTML = h;
+    var b = document.getElementById('igInst');
+    if (b) b.onclick = function () {
+      b.disabled = true; var d = deferred; deferred = null;
+      d.prompt(); d.userChoice.then(function (r) { if (r && r.outcome === 'accepted') { done = true; LS.set('app_installed', '1'); } draw(); }).catch(draw);
+    };
+    var c = document.getElementById('igCopy');
+    if (c) c.onclick = function () { try { navigator.clipboard.writeText(location.href).then(function () { c.textContent = '✅ Lien copié'; }); } catch (e) { c.textContent = location.href; } };
+  }
+  window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); deferred = e; draw(); });
+  window.addEventListener('appinstalled', function () { done = true; LS.set('app_installed', '1'); draw(); });
+  if (document.body) mount(); else document.addEventListener('DOMContentLoaded', mount);
+})();
+
 const API_URL_DEFAULT = "https://script.google.com/macros/s/AKfycbxY-sGm3CvMKZd8tt5vMWdVJ8TUROwU9Wctk0swuHOZUccfKz3wgt_c9o0Gpk2YzY3o/exec";
 // L'adresse du serveur peut être corrigée depuis la page Administration (stockée sur l'appareil)
 // Nouveau déploiement : si l'adresse d'origine a changé, on abandonne l'ancienne adresse corrigée à la main sur l'appareil

@@ -151,7 +151,7 @@
     var J = jsPDFClass(); if (!J) return Promise.reject(new Error('Bibliothèque PDF non chargée (connexion Internet requise).'));
     return render(d).then(function (cv) {
       var doc = new J({ orientation: 'landscape', unit: 'pt', format: 'a4', compress: true, encryption: { userPermissions: ['print'], ownerPassword: randomPwd() } });
-      doc.setProperties({ title: 'Attestation de bonne fin d\'exécution — ' + d.nom + ' ' + d.prenom, subject: 'Enquête de satisfaction', author: 'MOUREDE & ASSOCIES', creator: 'MOUREDE & ASSOCIES' });
+      doc.setProperties({ title: 'Attestation de bonne fin d\'exécution — ' + d.nom + ' ' + d.prenom, subject: 'Enquête de satisfaction', author: 'Ets MOUREDE & Associés', creator: 'Ets MOUREDE & Associés' });
       doc.addImage(cv.toDataURL('image/jpeg', 0.93), 'JPEG', 0, 0, PW, PH, undefined, 'FAST');
       cv.width = cv.height = 1;
       return doc.output('blob');

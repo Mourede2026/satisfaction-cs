@@ -45,6 +45,7 @@
  if(inv){document.getElementById('title').textContent='Facture — identifier mon activité';document.getElementById('intro').innerHTML="Scannez le code QR de <b>votre activité</b> (ou saisissez son code) pour déposer vos factures.";document.getElementById('backLink').href='Facture.html';}
  function acctKey(t){t=(t||'').trim();try{var u=new URL(t),k=u.searchParams.get('k');if(k&&/^[0-9a-fA-F]{64}$/.test(k))return k;}catch(e){}return /^[0-9a-fA-F]{64}$/.test(t)?t:'';}
  function go(code){
+   if(window.__INSTALL_BLOCKED)return;   // application non installée : le lien / code QR est mémorisé et repris après installation
    code=(code||'').trim(); if(!code||busy)return;
    var ak=acctKey(code);
    if(ak){ // code QR personnel d'un compte (superviseur, gestionnaire, comptable…) : ouvre directement son compte
@@ -105,6 +106,7 @@
    document.head.appendChild(s);
  }
  function startScan(){
+ if(window.__INSTALL_BLOCKED)return;
    if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){msg.className='err';msg.textContent="La caméra n'est pas accessible ici (page non sécurisée ou navigateur trop ancien). Utilisez l'appareil photo du téléphone ou saisissez le code.";return;}
    msg.className='';msg.textContent='';
    navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false}).then(function(s){
