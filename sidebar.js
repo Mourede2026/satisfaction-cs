@@ -93,10 +93,31 @@
     }).join('');
     var who = esc(label || '') + (titre ? ' · ' + esc(titre) : (LV[lv] && LV[lv] !== label ? ' · ' + LV[lv] : ''));
     mount('<aside id="sideNav"><div class="sn-h">Satisfaction<small>👤 ' + who + '</small></div><nav>' + links + '</nav><button class="sn-out" id="snOut">🚪 Déconnexion</button></aside><button id="sideBtn" aria-label="Menu">☰</button><div id="sideOv"></div>');
+    if (lv === 'admin') pollBadges();
     document.getElementById('snOut').onclick = function () {
       var lo = document.getElementById('logout') || document.getElementById('logoutBtn');
       if (lo) lo.click(); else { try { if (window.AdmSession) AdmSession.clear(); } catch (e) {} location.href = 'Connexion.html'; }
     };
+  }
+  /* v78 : badges d'alerte pour l'administrateur — enquêteurs à admettre (Attestations) et téléphones à autoriser (Suivi) */
+  var badgeTimer = 0, baseTitle = document.title;
+  function setBadge(href, n) {
+    var a = document.querySelector('#sideNav nav a[href="' + href + '"]'); if (!a) return;
+    var b = a.querySelector('.sn-b'); if (b) b.parentNode.removeChild(b);
+    if (n > 0) { b = document.createElement('span'); b.className = 'sn-b'; b.textContent = n; b.title = n + ' en attente'; b.style.cssText = 'margin-left:auto;background:#e11d48;color:#fff;border-radius:999px;min-width:20px;padding:1px 7px;font-size:.75rem;font-weight:700;text-align:center'; a.appendChild(b); }
+  }
+  function pollBadges() {
+    clearTimeout(badgeTimer);
+    try {
+      var s = JSON.parse(localStorage.getItem('adm_session') || 'null');
+      if (!s || !s.token || typeof window.callApi !== 'function') return;
+      window.callApi('pendingAlerts', { token: s.token }).then(function (r) {
+        if (!r || !r.ok) return;
+        setBadge('AdminAttestations.html', r.enq || 0); setBadge('AdminSuivi.html', r.tel || 0);
+        var t = (r.enq || 0) + (r.tel || 0); document.title = (t ? '(' + t + ') ' : '') + baseTitle.replace(/^\(\d+\) /, '');
+      }, function () {});
+    } catch (e) {}
+    badgeTimer = setTimeout(pollBadges, 60000);
   }
   function wrap() {
     if (typeof window.callApi !== 'function' || window.callApi.__side) return;

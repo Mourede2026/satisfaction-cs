@@ -69,6 +69,7 @@ function doPost(e) {
     else if (action === "centresPris") out = handleCentresPris(d);
     else if (action === "enqStatus") out = handleEnqStatus(d);
     else if (action === "setEnqAdmis") out = handleSetEnqAdmis(d.token, d.ids, d.admis);
+    else if (action === "pendingAlerts") out = handlePendingAlerts(d.token);
     else if (action === "myCounts") out = handleMyCounts(d);
     else if (action === "setMomo") out = handleSetMomo(d);
     else if (action === "comptaGet") out = handleComptaGet(d.token, d.actId);
@@ -1677,6 +1678,38 @@ function enqById_(actId, id) {
 function enqList_(actId) {
   return rowsOf_(enqSheet_(), ENQ_HEADERS.length).filter(function (r) { return String(r.v[1]) === String(actId); }).map(enqView_);
 }
+/* ---------- Alertes à l'administrateur (v78) ----------
+ * ALERT_EMAILS : adresses (séparées par des virgules) qui reçoivent un courriel à chaque nouvelle inscription d'enquêteur.
+ * Vide = l'adresse du compte Google qui a déployé le script. Mettre 'NON' pour désactiver les courriels (le badge de l'application reste). */
+var ALERT_EMAILS = 'mourede.associes@outlook.fr';
+function alertAdmin_(subject, body) {
+  try {
+    if (String(ALERT_EMAILS).toUpperCase() === 'NON') return;
+    var to = String(ALERT_EMAILS || '').trim() || Session.getEffectiveUser().getEmail();
+    if (!to) return;
+    MailApp.sendEmail({ to: to, subject: subject, body: body, name: 'Satisfaction – alertes' });
+  } catch (e) { /* l'alerte ne doit jamais bloquer l'inscription */ }
+}
+function alertNewEnq_(a, nom, prenom, numero, retour) {
+  alertAdmin_((retour ? '🔁 Enquêteur de retour' : '🆕 Nouvel enquêteur') + ' : ' + nom + ' ' + prenom + ' — ' + a.name,
+    (retour ? 'Un enquêteur précédemment refusé s\'est réinscrit avec un nouveau numéro.' : 'Un nouvel enquêteur vient de s\'inscrire et attend votre validation.') + '\n\n' +
+    'Activité : ' + a.name + (a.cible ? ' — ' + a.cible : '') + '\n' +
+    'Nom et prénom : ' + nom + ' ' + prenom + '\n' +
+    'Numéro d\'enquêteur : ' + numero + '\n' +
+    'Date : ' + Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'dd/MM/yyyy HH:mm') + '\n\n' +
+    'Ouvrez la page « Attestations » de l\'application pour l\'admettre (ou le refuser).');
+}
+/** Compteurs pour le badge de l'application : enquêteurs en attente d'admission (activités ouvertes) et téléphones en attente d'autorisation. */
+function handlePendingAlerts(token) {
+  var c = requireRight_(token, 'attest'); if (!c.ok) return c;
+  var live = {}; activitiesRows_().forEach(function (a) { if (a.active) live[a.id] = 1; });
+  var enq = 0, tel = 0;
+  rowsOf_(enqSheet_(), ENQ_HEADERS.length).forEach(function (r) {
+    if (live[String(r.v[1])] && String(r.v[15] || '') === 'NON' && String(r.v[13] || '').trim()) enq++;
+  });
+  suiviRows_(AP_SHEET, AP_HEADERS).forEach(function (r) { if (live[String(r.v[0])] && String(r.v[3]) === 'ATTENTE') tel++; });
+  return { ok: true, enq: enq, tel: tel };
+}
 /** Inscrit l'enquêteur (ou le retrouve) : le numéro d'enquêteur est unique dans l'activité. À appeler sous verrou. */
 function enqUpsert_(a, nom, prenom, numero) {
   var sh = enqSheet_(), rows = rowsOf_(sh, ENQ_HEADERS.length), key = nameKey_(nom, prenom), nk = numKey_(numero), byNum = null, byName = null;
@@ -1696,11 +1729,12 @@ function enqUpsert_(a, nom, prenom, numero) {
       var nn_ = /^\d+$/.test(numero) ? parseInt(numero, 10) : 0;
       if (!(nn_ >= a.numMin && nn_ <= a.numMax)) return { ok: false, error: 'Choisissez un numéro d\'enquêteur compris entre ' + a.numMin + ' et ' + a.numMax + '.' };
     }
-    if (!old) sh.getRange(byName.row, 14).setNumberFormat('@').setValue(numero); // ancien enquêteur sans numéro : on le complète
+    if (!old) { sh.getRange(byName.row, 14).setNumberFormat('@').setValue(numero); if (String(byName.v[15] || '') === 'NON') alertNewEnq_(a, nom, prenom, numero, true); } // ancien enquêteur sans numéro : on le complète
     return { ok: true, created: false, row: byName.row, id: String(byName.v[0]), nom: String(byName.v[7]), prenom: String(byName.v[8]), numero: numero };
   }
   var id = newId_('E');
   sh.getRange(sh.getLastRow() + 1, 1, 1, ENQ_HEADERS.length).setNumberFormat('@').setValues([[id, a.id, a.name, a.level, a.cible, a.debut, a.fin, nom, prenom, key, new Date().toISOString(), 'NON', '', numero, '', 'NON']]);
+  alertNewEnq_(a, nom, prenom, numero, false);
   return { ok: true, created: true, id: id, nom: nom, prenom: prenom, numero: numero };
 }
 /** Enquêteur déjà inscrit (lecture seule) : numéro + nom + prénom ; pour les anciens enquêteurs sans numéro, nom + prénom. */
