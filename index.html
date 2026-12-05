@@ -32,6 +32,10 @@
   .access{background:#fff;border-radius:12px;padding:10px 14px;margin:0 0 4px;font-size:.85rem;color:#4b5563;display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;box-shadow:0 1px 3px rgba(0,0,0,.06)}
   .access button{background:#fff;border:1px solid var(--brand);color:var(--brand);border-radius:999px;padding:5px 12px;cursor:pointer;font-size:.8rem;font-family:inherit}
   .access .btns{display:flex;gap:6px}
+
+ .idBtn{position:fixed;top:10px;right:10px;width:44px;height:44px;border-radius:50%;background:#fff;border:2px solid #0f4c81;display:flex;align-items:center;justify-content:center;box-shadow:0 1px 5px rgba(0,0,0,.15);text-decoration:none;z-index:50}
+ .idBtn svg{width:26px;height:26px;fill:none;stroke:#0f4c81;stroke-width:1.8}
+ .idBtn:focus-visible{outline:3px solid #9cc3e6;outline-offset:2px}
 </style>
 <script src="config.js"></script><script src="sidebar.js"></script>
 <link rel="manifest" href="manifest.json"><meta name="theme-color" content="#0f4c81"><link rel="icon" href="icon-192.png">
@@ -42,12 +46,13 @@
 
   <!-- Accueil : collecte ou administration -->
   <section class="view" id="v-home">
+    <a class="idBtn" href="Connexion.html" title="M'identifier (administrateur, superviseur…)" aria-label="M'identifier"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/></svg></a>
     <h1>📋 Enquêtes de satisfaction</h1>
     <p class="sub">Que voulez-vous faire ?</p>
     <div class="targets">
       <a class="card" href="Acces.html?scan=1"><span class="emoji">📷</span><h3>Scanner le code QR de mon activité</h3><p>Enquêteur : le scan ouvre directement vos formulaires</p></a>
-      <a class="card" href="#niveau"><span class="emoji">📝</span><h3>Collecter des données</h3><p>Enquêter ou soumettre un questionnaire (saisie du code possible)</p></a>
-      <a class="card" href="Facture.html"><span class="emoji">🧾</span><h3>Facture et attestation</h3><p>Enquêteur : déposer ma facture (PDF) à la fin de l'activité</p></a>
+      <a class="card needId" href="#niveau"><span class="emoji">📝</span><h3>Collecter des données</h3><p>Enquêter ou soumettre un questionnaire (saisie du code possible)</p></a>
+      <a class="card needId" href="Facture.html"><span class="emoji">🧾</span><h3>Facture et attestation</h3><p>Enquêteur : déposer ma facture (PDF) à la fin de l'activité</p></a>
     </div>
   </section>
 
@@ -202,8 +207,17 @@
         if (r.appareil && r.appareil !== 'OK') box.insertAdjacentHTML('afterbegin', '<p class="hint" style="background:#fff4e5;border-radius:10px;padding:10px 12px;color:#7a4a00"><b>📱 ' + (r.appareil === 'REFUSE' ? 'Téléphone refusé par l\'administrateur.' : 'Téléphone en attente d\'autorisation.') + '</b> ' + (r.appareil === 'REFUSE' ? 'Utilisez l\'un de vos 2 téléphones autorisés.' : 'Ce téléphone n\'est pas encore autorisé : un enquêteur ne peut utiliser que 2 téléphones. La demande a été envoyée à l\'administrateur ; vos réponses restent enregistrées sur ce téléphone et seront envoyées dès qu\'il aura accepté.') + '</p>'); }
     }).catch(function(){});
   }
+  // Première ouverture, personne d'identifié : seul le bouton « Scanner le code QR de mon activité » est proposé.
+  // Les autres rubriques apparaissent après le scan (ou pour l'administrateur connecté, qui n'a pas besoin de scanner).
+  function identified(){
+    try { var s = window.AdmSession ? AdmSession.restore() : null; if (s) return true; } catch (e) {}
+    try { return !!(getQr('zone') || getQr('hopital') || localStorage.getItem('fact_code')); } catch (e) { return false; }
+  }
   function route(){
     var h = (location.hash || '').replace('#', '');
+    var ok = identified();
+    Array.prototype.forEach.call(document.querySelectorAll('.needId'), function(a){ a.style.display = ok ? '' : 'none'; });
+    if (!ok && h) { location.replace('#'); return; }
     ['home', 'niveau', 'cibles'].forEach(function(v){ $('v-' + v).classList.remove('on'); });
     // Activité déjà scannée sur un seul niveau : on va directement à ses cibles, sans redemander zone ou hôpital
     if (h === 'niveau') {

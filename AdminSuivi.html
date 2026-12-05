@@ -658,11 +658,9 @@ function exportSectionImg(id,label,btn){
  function effStructs(){var p=data&&data.personnel;return p&&p.soumis?p.soumis.map(function(x){return x.structure;}):[];}
  function drawEffTab(){
   var a=a_(),zs=(a.level==='hopital')?'hôpital':'zone sanitaire',p=data&&data.personnel,h='';
-  h+='<div class="box"><h2>🧑‍⚕️ Effectif du personnel attendu — '+esc(a.name||'')+'</h2><p class="hint">Activité de type <b>'+zs+'</b>. Indiquez le nombre de membres du personnel attendus : le total, et/ou le détail par structure (nom tel qu\'écrit dans le formulaire « Personnel »). Dès l\'enregistrement, le <b>point du personnel</b> (effectif, ont répondu, restent à enquêter, taux de participation) est recalculé.</p>'+
-   '<label class="l" for="eeT" style="margin-top:0">Effectif total du personnel</label><input id="eeT" inputmode="numeric" value="'+esc(se.total)+'" placeholder="Laissez vide pour utiliser la somme des structures" style="max-width:340px">'+
-   '<div id="eeTb" style="margin-top:10px"></div>'+
-   '<div class="row"><button class="alt" onclick="addEffE()">➕ Ajouter une structure</button><button class="alt" onclick="fillEffE()">📋 Ajouter les structures ayant déjà répondu</button></div>'+
-   '<datalist id="eeDl">'+effStructs().map(function(x){return '<option value="'+esc(x)+'">';}).join('')+'</datalist>'+
+  h+='<div class="box"><h2>🧑‍⚕️ Effectif du personnel attendu — '+esc(a.name||'')+'</h2><p class="hint">Activité de type <b>'+zs+'</b>. Indiquez l\'<b>effectif total</b> du personnel attendu, puis enregistrez. Dès l\'enregistrement, le <b>point du personnel</b> (effectif, ont répondu, restent à enquêter, taux de participation) est recalculé.</p>'+
+   '<label class="l" for="eeT" style="margin-top:0">Effectif total du personnel</label><input id="eeT" inputmode="numeric" value="'+esc(se.total)+'" placeholder="Ex. 120" style="max-width:340px">'+
+   (se.rows.length?'<p class="hint" style="margin-top:8px">Un détail par structure a été défini par l\'administrateur : il est conservé tel quel.</p>':'')+
    '<div class="row" style="margin-top:14px"><button class="pri" id="eeSave" onclick="saveEffE()" style="padding:12px 22px">💾 Enregistrer l\'effectif</button><span class="hint" id="eeMsg" style="margin:0"></span></div></div>';
   if(p&&(p.defini||p.repondu))h+='<div class="box"><h2>Situation actuelle</h2><div class="kpis"><div class="kpi"><b>'+(p.defini?num(p.effectif):'—')+'</b><span>Effectif attendu</span></div><div class="kpi"><b>'+num(p.repondu)+'</b><span>Ont répondu</span></div><div class="kpi"><b>'+(p.defini?num(Math.max(0,p.effectif-p.repondu)):'—')+'</b><span>Restent à enquêter</span></div><div class="kpi"><b>'+(p.taux!=null?num(p.taux,1)+' %':'—')+'</b><span>Participation</span></div></div></div>';
   $('v-eff').innerHTML=h;drawEffRows();$('eeT').oninput=function(){se.total=this.value;};
@@ -683,6 +681,7 @@ function exportSectionImg(id,label,btn){
  function saveEffE(){
   var list=[];if(String(se.total).trim()!=='')list.push({structure:'',effectif:se.total});
   se.rows.forEach(function(r){if(String(r.structure).trim()&&String(r.effectif).trim()!=='')list.push({structure:r.structure,effectif:r.effectif});});
+  if(!list.length){err('Saisissez l\'effectif total du personnel.');return;}
   var b=$('eeSave');b.disabled=true;
   api('suiviEffSave',{actId:cur,effectifs:list}).then(function(r){
    b.disabled=false;if(data)data.personnel=r.personnel;

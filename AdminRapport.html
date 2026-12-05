@@ -107,6 +107,9 @@
     <label class="l">Périodes</label><div class="chk" id="chkP"></div>
     <label class="l">Activités (facultatif — limite le rapport aux réponses de ces activités)</label><div class="chk" id="chkA"></div>
     <label class="l">Comparer à (période(s) de référence, ex. l'année précédente)</label><div class="chk" id="chkC"></div>
+    <label class="l">Années antérieures (5 dernières années) — cochez une année pour saisir ses résultats</label><div class="chk" id="chkH"></div>
+    <p class="hint" style="margin:6px 0 0">Les valeurs saisies (en %) servent aux tableaux, aux graphiques et au texte de comparaison du rapport Word et de la présentation PowerPoint.</p>
+    <div id="histBox"></div>
     <div class="grid g3"><div><label class="l" for="f-quota">Objectif d'usagers par centre (suivi de collecte)</label><input id="f-quota" inputmode="numeric" placeholder="60"></div></div>
    </div>
 
@@ -249,16 +252,57 @@
   Object.keys(FM).forEach(function(k){$(k).value=p[FM[k]]||'';});
   $('f-reco').value=(p.recos||[]).join('\n');
   updDens();renderImgs();$('state').textContent='';
+  $('f-edition').onchange=drawHist;drawHist();
   $('pv').innerHTML='<p class="hint">Cliquez sur « Actualiser les données » pour afficher l\'aperçu.</p>';$('prog').innerHTML='';
   tab('rap');
  }
- function onStruct(){if(R&&!R.id){importFiche(false);}}
+
+ /* ---------- Années antérieures : saisie manuelle des niveaux de satisfaction ---------- */
+ var HCSS='width:92px;padding:6px 8px;text-align:right';
+ function histBase(){var m=String(($('f-edition')&&$('f-edition').value)||'').match(/(20\d\d)/);return m?parseInt(m[1],10):new Date().getFullYear();}
+ function histYears(){var b=histBase(),a=[],i;for(i=1;i<=5;i++)a.push(String(b-i));return a;}
+ function histInit(){R.params=R.params||{};R.params.histoAnnees=R.params.histoAnnees||[];R.params.histo=R.params.histo||{};}
+ function histCommunes(){var n=$('structure').value,z=(opts&&opts.zones||[]).filter(function(x){return x.name===n;})[0];return z?z.communes:[];}
+ function drawHist(){
+  if(!R||!$('chkH'))return;histInit();
+  var ys=histYears(),sel=R.params.histoAnnees;
+  R.params.histoAnnees=sel.filter(function(y){return ys.indexOf(y)>=0;});sel=R.params.histoAnnees;
+  $('chkH').innerHTML=ys.map(function(y){return '<label><input type="checkbox" data-hy="'+y+'"'+(sel.indexOf(y)>=0?' checked':'')+'> '+y+'</label>';}).join('');
+  $('chkH').onchange=function(ev){var t=ev.target;if(!t.dataset||!t.dataset.hy)return;var y=t.dataset.hy,i=R.params.histoAnnees.indexOf(y);if(t.checked&&i<0)R.params.histoAnnees.push(y);if(!t.checked&&i>=0)R.params.histoAnnees.splice(i,1);drawHistForms();histPreview();};
+  drawHistForms();
+ }
+ function drawHistForms(){
+  var b=$('histBox'),hop=$('niveau').value==='hopital',sel=R.params.histoAnnees.slice().sort(),h='';
+  if(!sel.length){b.innerHTML='';return;}
+  var coms=hop?[]:histCommunes(),zn=$('structure').value||'';
+  sel.forEach(function(y){
+   var v=R.params.histo[y]=R.params.histo[y]||{};v.com=v.com||{};
+   var lc=hop?'Communautés':'Communauté (COGECS)',lp='Personnel';
+   h+='<div class="box" style="margin-top:12px"><h3 style="margin:0 0 6px">Année '+y+' — '+(hop?'hôpital':'zone sanitaire')+(zn?' '+esc(zn):'')+'</h3>'+
+    '<p class="hint" style="margin-top:0">Niveau de satisfaction en %. Laissez vide ce qui n\'est pas connu : le niveau global est alors calculé à partir des cibles renseignées.</p>'+
+    '<table style="border-collapse:collapse"><thead><tr><th style="text-align:left;padding:4px 8px"></th><th>Global (%)</th><th>Usagers (%)</th><th>'+lp+' (%)</th><th>'+lc+' (%)</th></tr></thead><tbody><tr><td style="padding:4px 8px;font-weight:700">'+(hop?'Hôpital':'Zone sanitaire')+'</td>'+
+    ['g','u','p','c'].map(function(k){return '<td style="padding:3px"><input inputmode="decimal" style="'+HCSS+'" data-hy="'+y+'" data-k="'+k+'" value="'+esc(v[k]||'')+'"></td>';}).join('')+'</tr></tbody></table>';
+   if(!hop){
+    if(!coms.length)h+='<p class="hint">Choisissez la zone sanitaire pour saisir les résultats par commune.</p>';
+    else h+='<div style="overflow-x:auto;margin-top:10px"><table style="border-collapse:collapse"><thead><tr><th style="text-align:left;padding:4px 8px">Commune</th><th>Usagers (%)</th><th>'+lp+' (%)</th><th>COGECS (%)</th></tr></thead><tbody>'+
+     coms.map(function(cn){var r=v.com[cn]=v.com[cn]||{};return '<tr><td style="padding:4px 8px">'+esc(cn)+'</td>'+['u','p','c'].map(function(k){return '<td style="padding:3px"><input inputmode="decimal" style="'+HCSS+'" data-hy="'+y+'" data-cn="'+esc(cn)+'" data-k="'+k+'" value="'+esc(r[k]||'')+'"></td>';}).join('')+'</tr>';}).join('')+'</tbody></table></div>';
+   }
+   h+='</div>';
+  });
+  b.innerHTML=h;
+  b.oninput=function(ev){var t=ev.target,y=t.dataset&&t.dataset.hy,k=t.dataset&&t.dataset.k;if(!y||!k)return;var v=R.params.histo[y]=R.params.histo[y]||{};
+   if(t.dataset.cn!==undefined){v.com=v.com||{};(v.com[t.dataset.cn]=v.com[t.dataset.cn]||{})[k]=t.value;}else v[k]=t.value;histPreview();};
+ }
+ var histT=null;
+ function histPreview(){if(!DATA)return;clearTimeout(histT);histT=setTimeout(function(){try{drawPreview();}catch(e){}},600);}
+ function onStruct(){if(R&&!R.id){importFiche(false);}drawHist();}
  function onNiveau(keep){
   var n=$('niveau').value,sel=$('structure');
   $('lbStruct').textContent=n==='hopital'?'Hôpital':'Zone sanitaire';$('zoneOnly').style.display=n==='hopital'?'none':'grid';$('zsOnly').style.display=n==='hopital'?'block':'none';$('hospTxt').style.display=n==='hopital'?'block':'none';$('covOnly').style.display=n==='hopital'?'none':'block';
   var items=n==='hopital'?opts.hospitals:opts.zones.map(function(z){return z.name;});
   sel.innerHTML=(items.length?'':'<option value="">Aucune structure trouvée</option>')+items.map(function(x){return '<option value="'+esc(x)+'">'+esc(x)+'</option>';}).join('');
   if(keep&&R&&R.structure&&items.indexOf(R.structure)>=0)sel.value=R.structure;else if(!keep&&R&&!R.id)importFiche(false);
+ drawHist();
  }
  function checked(name){return Array.prototype.map.call(document.querySelectorAll('input[name="'+name+'"]:checked'),function(i){return i.value;});}
  /* densité automatique : population / superficie */
@@ -298,6 +342,7 @@
   R.titre=g('titre');R.niveau=$('niveau').value;R.structure=$('structure').value;R.statut=$('statut').value;
   R.periodes=checked('cp');R.activites=checked('ca');R.comparaison=checked('cc');
   var p={};Object.keys(FM).forEach(function(k){p[FM[k]]=g(k);});
+  var oh=R.params||{};p.histoAnnees=(oh.histoAnnees||[]).slice();p.histo=oh.histo||{};
   p.recos=$('f-reco').value.split(/\n+/).map(function(x){return x.trim();}).filter(Boolean);
   R.params=p;
  }

@@ -1,3 +1,18 @@
+## Première ouverture : seul le scan du QR est proposé (v75)
+- Sur la page « Enquêtes de satisfaction » (`index.html`), tant que personne n'est identifié (aucun compte connecté, aucune activité scannée), **seul le bouton « Scanner le code QR de mon activité » s'affiche**. Les rubriques « Collecter des données » et « Facture et attestation » n'apparaissent qu'après le scan (ou après connexion d'un compte). L'accès direct à `#niveau`, `#zone`, `#hopital` est renvoyé vers cet écran.
+- Après le scan, le parcours existant continue : l'enquêteur s'inscrit (nom, prénom, numéro) puis, une fois admis, accède à ses formulaires ; un superviseur ou un compte à QR personnel arrive directement sur sa plateforme.
+- **Bouton d'identification** (petite icône de personne en haut à droite) : mène à `Connexion.html`. L'administrateur s'y connecte avec son identifiant et son mot de passe, sans scanner de QR, et entre dans sa plateforme.
+- Mise à jour : `index.html`, `sw.js` (cache `sat-v75`).
+
+## Années antérieures saisies à la main pour le rapport, effectif du superviseur simplifié (v74)
+- **Rapport (AdminRapport)** : sous « Comparer à », nouveau bloc **Années antérieures** avec les 5 années précédant l'édition (cases à cocher ; l'année de référence est celle du champ « Édition », sinon l'année en cours). Pour chaque année cochée, un formulaire de saisie (en %) apparaît selon le type de collecte :
+  - **Zone sanitaire** : niveau global de la zone + usagers + personnel + COGECS (communauté) pour la zone ; puis, **pour chaque commune**, usagers, personnel et COGECS.
+  - **Hôpital** : niveau global + usagers + personnel + communauté.
+  - Un champ laissé vide n'est pas inventé ; le niveau global (ou communal) manquant est calculé comme la moyenne des cibles renseignées.
+- Ces données alimentent les tableaux, graphiques et textes de comparaison du **Word** et du **PowerPoint** (nouvelle colonne par année, évolution en points ; zone : nouveau tableau « Évolution par commune et par cible enquêtée »). Elles sont enregistrées avec le rapport (aucun changement de `Code.gs`).
+- **Suivi → Effectif (superviseur)** : plus d'ajout de structure ni de bouton « structures ayant déjà répondu » ; le superviseur saisit uniquement l'**effectif total** du personnel et l'enregistre. Un éventuel détail par structure défini par l'administrateur est conservé.
+- Mise à jour : `rapport.js`, `AdminRapport.html`, `AdminSuivi.html`, `sw.js` (cache `sat-v74`).
+
 ## Attestations par fonction : enquêteur, superviseur de proximité, coordonnateur (v63)
 - **Trois modèles, une seule présentation** (cadre, logo, signature, tampon identiques). Le texte « A ce titre… » et l'intitulé changent selon la fonction ; « Hôpital de zone de … » ou « Zone Sanitaire … » vient de l'activité. Le modèle **enquêteur est inchangé** (rendu identique à la v62). Les textes des modèles Word « Superviseur » et « Coordonnateur » sont repris ; seule correction : « encadré et accompagner » devient « encadré et accompagné ».
 - **Page Attestations** : chaque personne a un menu **Fonction** (Enquêteur / Superviseur de proximité / Coordonnateur) ; les comptes qui déposent leur facture depuis « Ma facture » sont automatiquement « Superviseur » (modifiable). Un nouveau bloc « Attestations des superviseurs et des coordonnateurs » règle, par activité, l'**intitulé** et les **dates** propres à ces fonctions (vides = dates de la collecte), avec un aperçu pour chacune. Le nom de la zone ou de l'hôpital, l'année, le lieu et la date de signature restent communs.

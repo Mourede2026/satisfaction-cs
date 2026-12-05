@@ -102,7 +102,42 @@
   };
   function recoFor(dom) { var k = cleanDom(dom); return RECO[k] || null; }
 
-  root.RapportBase = { BRAND: BRAND, GOOD: GOOD, BAD: BAD, GREY: GREY, LIGHT: LIGHT, AMBER: AMBER, CIBLE_LABEL: CIBLE_LABEL, CIBLE_COURT: CIBLE_COURT, isNum: isNum, fN: fN, parseNum: parseNum, density: density, chiffresCles: chiffresCles, extraFigs: extraFigs, f1: f1, pc: pc, b: b, mean: mean, roman: roman, qual: qual, delta: delta, cleanDom: cleanDom, cap: cap, frDate: frDate, plural: plural, listFr: listFr, sortDesc: sortDesc, pctOf: pctOf, colorFor: colorFor, Model: Model, domainSentence: domainSentence, globalAppraisal: globalAppraisal, UNIT_FS: UNIT_FS, UNIT_COM: UNIT_COM, RECO: RECO, recoFor: recoFor };
+
+  /** Années antérieures saisies à la main (P.histoAnnees + P.histo) : ajoute data.manual (colonnes de comparaison) et, à défaut de période de référence, data.compare. */
+  function hNum(v) { var t = String(v === null || v === undefined ? '' : v).replace(/[\s\u00A0\u202F%]/g, '').replace(',', '.'); if (t === '') return null; var x = parseFloat(t); return isFinite(x) && x >= 0 && x <= 100 ? x : null; }
+  function hAvg(a) { a = a.filter(isNum); return a.length ? a.reduce(function (t, x) { return t + x; }, 0) / a.length : null; }
+  function withHisto(data, P, level) {
+    var yrs = ((P && P.histoAnnees) || []).map(String).sort(), H = (P && P.histo) || {};
+    if (!data || !yrs.length) return data;
+    var man = [];
+    yrs.forEach(function (y) {
+      var h = H[y] || {};
+      if (level === 'hopital') {
+        var ci = {}, vu = hNum(h.u), vp = hNum(h.p), vc = hNum(h.c);
+        if (vu !== null) ci.usagers = { o: vu }; if (vp !== null) ci.personnel = { o: vp }; if (vc !== null) ci.communaute = { o: vc };
+        var g = hNum(h.g); if (g === null) g = hAvg([vu, vp, vc]);
+        if (g !== null) man.push({ label: y, combined: g, cibles: ci });
+      } else {
+        var z = {}, zu = hNum(h.u), zp = hNum(h.p), zc = hNum(h.c);
+        if (zu !== null) z.usagers = { o: zu }; if (zp !== null) z.personnels = { o: zp }; if (zc !== null) z.cogecs = { o: zc };
+        var zg = hNum(h.g); if (zg === null) zg = hAvg([zu, zp, zc]);
+        var bc = {};
+        Object.keys(h.com || {}).forEach(function (cn) {
+          var r = h.com[cn] || {}, o = {}, a = hNum(r.u), b2 = hNum(r.p), c2 = hNum(r.c);
+          if (a !== null) o.usagers = { o: a }; if (b2 !== null) o.personnels = { o: b2 }; if (c2 !== null) o.cogecs = { o: c2 };
+          var cg = hAvg([a, b2, c2]); if (cg !== null) { o.combined = cg; bc[cn] = o; }
+        });
+        if (zg !== null) { z.combined = zg; man.push({ label: y, sum: { zone: z, byCommune: bc } }); }
+      }
+    });
+    if (!man.length) return data;
+    var d = {}; Object.keys(data).forEach(function (k) { d[k] = data[k]; });
+    d.manual = man;
+    var ok = level === 'hopital' ? (data.compare && isNum(data.compare.combined)) : (data.compare && data.compare.sum && data.compare.sum.zone && isNum(data.compare.sum.zone.combined));
+    if (!ok) { var l = man[man.length - 1]; d.compare = level === 'hopital' ? { labels: [l.label], combined: l.combined, cibles: l.cibles, _fromManual: true } : { labels: [l.label], sum: l.sum, _fromManual: true }; }
+    return d;
+  }
+  root.RapportBase = { BRAND: BRAND, GOOD: GOOD, BAD: BAD, GREY: GREY, LIGHT: LIGHT, AMBER: AMBER, CIBLE_LABEL: CIBLE_LABEL, CIBLE_COURT: CIBLE_COURT, isNum: isNum, fN: fN, parseNum: parseNum, density: density, chiffresCles: chiffresCles, extraFigs: extraFigs, f1: f1, pc: pc, b: b, mean: mean, roman: roman, qual: qual, delta: delta, cleanDom: cleanDom, cap: cap, frDate: frDate, plural: plural, listFr: listFr, sortDesc: sortDesc, pctOf: pctOf, colorFor: colorFor, Model: Model, domainSentence: domainSentence, globalAppraisal: globalAppraisal, UNIT_FS: UNIT_FS, UNIT_COM: UNIT_COM, RECO: RECO, recoFor: recoFor, withHisto: withHisto };
 })(typeof window !== 'undefined' ? window : globalThis);
 /* ===== Zone sanitaire : modèle de rapport (format ZoBoZa 2026) ===== */
 (function (root) {
@@ -344,14 +379,16 @@
   }
   /** Évolution : comparaison à une édition précédente (data.compare) et/ou entre périodes du rapport (data.byPeriod). */
   function evolution(M, c) {
-    var d = c.data, cmp = d.compare, bp = d.byPeriod || [], cs = c.communes, zn = c.main.zone;
+    var d = c.data, cmp = d.compare, bp = d.byPeriod || [], cs = c.communes, zn = c.main.zone, man = d.manual || [];
     var cols = [];
-    if (cmp && cmp.sum && cmp.sum.zone && isNum(cmp.sum.zone.combined)) cols.push({ label: cmp.labels.join(' + '), sum: cmp.sum });
+    man.forEach(function (x) { cols.push({ label: x.label, sum: x.sum }); });
+    if (cmp && !cmp._fromManual && cmp.sum && cmp.sum.zone && isNum(cmp.sum.zone.combined)) cols.push({ label: cmp.labels.join(' + '), sum: cmp.sum });
+    var nPre = cols.length, cl = cols.map(function (x) { return x.label; });
     bp.forEach(function (p) { cols.push({ label: p.label, sum: p.sum }); });
     if (!cols.length) return;
-    M.h(2, cmp ? 'Comparaison des niveaux de satisfaction' : 'Évolution du niveau de satisfaction entre les périodes');
+    M.h(2, nPre ? 'Comparaison des niveaux de satisfaction' : 'Évolution du niveau de satisfaction entre les périodes');
     var heads = cols.map(function (x) { return x.label + ' (%)'; });
-    M.p('Cette section compare les niveaux de satisfaction obtenus ' + (cmp ? 'à ceux de ' + cmp.labels.join(' + ') : 'entre les périodes du rapport (' + bp.map(function (p) { return p.label; }).join(', ') + ')') + ', par commune et pour la zone sanitaire, puis par cible enquêtée.');
+    M.p('Cette section compare les niveaux de satisfaction obtenus ' + (nPre ? 'à ceux de ' + cl.join(', ') : 'entre les périodes du rapport (' + bp.map(function (p) { return p.label; }).join(', ') + ')') + ', par commune et pour la zone sanitaire, puis par cible enquêtée.');
     M.h(3, 'Évolution par commune et pour la zone sanitaire');
     var rows = cs.map(function (cn) { var line = [cn]; cols.forEach(function (x) { var bc = x.sum.byCommune[cn]; line.push(f1(bc ? bc.combined : null)); }); line.push(f1(c.main.byCommune[cn].combined)); line.push(cols.length ? delta(c.main.byCommune[cn].combined, cols[0].sum.byCommune[cn] ? cols[0].sum.byCommune[cn].combined : null) : '—'); return line; });
     rows.push(['Zone sanitaire ' + c.zone].concat(cols.map(function (x) { return f1(x.sum.zone.combined); }), [f1(zn.combined), delta(zn.combined, cols[0].sum.zone.combined)]));
@@ -365,6 +402,20 @@
     var best = KEYS.filter(function (k) { return zn[k] && cols[0].sum.zone[k]; }).map(function (k) { return { name: CC[k], score: zn[k].o - cols[0].sum.zone[k].o }; });
     if (best.length > 1) { best = B.sortDesc(best, 'score'); M.p('La plus forte évolution concerne « ' + best[0].name + ' » (' + (best[0].score >= 0 ? '+' : '') + f1(best[0].score) + ' points) ; la plus faible concerne « ' + best[best.length - 1].name + ' » (' + (best[best.length - 1].score >= 0 ? '+' : '') + f1(best[best.length - 1].score) + ' points).'); }
     M.chart('Évolution du niveau de satisfaction par cible enquêtée', { kind: 'cluster', labels: KEYS.filter(function (k) { return zn[k]; }).map(function (k) { return CC[k]; }), series: cols.map(function (x) { return { name: x.label, values: KEYS.filter(function (k) { return zn[k]; }).map(function (k) { return x.sum.zone[k] ? x.sum.zone[k].o : null; }) }; }).concat([{ name: bp.length ? 'Ensemble' : c.edition, values: KEYS.filter(function (k) { return zn[k]; }).map(function (k) { return zn[k].o; }) }]), unit: ' %', max: 100 });
+    if (man.length) {
+      M.h(3, 'Évolution par commune et par cible enquêtée');
+      var rows3 = [], curLab = (bp.length ? 'Ensemble' : c.edition) + ' (%)';
+      cs.forEach(function (cn) {
+        KEYS.forEach(function (k) {
+          var cur = (c.main.byCommune[cn][k] || {}).o, line = [cn, CC[k]], any = isNum(cur);
+          cols.forEach(function (x) { var bcx = x.sum.byCommune && x.sum.byCommune[cn], v = bcx && bcx[k] ? bcx[k].o : null; if (isNum(v)) any = true; line.push(f1(v)); });
+          var f0 = cols[0].sum.byCommune && cols[0].sum.byCommune[cn] && cols[0].sum.byCommune[cn][k] ? cols[0].sum.byCommune[cn][k].o : null;
+          line.push(f1(cur)); line.push(delta(cur, f0));
+          if (any) rows3.push(line);
+        });
+      });
+      if (rows3.length) M.table('Évolution du niveau de satisfaction par commune et par cible enquêtée, zone sanitaire ' + c.ZONE, ['Commune', 'Cible'].concat(heads, [curLab, 'Évolution (points)']), rows3, {});
+    }
   }
   function recoList(c) {
     if (c.P.recos && c.P.recos.length) return c.P.recos;
@@ -419,6 +470,7 @@
   }
   function cap1(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
   function buildZone(data, P) {
+    data = B.withHisto(data, P, 'zone');
     var c = ctx(data, P), M = new B.Model();
     intro(M, c); cadre(M, c); methodes(M, c); description(M, c);
     c.communes.forEach(function (cn, i) { communeSection(M, c, cn, i); });
@@ -484,6 +536,7 @@
 
   function buildHosp(data, P) {
     P = P || {};
+    data = B.withHisto(data, P, 'hopital');
     var c = ctx(data, P), M = new B.Model(), ci = c.ci, T = root.HZT || {}, HZ = c.HZ, Y = c.edition;
     var cmp = data.compare && isNum(data.compare.combined) ? data.compare : null;
     var bp = data.byPeriod || [];
@@ -617,7 +670,8 @@
     M.chart('Satisfaction globale des usagers de l’' + HZ + ' en ' + Y, { kind: 'bar', labels: cib.map(function (x) { return HL[x.k]; }).concat(['Satisfaction globale']), values: cib.map(function (x) { return x.s; }).concat([data.combined]), mean: data.combined, meanLabel: 'satisfaction globale' });
     /* --- évolution --- */
     var cols = [];
-    if (cmp) cols.push({ label: cmp.labels.join(' + '), d: cmp });
+    (data.manual || []).forEach(function (x) { cols.push({ label: x.label, d: x }); });
+    if (cmp && !cmp._fromManual) cols.push({ label: cmp.labels.join(' + '), d: cmp });
     bp.forEach(function (p) { cols.push({ label: p.label, d: p }); });
     var lastLab = bp.length ? bp[bp.length - 1].label : Y;
     M.h(3, 'Évolution de la satisfaction des usagers du ' + HZ + (cols.length ? ' : progression entre ' + cols[0].label + ' et ' + lastLab : ''));
@@ -1217,7 +1271,7 @@
       var cib = HKs.filter(function (k) { return ci[k] && ci[k].n; });
       divider('Evaluation de la satisfaction globale des usagers');
       chartSlide('Résultats', { kind: 'bar', labels: cib.map(function (k) { return ({ usagers: 'Patients', personnel: 'Personnels', communaute: 'Communautés' })[k]; }).concat(['Satisfaction globale']), values: cib.map(function (k) { return ci[k].all.o; }).concat([data.combined]), mean: data.combined, keepOrder: true }, 'Evaluation globale de la satisfaction chez les usagers : ' + f1(data.combined) + ' %');
-      var cols = []; if (data.compare && isNum(data.compare.combined)) cols.push({ label: data.compare.labels.join(' + '), d: data.compare }); (data.byPeriod || []).forEach(function (p) { cols.push({ label: p.label, d: p }); });
+      var cols = (data.manual || []).map(function (x) { return { label: x.label, d: x }; }); if (data.compare && !data.compare._fromManual && isNum(data.compare.combined)) cols.push({ label: data.compare.labels.join(' + '), d: data.compare }); (data.byPeriod || []).forEach(function (p) { cols.push({ label: p.label, d: p }); });
       if (cols.length) {
         var last = cols[cols.length - 1], cur = (data.byPeriod || []).length ? 'Ensemble' : Y;
         tableSlide('Comparaison ' + cols[0].label + ' Vs ' + ((data.byPeriod || []).length ? c.periode : Y), ['Période', 'Niveau de satisfaction (%)', 'Évolution (points)'], cols.map(function (x) { return [x.label, f1(x.d.combined), '']; }).concat([[cur, f1(data.combined), B.delta(data.combined, cols[0].d.combined)]]), true);
