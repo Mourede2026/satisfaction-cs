@@ -304,6 +304,7 @@
  /* ---------- Rapport ---------- */
 
  function centresHtml(cs){
+  if(data&&data.activity&&data.activity.level==='hopital')return '';   // un hôpital = un seul centre
   if(!cs||(!cs.liste.length&&!cs.prevus))return '';
   var nd=cs.nonDemarres,h='<div class="box" id="sec-centres"><div class="secHead"><h2>🏥 Centres : terminés et recensés</h2><button class="alt no-export secImgBtn" onclick="exportSectionImg(\'sec-centres\',\'centres\',this)">📷 Image</button></div><div class="kpis"><div class="kpi"><b>'+num(cs.termines)+'</b><span>Terminés (score atteint)</span></div><div class="kpi"><b>'+num(cs.enCours)+'</b><span>En cours</span></div><div class="kpi"><b>'+(nd==null?'—':num(nd))+'</b><span>Non démarrés'+(nd==null?' (nombre de centres prévus non renseigné)':'')+'</span></div>'+(cs.prevus?'<div class="kpi"><b>'+num(cs.prevus)+'</b><span>Centres prévus</span></div>':'')+'</div>';
   if(!cs.quotaDefini)h+='<p class="hint">Définissez le quota par centre dans la Configuration pour distinguer les centres terminés des centres en cours.</p>';
@@ -558,7 +559,7 @@ function exportSectionImg(id,label,btn){
  function loadConf(){
   $('v-conf').innerHTML='<div class="box"><div class="empty">Chargement…</div></div>';
   api('suiviConfig',{actId:cur}).then(function(r){
-   cfg=r;st.forms=r.forms||[];st.sups=r.supervisors||[];st.accts=r.accountants||[];st.assigned={};(r.assigned||[]).forEach(function(u){st.assigned[u]=1;});
+   cfg=r;st.forms=r.forms||[];st.sups=r.supervisors||[];st.assigned={};(r.assigned||[]).forEach(function(u){st.assigned[u]=1;});
    st.enqs=r.enqueteurs||[];st.objGlobal={};Object.keys(r.objGlobal||{}).forEach(function(f){st.objGlobal[f]=String(r.objGlobal[f]);});
    st.montant=r.montant==null?'':String(r.montant);st.dureeMin=r.dureeMin?String(r.dureeMin):'';st.intervalleMin=r.intervalleMin?String(r.intervalleMin):'';st.tailleCentre=r.tailleCentre?String(r.tailleCentre):'';st.montantCentre=r.montantCentre?String(r.montantCentre):'';st.nbCentres=r.nbCentres?String(r.nbCentres):'';st.quotas={};Object.keys(r.quotas||{}).forEach(function(k){st.quotas[k]=String(r.quotas[k]);});st.plafonds={};Object.keys(r.plafonds||{}).forEach(function(k){st.plafonds[k]=String(r.plafonds[k]);});
    var tot='',er=[];(r.effectifs||[]).forEach(function(e){if(!e.structure)tot=String(e.effectif);else er.push({structure:e.structure,effectif:String(e.effectif)});});
@@ -569,13 +570,11 @@ function exportSectionImg(id,label,btn){
  function drawConf(){
   var a=a_(),h='',adm=isAdm();
   if(adm){
-   h+='<div class="box"><h2>👤 Superviseurs de l\'activité « '+esc(a.name||'')+' »</h2><p class="hint">Un superviseur d\'activité ne voit que le suivi des activités qui lui sont affectées. Cochez ceux qui suivent cette activité.</p><div id="supList"></div>'+
-    '<h3 style="margin-top:14px">Créer un compte superviseur</h3><div class="grid g3"><div><label class="l" for="ns-u">Identifiant</label><input id="ns-u" placeholder="ex. sup.djidja" autocapitalize="none"></div><div><label class="l" for="ns-l">Nom affiché</label><input id="ns-l" placeholder="Nom et prénom"></div><div><label class="l" for="ns-p">Mot de passe (8 caractères min.)</label><input id="ns-p" type="text" autocomplete="off"></div></div><div class="row"><button class="pri" onclick="createSup()">➕ Créer le superviseur</button></div></div>'+
-   '<div class="box"><h2>💳 Compte comptable</h2><p class="hint">Le comptable se connecte sur la page <b>Compta.html</b> : il voit la liste des enquêteurs, le montant qui leur revient, et enregistre le paiement MTN MoMo une fois la facture validée par vous.</p><div id="acctList"></div><h3 style="margin-top:14px">Créer un compte comptable</h3><div class="grid g3"><div><label class="l" for="na-u">Identifiant</label><input id="na-u" placeholder="ex. comptable" autocapitalize="none"></div><div><label class="l" for="na-l">Nom affiché</label><input id="na-l" placeholder="Nom et prénom"></div><div><label class="l" for="na-p">Mot de passe (8 caractères min.)</label><input id="na-p" type="text" autocomplete="off"></div></div><div class="row"><button class="pri" onclick="createAcct()">➕ Créer le comptable</button></div></div>';
+   h+='<div class="box"><h2>👤 Superviseurs de l\'activité « '+esc(a.name||'')+' »</h2><p class="hint">Un superviseur d\'activité ne voit que le suivi des activités qui lui sont affectées. Cochez ceux qui suivent cette activité. Les comptes (superviseur, observateur, comptable…) se créent et se gèrent uniquement dans la page <b>Comptes utilisateurs</b>.</p><div id="supList"></div></div>';
   }
   h+='<div class="box"><h2>👥 Enquêteurs inscrits ('+st.enqs.length+')</h2><p class="hint">Liste issue de l\'inscription : chaque enquêteur renseigne son nom, son prénom et son numéro d\'enquêteur à sa première connexion (après le scan du code QR de l\'activité). Elle se met à jour toute seule ; l\'objectif ci-dessous s\'applique automatiquement à chacun, y compris à ceux qui s\'inscriront plus tard.</p><div id="enqList"></div><div class="row"><button class="alt" onclick="loadConf()">🔄 Actualiser la liste</button></div></div>';
   h+='<div class="box"><h2>🎯 Objectif : nombre de personnes à enquêter par cible</h2><p class="hint">Tous les enquêteurs ont <b>le même objectif</b>. Indiquez, pour chaque cible, le nombre de questionnaires attendu de <b>chaque</b> enquêteur sur toute la période de l\'activité.</p><div id="objTb"></div></div>';
-  h+='<div class="box"><h2>🏥 Quota et montant par centre</h2><p class="hint">Quota attendu <b>pour un centre</b>, par cible (ex. 60 usagers et 3 COGECS en zone sanitaire ; les valeurs peuvent être différentes pour une activité à l\'hôpital). Un enquêteur est payé pour chaque centre qu\'il enquête : le <b>montant d\'un centre</b> s\'il atteint le quota, au prorata sinon, et jamais au-delà du quota.</p>'+
+  if(a.level!=='hopital')h+='<div class="box"><h2>🏥 Quota et montant par centre</h2><p class="hint">Quota attendu <b>pour un centre</b>, par cible (ex. 60 usagers et 3 COGECS en zone sanitaire ; les valeurs peuvent être différentes pour une activité à l\'hôpital). Un enquêteur est payé pour chaque centre qu\'il enquête : le <b>montant d\'un centre</b> s\'il atteint le quota, au prorata sinon, et jamais au-delà du quota.</p>'+
    st.forms.map(function(f){return '<label class="l" style="margin-top:8px">Quota par centre : '+esc(FORM_LBL[f]||f)+'</label><input data-q="'+f+'" inputmode="numeric" value="'+esc(st.quotas[f]||'')+'" placeholder="Ex. '+(f==='cogecs'?'3':'60')+'" style="max-width:200px">';}).join('')+
    '<label class="l">Montant d\'un centre complet (FCFA)</label><input id="montantCentre" inputmode="numeric" value="'+esc(st.montantCentre)+'" placeholder="Ex. 10000" style="max-width:200px">'+
    '<label class="l">Nombre total de centres à enquêter dans l\'activité (facultatif, pour le budget prévu)</label><input id="nbCentres" inputmode="numeric" value="'+esc(st.nbCentres)+'" placeholder="Ex. 120" style="max-width:200px"></div>';
@@ -593,7 +592,7 @@ function exportSectionImg(id,label,btn){
   }
   h+='<div class="row" style="margin-bottom:30px"><button class="pri" id="saveBtn" onclick="saveConf()" style="padding:12px 22px">💾 Enregistrer la configuration</button><span class="hint" id="saveMsg" style="margin:0"></span></div>';
   $('v-conf').innerHTML=h;drawEnqs();drawObj();updatePrev();
-  if(adm){drawSups();drawAccts();drawEff();$('effT').oninput=function(){st.effTotal=this.value;};}
+  if(adm){drawSups();drawEff();$('effT').oninput=function(){st.effTotal=this.value;};}
   $('montant').oninput=function(){st.montant=this.value;updatePrev();};
   function pp(){var t=[];st.forms.forEach(function(f){var p=Math.round(Number(String(st.plafonds[f]||'').replace(',','.'))||0);if((f==='usagers'||f==='communaute')&&p>0)t.push(p+' '+(FORM_LBL[f]||f));});$('plafPrev').textContent=t.length?'Plafond par jour et par téléphone (tous centres confondus) : '+t.join(' ; ')+'. Au-delà, les questionnaires sont rejetés ; ce téléphone ne peut plus compter pour un autre centre ; un second téléphone du même compte a son propre maximum. Les autres questionnaires (COGECS…) ne sont jamais rejetés.':'Aucun plafond par jour. Les questionnaires COGECS ne sont jamais rejetés.';}
   document.querySelectorAll('input[data-q]').forEach(function(i){i.oninput=function(){st.quotas[i.getAttribute('data-q')]=this.value;pp();};});$('montantCentre').oninput=function(){st.montantCentre=this.value;};$('nbCentres').oninput=function(){st.nbCentres=this.value;};document.querySelectorAll('input[data-p]').forEach(function(i){i.oninput=function(){st.plafonds[i.getAttribute('data-p')]=this.value;pp();};});pp();
@@ -622,42 +621,20 @@ function exportSectionImg(id,label,btn){
  }
  function drawSups(){
   var b=$('supList');if(!b)return;
-  if(!st.sups.length){b.innerHTML='<div class="empty">Aucun compte superviseur pour le moment. Créez-en un ci-dessous.</div>';return;}
+  if(!st.sups.length){b.innerHTML='<div class="empty">Aucun compte superviseur d\'activité. Créez-le dans la page Comptes utilisateurs, il apparaîtra ici.</div>';return;}
   b.innerHTML=st.sups.map(function(s){
    return '<div class="sup" data-u="'+esc(s.username)+'"><label style="display:flex;align-items:center;gap:8px;flex:1;min-width:200px;cursor:pointer"><input type="checkbox" data-k="as"'+(st.assigned[s.username]?' checked':'')+'><span class="nm"><b>'+esc(s.label)+'</b><small>'+esc(s.username)+(s.active?'':' · désactivé')+'</small></span></label>'+
-    '<button class="alt" data-k="lnk">🔗 Lien</button><button class="alt" data-k="pw">🔑 Mot de passe</button><button class="alt" data-k="act">'+(s.active?'Désactiver':'Activer')+'</button><button class="dng" data-k="del">🗑</button></div>';
+    '<button class="alt" data-k="lnk">🔗 Lien</button></div>';
   }).join('');
  }
  document.addEventListener('click',function(ev){
   var b=ev.target.closest('.sup button[data-k]');if(!b)return;
   var u=b.closest('.sup').dataset.u,s=st.sups.filter(function(x){return x.username===u;})[0],k=b.dataset.k;
   if(k==='lnk'){var l=location.href.split('?')[0].split('#')[0]+'?u='+encodeURIComponent(u);if(navigator.clipboard)navigator.clipboard.writeText(l).then(function(){toast('Lien copié');},function(){prompt('Lien :',l);});else prompt('Lien :',l);}
-  else if(k==='pw'){var pw=prompt('Nouveau mot de passe pour '+u+' (8 caractères minimum) :');if(!pw)return;api('setSupervisorPassword',{username:u},pw).then(function(){toast('Mot de passe modifié');}).catch(function(e){err(e.message);});}
-  else if(k==='act'){api('setAccountActive',{username:u,active:!s.active}).then(function(){s.active=!s.active;drawSups();toast(s.active?'Compte activé':'Compte désactivé');}).catch(function(e){err(e.message);});}
-  else if(k==='del'){if(!confirm('Supprimer le compte superviseur « '+u+' » ?'))return;api('deleteAccount',{username:u}).then(function(){st.sups=st.sups.filter(function(x){return x.username!==u;});delete st.assigned[u];drawSups();toast('Compte supprimé');}).catch(function(e){err(e.message);});}
- });
+
+});
  document.addEventListener('change',function(ev){var c=ev.target;if(c.dataset&&c.dataset.k==='as'){var u=c.closest('.sup').dataset.u;if(c.checked)st.assigned[u]=1;else delete st.assigned[u];}});
 
- function drawAccts(){
-  var b=$('acctList');if(!b)return;
-  if(!st.accts.length){b.innerHTML='<div class="empty">Aucun compte comptable pour le moment.</div>';return;}
-  b.innerHTML=st.accts.map(function(x){return '<div class="sup" data-u="'+esc(x.username)+'"><div class="nm"><b>'+esc(x.label)+'</b><small>'+esc(x.username)+'</small></div><button class="alt" data-k="pw">🔑 Mot de passe</button><button class="alt" data-k="del">🗑️ Supprimer</button></div>';}).join('');
-  b.querySelectorAll('button').forEach(function(bt){bt.onclick=function(){
-   var u=bt.closest('.sup').dataset.u,k=bt.dataset.k;
-   if(k==='pw'){var pw=prompt('Nouveau mot de passe pour '+u+' (8 caractères minimum) :');if(!pw)return;api('setSupervisorPassword',{username:u},pw).then(function(){toast('Mot de passe modifié');}).catch(function(e){err(e.message);});}
-   else{if(!confirm('Supprimer le compte comptable « '+u+' » ?'))return;api('deleteAccount',{username:u}).then(function(){st.accts=st.accts.filter(function(x){return x.username!==u;});drawAccts();toast('Compte supprimé');}).catch(function(e){err(e.message);});}
-  };});
- }
- function createAcct(){
-  var u=$('na-u').value.trim(),l=$('na-l').value.trim(),p=$('na-p').value;
-  api('createAccountant',{username:u,label:l},p).then(function(r){st.accts.push({username:r.username,label:r.label});$('na-u').value=$('na-l').value=$('na-p').value='';drawAccts();toast('Comptable créé');err('');}).catch(function(e){err(e.message);});
- }
- function createSup(){
-  var u=$('ns-u').value.trim(),l=$('ns-l').value.trim(),p=$('ns-p').value;
-  api('createSupervisor',{username:u,label:l},p).then(function(r){
-   st.sups.push({username:r.username,label:r.label,active:true});st.assigned[r.username]=1;$('ns-u').value=$('ns-l').value=$('ns-p').value='';drawSups();toast('Superviseur créé et affecté à cette activité (pensez à enregistrer)');err('');
-  }).catch(function(e){err(e.message);});
- }
  function drawEff(){
   var b=$('effTb');if(!b)return;
   if(!st.effRows.length){b.innerHTML='<div class="hint">Aucune structure détaillée.</div>';return;}

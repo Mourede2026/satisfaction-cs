@@ -185,6 +185,20 @@ function renderCascading(){
   return html;
 }
 
+// v73 : en zone sanitaire, un centre ne peut être collecté que par un seul enquêteur
+let centresPris = {};
+function normCentre(s){ return String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim(); }
+function loadCentresPris(){
+  const en = (typeof getEnq === 'function') ? getEnq() : null; if (!en) return;
+  const ck = 'centres_pris_' + en.id;
+  try { (JSON.parse(localStorage.getItem(ck) || '[]')).forEach(function(l){ centresPris[normCentre(l)] = 1; }); } catch(e){}
+  if (!navigator.onLine) return;
+  callApi('centresPris', {code: getQr(), id: en.id}).then(function(r){
+    if (r && r.ok){ centresPris = {}; (r.pris||[]).forEach(function(l){ centresPris[normCentre(l)] = 1; }); try { localStorage.setItem(ck, JSON.stringify(r.pris||[])); } catch(e){} }
+  }).catch(function(){});
+}
+loadCentresPris();
+
 function onCommuneChange(label){
   currentAnswers['Commune'] = label;
   const c = COMMUNES.find(x=>x.label===label);
@@ -203,7 +217,7 @@ function onArrondChange(label){
   const structSel = document.getElementById('sel_structure');
   currentAnswers['Structure']='';
   if (!a){ structSel.innerHTML = '<option value="">-- Choisir l\'arrondissement d\'abord --</option>'; return; }
-  const list = STRUCTS.filter(s=>s.arrondissement===a.name);
+  const list = STRUCTS.filter(s=>s.arrondissement===a.name && !centresPris[normCentre(s.label)]);   // v73 : un centre déjà collecté par un autre enquêteur n'apparaît plus
   structSel.innerHTML = '<option value="">-- Choisir --</option>' + list.map(s=>`<option value="${escapeHtml(s.label)}">${escapeHtml(s.label)}</option>`).join('');
 }
 document.addEventListener('change', e=>{
@@ -304,7 +318,7 @@ function sendOrQueue(payload, done){
     return;
   }
   callApi(SUBMIT_FN, payload)
-    .then(res => { if (res && res.ok){ showToast('✅ Réponse enregistrée avec succès.'); resetForm(); done(); updateQueueBadge(); } else if (res && /^APPAREIL_/.test(res.error || '')){ queueSubmission(payload); showToast('📱 Téléphone non autorisé par l\'administrateur : réponse gardée sur ce téléphone.'); resetForm(); done(); } else { queueSubmission(payload); showToast('Connexion instable : réponse sauvegardée localement.'); resetForm(); done(); } })
+    .then(res => { if (res && res.ok){ showToast('✅ Réponse enregistrée avec succès.'); resetForm(); done(); updateQueueBadge(); } else if (res && res.error === 'CENTRE_PRIS'){ showToast('⛔ Ce centre est déjà collecté par un autre enquêteur. Choisissez un autre centre.'); loadCentresPris(); done(); } else if (res && /^APPAREIL_/.test(res.error || '')){ queueSubmission(payload); showToast('📱 Téléphone non autorisé par l\'administrateur : réponse gardée sur ce téléphone.'); resetForm(); done(); } else { queueSubmission(payload); showToast('Connexion instable : réponse sauvegardée localement.'); resetForm(); done(); } })
     .catch(() => { queueSubmission(payload); showToast('Connexion instable : réponse sauvegardée localement.'); resetForm(); done(); });
 }
 
@@ -348,6 +362,11 @@ function syncQueue(manual){
       .then(res => {
         if (res && res.ok){
           // retire uniquement l'élément envoyé, sans écraser les réponses ajoutées entre-temps
+          localStorage.setItem(QUEUE_KEY, JSON.stringify(readQueue().filter(x => x._cid !== item._cid)));
+          updateQueueBadge(); next();
+        } else if (res && res.error === 'CENTRE_PRIS'){
+          // centre déjà attribué à un autre enquêteur : mis de côté (non perdu), la file continue
+          try { const rjk = QUEUE_KEY + '_centre_pris', rj = JSON.parse(localStorage.getItem(rjk) || '[]'); rj.push(item); localStorage.setItem(rjk, JSON.stringify(rj)); } catch(e){}
           localStorage.setItem(QUEUE_KEY, JSON.stringify(readQueue().filter(x => x._cid !== item._cid)));
           updateQueueBadge(); next();
         } else { stop('Synchronisation interrompue.'); }

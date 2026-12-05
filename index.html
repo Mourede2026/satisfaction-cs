@@ -149,6 +149,12 @@
       if (r.debut || r.fin) per = 'Période de collecte : ' + (r.debut ? 'du ' + r.debut : '') + (r.fin ? ' au ' + r.fin : '') + (r.joursRestants !== null ? ' · ' + r.joursRestants + ' jour(s) restant(s)' : '');
       var rules = ''; // les critères de validité ne sont jamais affichés aux enquêteurs
       var rj = (r.rejDuree || r.rejInterv || r.rejPlafond) ? '<p class="hint">Les questionnaires rejetés sont enregistrés mais ne comptent pas pour votre objectif.</p>' : '';
+      var pl = '';
+      if (r.plafonds) {
+        var LBp = {usagers: 'Usagers', communaute: 'Communauté'};
+        var ps = Object.keys(r.plafonds).filter(function(k){ return r.plafonds[k] > 0; }).map(function(k){ return (LBp[k] || k) + ' : <b>' + r.plafonds[k] + '</b>'; });
+        if (ps.length) pl = '<p class="hint" style="background:#eef6ff;border-radius:10px;padding:10px 12px"><b>📌 Maximum de questionnaires par jour</b> (par téléphone' + (r.niveau === 'hopital' ? '' : ', tous centres confondus') + ') : ' + ps.join(' · ') + '.<br><small>Au-delà de ce maximum, les questionnaires sont enregistrés mais ne comptent plus pour votre objectif.</small></p>';
+      }
       var ctr = '';
       if (r.centres && r.centres.length) {
         var LB = {usagers: 'Usagers', cogecs: 'COGECS', communaute: 'Communauté'};
@@ -167,7 +173,7 @@
           (tctr ? '<table><thead><tr><th>Centre</th><th>Validés / reçus</th></tr></thead><tbody>' + tctr + '</tbody></table>' : '') +
           '<p class="hint">Si vous utilisez un autre téléphone, ses propres chiffres s\'afficheront sur celui-ci. Le tableau « Mon tableau de bord » ci-dessus regroupe tous vos téléphones.</p>';
       }
-      box.innerHTML = '<h2>📊 Mon tableau de bord</h2>' + (per ? '<p class="hint">' + per + '</p>' : '') + '<table><thead><tr><th>Cible</th><th class="n">Validés</th><th class="n">Rejetés</th>' + (r.modeCentre ? '' : '<th class="n">Objectif</th><th class="n">Reste à atteindre</th>') + '</tr></thead><tbody>' + rows + '</tbody></table>' + (rules ? '<p class="hint">' + rules + '</p>' : '') + rj + ctr + telH;
+      box.innerHTML = '<h2>📊 Mon tableau de bord</h2>' + (per ? '<p class="hint">' + per + '</p>' : '') + '<table><thead><tr><th>Cible</th><th class="n">Validés</th><th class="n">Rejetés</th>' + (r.modeCentre ? '' : '<th class="n">Objectif</th><th class="n">Reste à atteindre</th>') + '</tr></thead><tbody>' + rows + '</tbody></table>' + pl + (rules ? '<p class="hint">' + rules + '</p>' : '') + rj + ctr + telH;
     }
 
     function payBox(r){

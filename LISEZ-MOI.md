@@ -244,6 +244,17 @@ Nouvelle page (lien « 📑 Rapports » dans les pages admin) qui rédige le **r
 - **Zone recommandée** : un point est **cerclé de rouge** s'il est à plus de X km (5 par défaut, modifiable) du centre de la zone. Le centre de référence est le point défini dans `CENTRE_REF` (`config.js`, avec rayon en km, dessiné en cercle 📌) ; sans point défini, c'est le centre de gravité des positions du centre.
 - Les anciennes réponses sans position ou sans identifiant de téléphone apparaissent respectivement comme « sans position » ou « Téléphone inconnu » (gris).
 
+## v73 — Maximum par jour visible, centre exclusif en zone, hôpital sans quota par centre
+
+- **Enquêteur** : le tableau de bord affiche le maximum de questionnaires par jour fixé par l'administrateur (par téléphone).
+- **Zones sanitaires** : un centre ne peut être collecté que par un seul enquêteur. Les centres déjà pris disparaissent de la liste « Structure » des formulaires Usagers et COGECS, et le serveur refuse (`CENTRE_PRIS`) tout envoi pour un centre déjà pris. Une réponse mise en file hors connexion et refusée est mise de côté sur le téléphone (clé `queue_..._centre_pris`) sans bloquer les autres.
+- **Hôpital** : une activité hôpital n'a qu'un seul centre ; la section « Quota et montant par centre » et le suivi des centres n'apparaissent plus, et aucun quota par centre n'est appliqué. Tous les enquêteurs collectent le même hôpital.
+- **Administrateur** : l'onglet Suivi affiche déjà, dans « Point du personnel », l'effectif saisi par le superviseur (onglet Effectif).
+- Correction : erreur « isAdm is not a function » dans l'onglet Configuration de AdminSuivi.
+- Suivi de la collecte > Configuration : la création de comptes superviseur et comptable est retirée (page et serveur). Tous les comptes se créent dans « Comptes utilisateurs » ; la Configuration ne sert plus qu'à cocher les superviseurs d'activité affectés à l'activité.
+
+**Redéploiement** : republier `Code.gs` (nouvelle version du déploiement Apps Script) et remplacer les fichiers sur GitHub.
+
 ## v71 — Inscription, admission et numéros d'enquêteurs
 
 - Après la connexion (code QR ou code saisi), l'enquêteur arrive sur **Facture et attestation** : il renseigne nom, prénom, numéro d'enquêteur (liste déroulante) et numéro MoMo, puis attend.

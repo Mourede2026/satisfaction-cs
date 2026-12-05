@@ -46,6 +46,11 @@ function doPost(e) {
           if (!en.admis) return json_({ ok: false, error: 'ENQ_NON_ADMIS' });
         }
         if (en && d._dev) { var dst = devCheck_(act.id, en.id, d._dev); if (dst !== 'OK') return json_({ ok: false, error: 'APPAREIL_' + dst }); }
+        // v73 : en zone sanitaire, un centre ne peut être collecté que par UN seul enquêteur (à l'hôpital, tous les enquêteurs collectent le même hôpital)
+        if (en && act.level !== 'hopital' && /^submit(Usagers|Cogecs)$/.test(action)) {
+          var cl_ = String(d['Structure'] || '').trim();
+          if (cl_ && centresAutres_(act.id, en.id)[strip_(cl_)]) return json_({ ok: false, error: 'CENTRE_PRIS' });
+        }
         if (en) { d[ENQ_ID_COL] = en.id; d[ENQ_NUM_COL] = en.numero; d["Identification de l'enquêteur"] = en.prenom; d['Enqueteur'] = en.prenom; }
       }
     }
@@ -61,6 +66,7 @@ function doPost(e) {
     else if (action === "checkQr") out = { ok: true, valid: qrTokenValid_(d.token, d.level === 'hopital' ? ['enqueteur_hopital'] : d.level === 'zone' ? ['enqueteur'] : QR_ROLES) };
     else if (action === "registerEnqueteur") out = handleRegisterEnqueteur(d);
     else if (action === "enqNumeros") out = handleEnqNumeros(d);
+    else if (action === "centresPris") out = handleCentresPris(d);
     else if (action === "enqStatus") out = handleEnqStatus(d);
     else if (action === "setEnqAdmis") out = handleSetEnqAdmis(d.token, d.ids, d.admis);
     else if (action === "myCounts") out = handleMyCounts(d);
@@ -69,7 +75,6 @@ function doPost(e) {
     else if (action === "comptaPay") out = handleComptaPay(d.token, d.actId, d.enqId, d.paid, d.montant, d.date, d.manuel);
     else if (action === "comptaPayCentres") out = handleComptaPayCentres(d.token, d.actId, d.items, d.paid);
     else if (action === "payStats") out = handlePayStats(d.token);
-    else if (action === "createAccountant") out = handleCreateAccountant(d.token, d.username, d.label, body.password);
     else if (action === "submitFacture") out = handleSubmitFacture(d);
     else if (action === "supFactureActs") out = handleSupFactureActs(d.token);
     else if (action === "submitFactureSup") out = handleSubmitFactureSup(d.token, d.actId, d.nom, d.prenom, d.files);
@@ -84,8 +89,6 @@ function doPost(e) {
     else if (action === "suiviSave") out = handleSuiviSave(d.token, d.actId, d.cfg);
     else if (action === "suiviEffGet") out = handleSuiviEffGet(d.token, d.actId);
     else if (action === "suiviEffSave") out = handleSuiviEffSave(d.token, d.actId, d.effectifs);
-    else if (action === "createSupervisor") out = handleCreateSupervisor(d.token, d.username, d.label, body.password);
-    else if (action === "setSupervisorPassword") out = handleSetSupervisorPassword(d.token, d.username, body.password);
     else if (action === "listEnqueteurs") out = handleListEnqueteurs(d.token);
     else if (action === "getFacture") out = handleGetFacture(d.token, d.id);
     else if (action === "setAttestationValide") out = handleSetAttestationValide(d.token, d.ids, d.valide);
@@ -1802,7 +1805,31 @@ function handleMyCounts(d) {
   }
   return { ok: true, appareil: appareil, tel: tel, momo: en.momo, paiement: pay ? { montant: pay.montant, date: pay.date, momo: pay.momo } : (pst && pst.paye ? { montant: pst.montantPaye, date: pst.datePaye, momo: en.momo || '' } : null), paiementPartiel: pst && pst.partiel ? pst.montantPaye : 0, cibles: cibles, mins: c.mins, debut: act.debut || '', fin: act.fin || '', joursRestants: c.totalDays ? Math.max(0, c.totalDays - c.elapsed) : null,
     rejDuree: me ? me.rejDuree : 0, rejInterv: me ? me.rejInterv : 0, rejPlafond: me ? me.rejPlafond : 0,
+    plafonds: plafondsOf_(a.id), niveau: act.level || '',
     quotas: c.quotas, montantCentre: c.mins.montantCentre, modeCentre: !!(c.mins.montantCentre > 0 && Object.keys(c.quotas).length), centres: centresOut, gain: me && me.centresDetail ? me.aPayer : null };
+}
+/** v73 : centres (zones sanitaires) déjà collectés par un AUTRE enquêteur de l'activité : { clé normalisée : libellé }. */
+function centresAutres_(actId, enqId) {
+  var out = {}, ss = SpreadsheetApp.getActiveSpreadsheet();
+  [SHEET_USAGERS, SHEET_COGECS].forEach(function (nm) {
+    var sh = ss.getSheetByName(nm); if (!sh || sh.getLastRow() < 2) return;
+    var hm = buildHeaderMap_(sh).map; if (!hm[ACT_ID_COL] || !hm[ENQ_ID_COL]) return;
+    var cenC = hm['Structure'] ? 'Structure' : (hm['fs'] ? 'fs' : ''); if (!cenC) return;
+    var ids = readColumn_(sh, hm, ACT_ID_COL), eids = readColumn_(sh, hm, ENQ_ID_COL), cv = readColumn_(sh, hm, cenC);
+    for (var i = 0; i < ids.length; i++) {
+      if (String(ids[i]) !== String(actId) || !eids[i] || String(eids[i]) === String(enqId)) continue;
+      var k = strip_(cv[i]); if (k && !out[k]) out[k] = String(cv[i]).trim();
+    }
+  });
+  return out;
+}
+/** v73 : liste des centres déjà pris par d'autres enquêteurs (le formulaire les retire de la liste). Vide pour un hôpital. */
+function handleCentresPris(d) {
+  var a = activityForInvoice_(d.code); if (!a) return { ok: false, error: 'ACT_INVALID' };
+  if (a.level === 'hopital') return { ok: true, pris: [] };
+  var en = enqById_(a.id, d.id); if (!en) return { ok: false, error: 'ENQ_INVALID' };
+  var m = centresAutres_(a.id, en.id);
+  return { ok: true, pris: Object.keys(m).map(function (k) { return m[k]; }) };
 }
 /** v71 : numéros d'enquêteur de l'activité (plage fixée par l'administrateur) et numéros déjà pris. */
 function handleEnqNumeros(d) {
@@ -2191,7 +2218,7 @@ function suiviCompute_(act) {
   var today = day_(new Date()), ss = SpreadsheetApp.getActiveSpreadsheet();
   var srcs = (act.level === 'hopital' ? [['usagers', SHEET_USAGERS_H], ['communaute', SHEET_COMMUNAUTE_H]] : [['usagers', SHEET_USAGERS], ['cogecs', SHEET_COGECS]])
     .filter(function (x) { return !act.forms.length || act.forms.indexOf(x[0]) > -1; });
-  var enq = {}, order = [], allDays = {}, glob = objGlobal_(act.id), mins = minsOf_(act.id), quotas = quotasOf_(act.id), plafonds = plafondsOf_(act.id);
+  var enq = {}, order = [], allDays = {}, glob = objGlobal_(act.id), mins = minsOf_(act.id), quotas = act.level === 'hopital' ? {} : quotasOf_(act.id), plafonds = plafondsOf_(act.id);   // hôpital : un seul centre, donc ni quota ni montant par centre
   // Enquêteurs INSCRITS (nom, prénom, numéro saisis à leur première connexion) : ils forment la liste de suivi, même sans réponse
   enqList_(act.id).forEach(function (x) {
     var k = 'id:' + x.id; enq[k] = { key: k, id: x.id, name: x.prenom, nom: x.nom, numero: x.numero, inscrit: true, byForm: {}, daily: {}, objByForm: {} };
