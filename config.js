@@ -26,6 +26,28 @@
   }
   if (LS.get('app_installed') === '1') return;            // déjà installée sur cet appareil : on continue
 
+  // Ordinateur : l'installation n'est pas obligatoire (la plateforme s'ouvre dans le navigateur) ; on la propose seulement, sans bloquer
+  var uaD = navigator.userAgent || '';
+  var touchApple = /iPad|iPhone|iPod/.test(uaD) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  var mobileUA = (navigator.userAgentData && navigator.userAgentData.mobile === true) || /Android|Mobi|Tablet|Silk|Kindle|PlayBook|webOS|BlackBerry|IEMobile|Opera Mini/i.test(uaD);
+  if (!touchApple && !mobileUA) {
+    window.addEventListener('beforeinstallprompt', function (e) {
+      e.preventDefault();
+      var t = parseInt(LS.get('app_offer_hidden') || '0', 10);
+      if (t && Date.now() - t < 6048e5) return;            // refusé récemment : on ne redemande pas avant 7 jours
+      var show = function () {
+        var b = document.createElement('div');
+        b.style.cssText = 'position:fixed;right:16px;bottom:16px;z-index:2147483000;background:#0f4c81;color:#fff;border-radius:14px;padding:12px 14px;box-shadow:0 6px 24px rgba(0,0,0,.3);font:600 .9rem system-ui,-apple-system,Segoe UI,Roboto,sans-serif;display:flex;gap:10px;align-items:center;max-width:92vw';
+        b.innerHTML = '<span>📲 Installer l\'application sur cet ordinateur ?</span><button id="ofY" style="border:0;border-radius:10px;padding:8px 12px;background:#fff;color:#0f4c81;font-weight:700;cursor:pointer">Installer</button><button id="ofN" aria-label="Fermer" style="border:0;background:transparent;color:#fff;font-size:1.1rem;cursor:pointer">✕</button>';
+        document.body.appendChild(b);
+        b.querySelector('#ofY').onclick = function () { b.remove(); e.prompt(); e.userChoice.then(function (r) { if (r && r.outcome === 'accepted') LS.set('app_installed', '1'); }); };
+        b.querySelector('#ofN').onclick = function () { LS.set('app_offer_hidden', String(Date.now())); b.remove(); };
+      };
+      if (document.body) show(); else document.addEventListener('DOMContentLoaded', show);
+    });
+    return;
+  }
+
   // Application non installée : on mémorise le lien demandé puis on bloque
   window.__INSTALL_BLOCKED = true;                         // les pages (ex. Acces.html) n'exécutent rien tant que l'application n'est pas installée
   LS.set('app_pending_link', JSON.stringify({ u: location.href, t: Date.now() }));
