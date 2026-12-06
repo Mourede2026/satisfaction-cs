@@ -51,13 +51,23 @@
     }
     return h;
   }
+  /* v81 : les repères ${champ} d'un libellé sont remplacés par la réponse déjà choisie (ex. « service de ${A1a} » → « service de Maternité »). */
+  function lab(f) {
+    var t = String(f.label || ''); if (t.indexOf('${') < 0) return t;
+    function val(name) {
+      var g = byName[name], v = ans[name]; if (!g || v == null || v === '' || (Array.isArray(v) && !v.length)) return '';
+      return Array.isArray(v) ? v.map(function (x) { return labelOf(g, x); }).join(', ') : (g.type === 'select_one' ? labelOf(g, v) : String(v));
+    }
+    t = t.replace(/\bservice de \$\{([^}]+)\}/g, function (m, n) { var v = val(n); if (!v) return 'service consulté'; return 'service ' + ( /^[AEIOUYÉÈÊÂÎÔ]/i.test(v) ? "d'" + v : 'de ' + v); });
+    return t.replace(/\$\{([^}]+)\}/g, function (m, n) { return val(n) || 'ce service'; });
+  }
   function renderCtl(f) { var c = $('c_' + f.name); if (c && f.type !== 'note') c.innerHTML = ctl(f); }
   function field(f) {
     var star = f.req ? '<span class="req"> *</span>' : '';
     if (ENQ && f.name === 'Enqueteur') { ans[f.name] = ENQ.prenom; return '<div class="field" id="q_Enqueteur"><label class="qlabel">Enquêteur</label><div id="c_Enqueteur" style="padding:10px 12px;background:#eef3f8;border-radius:10px">👤 <b>' + esc(ENQ.prenom) + '</b> <small style="color:#6b7280">· N° ' + esc(ENQ.numero) + '</small></div><div class="ferr" id="e_Enqueteur"></div></div>'; }
     if (f.type === 'geopoint') return '';   // GPS : jamais affiché ni demandé, relevé en arrière-plan (voir gpsQuiet)
     if (f.type === 'note') return '<div class="field note" id="q_' + f.name + '"><p>' + esc(f.label) + '</p></div>';
-    return '<div class="field" id="q_' + f.name + '"><label class="qlabel">' + esc(f.label) + star + '</label>' +
+    return '<div class="field" id="q_' + f.name + '"><label class="qlabel"><span class="lt">' + esc(lab(f)) + '</span>' + star + '</label>' +
       (f.hint && f.type !== 'geopoint' ? '<div class="hint" style="margin:-4px 0 6px">' + esc(f.hint) + '</div>' : '') +
       (f.hint && f.type === 'geopoint' ? '<div class="hint" style="margin:-4px 0 6px">' + esc(f.hint) + '</div>' : '') +
       '<div id="c_' + f.name + '">' + ctl(f) + '</div><div class="ferr" id="e_' + f.name + '"></div></div>';
@@ -87,6 +97,7 @@
       S.fields.forEach(function (f) {
         var vis = visible(f), w = $('q_' + f.name);
         if (w) w.classList.toggle('hidden', !vis);
+        if (w && String(f.label || '').indexOf('${') > -1) { var lt = w.querySelector('.lt'); if (lt) lt.textContent = lab(f); }
         if (!vis && ans[f.name] !== undefined) { delete ans[f.name]; renderCtl(f); cascade(f.name); changed = true; }
       });
       if (!changed) break;

@@ -1,3 +1,8 @@
+## Formulaire usagers hôpital : le service choisi apparaît dans les questions (v81)
+- Les libellés contenaient le repère `${A1a}` (affiché tel quel). Le formulaire le remplace désormais par le **service choisi à la question « Quel service de l'hôpital consultez-vous »** (ex. « …accueil à la consultation au service de Maternité ? », « …service d'Ophtalmologie »), avec l'élision (d') quand il faut, et se met à jour si l'enquêteur change de service.
+- Concerne : section A (2, 4), section B (1, 3, 4, 7, 8, 9, 25, 26, 28) et section « I » (3). Les questions « précisez le service » (corruption, justificatif, etc.) restent à choix libre : le service peut différer de celui de la consultation.
+- Mise à jour : `hform.js` et `sw.js` (cache `sat-v81`). Rien à changer dans `Code.gs`.
+
 ## Badge de l'enquêteur (v80)
 - Sur l'écran « cibles de l'enquête » (`index.html`), un bouton **🪪 Mon badge** apparaît pour tout enquêteur inscrit, **admis par l'administrateur** et dont le téléphone est autorisé. Il ouvre le badge : logo, nom et prénom, numéro d'enquêteur, activité (cible, période), cibles autorisées pour cette activité et mention « Autorisé à participer ».
 - Bouton **Télécharger le badge (image)** : fichier PNG `Badge_NOM_Prenom.png`, généré sur le téléphone (aucun changement de `Code.gs`).
