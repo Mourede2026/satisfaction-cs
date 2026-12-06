@@ -68,6 +68,8 @@ function doPost(e) {
     else if (action === "enqNumeros") out = handleEnqNumeros(d);
     else if (action === "centresPris") out = handleCentresPris(d);
     else if (action === "enqStatus") out = handleEnqStatus(d);
+    else if (action === "enqLinkList") out = handleEnqLinkList(d);
+    else if (action === "enqLink") out = handleEnqLink(d);
     else if (action === "setEnqAdmis") out = handleSetEnqAdmis(d.token, d.ids, d.admis);
     else if (action === "pendingAlerts") out = handlePendingAlerts(d.token);
     else if (action === "myCounts") out = handleMyCounts(d);
@@ -1886,6 +1888,32 @@ function handleEnqStatus(d) {
   var e = d.id ? enqById_(a.id, d.id) : null;
   var ap = (e && d.dev) ? devCheck_(a.id, e.id, d.dev) : 'OK';   // téléphone : OK, ATTENTE (décision de l'administrateur) ou REFUSE
   return { ok: true, known: !!e, admis: !!(e && e.admis), appareil: ap, numero: e ? e.numero : '' };
+}
+/** v79 : comptes enquêteurs existants de l'activité (nom, prénom, numéro) proposés à un téléphone qui veut s'y associer. */
+function handleEnqLinkList(d) {
+  var a = activityForInvoice_(d.code); if (!a) return { ok: false, error: 'ACT_INVALID' };
+  var list = enqList_(a.id).filter(function (e) { return e.numero && e.admis; }).map(function (e) { return { id: e.id, nom: e.nom, prenom: e.prenom, numero: e.numero }; });
+  list.sort(function (x, y) { var nx = parseInt(numKey_(x.numero), 10), ny = parseInt(numKey_(y.numero), 10); return (isNaN(nx) ? 1e9 : nx) - (isNaN(ny) ? 1e9 : ny) || String(x.nom).localeCompare(String(y.nom), 'fr'); });
+  return { ok: true, list: list };
+}
+/** v79 : ce téléphone demande à rejoindre un compte enquêteur existant ; il reste « ATTENTE » jusqu'à la décision de l'administrateur (onglet Téléphones + badge + courriel). */
+function handleEnqLink(d) {
+  var a = activityForInvoice_(d.code); if (!a) return { ok: false, error: 'ACT_INVALID' };
+  var dev = String(d.dev || '').trim(); if (!dev) return { ok: false, error: 'Téléphone non identifié : rechargez la page et réessayez.' };
+  var e = d.id ? enqById_(a.id, d.id) : null;
+  if (!e || !e.numero || !e.admis) return { ok: false, error: "Ce compte n'est plus disponible. Actualisez la liste." };
+  var rows = suiviRows_(AP_SHEET, AP_HEADERS).filter(function (r) { return String(r.v[0]) === String(a.id); }), mine = false, nAut = 0, autre = false;
+  rows.forEach(function (r) {
+    var same = String(r.v[1]) === String(e.id);
+    if (String(r.v[2]) === dev) { if (same) mine = true; else if (String(r.v[3]) === 'AUTORISE') autre = true; }
+    if (same && String(r.v[3]) === 'AUTORISE') nAut++;
+  });
+  if (autre) return { ok: false, error: 'Ce téléphone est déjà autorisé sur un autre compte enquêteur de cette activité. Contactez l\'administrateur.' };
+  if (!mine && nAut >= MAX_APPAREILS) return { ok: false, error: 'Ce compte a déjà ' + MAX_APPAREILS + ' téléphones autorisés. Contactez l\'administrateur.' };
+  var ap = devCheck_(a.id, e.id, dev);
+  if (!mine && ap === 'ATTENTE') alertAdmin_('📱 Un téléphone veut se connecter au compte de ' + e.nom + ' ' + e.prenom + ' — ' + a.name,
+    'Un téléphone demande à se connecter à un compte enquêteur existant.\n\nActivité : ' + a.name + (a.cible ? ' — ' + a.cible : '') + '\nCompte : ' + e.nom + ' ' + e.prenom + ' (N° ' + e.numero + ')\nTéléphone (4 derniers caractères) : ' + dev.slice(-4) + '\nDate : ' + Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'dd/MM/yyyy HH:mm') + '\n\nOuvrez Suivi > Téléphones pour l\'autoriser ou le refuser.');
+  return { ok: true, id: e.id, nom: e.nom, prenom: e.prenom, numero: e.numero, appareil: ap, admis: e.admis, activite: a.name };
 }
 /** v71 : l'administrateur admet (ou retire l'accès) un ou plusieurs enquêteurs aux formulaires. */
 function handleSetEnqAdmis(token, ids, admis) {

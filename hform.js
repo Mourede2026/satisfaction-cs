@@ -55,6 +55,7 @@
   function field(f) {
     var star = f.req ? '<span class="req"> *</span>' : '';
     if (ENQ && f.name === 'Enqueteur') { ans[f.name] = ENQ.prenom; return '<div class="field" id="q_Enqueteur"><label class="qlabel">Enquêteur</label><div id="c_Enqueteur" style="padding:10px 12px;background:#eef3f8;border-radius:10px">👤 <b>' + esc(ENQ.prenom) + '</b> <small style="color:#6b7280">· N° ' + esc(ENQ.numero) + '</small></div><div class="ferr" id="e_Enqueteur"></div></div>'; }
+    if (f.type === 'geopoint') return '';   // GPS : jamais affiché ni demandé, relevé en arrière-plan (voir gpsQuiet)
     if (f.type === 'note') return '<div class="field note" id="q_' + f.name + '"><p>' + esc(f.label) + '</p></div>';
     return '<div class="field" id="q_' + f.name + '"><label class="qlabel">' + esc(f.label) + star + '</label>' +
       (f.hint && f.type !== 'geopoint' ? '<div class="hint" style="margin:-4px 0 6px">' + esc(f.hint) + '</div>' : '') +
@@ -127,6 +128,15 @@
     }, function () { b.disabled = false; info.textContent = '⚠️ Position impossible. Activez la localisation et réessayez.'; }, { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 });
   });
 
+  /* Position GPS relevée en arrière-plan : aucune question, aucun champ obligatoire, aucun blocage si elle est refusée ou indisponible. */
+  var gpsBusy = false;
+  function gpsQuiet() {
+    if (gpsBusy || !navigator.geolocation) return; gpsBusy = true;
+    try {
+      navigator.geolocation.getCurrentPosition(function (p) { lastPos = p; gpsBusy = false; }, function () { gpsBusy = false; }, { enableHighAccuracy: true, timeout: 10000, maximumAge: 120000 });
+    } catch (x) { gpsBusy = false; }
+  }
+
   /* ---------- validation et envoi ---------- */
   function badInt(f) {
     var v = ans[f.name]; if (empty(v)) return false; var n = Number(v), c = f.con || {};
@@ -161,6 +171,7 @@
     return d;
   }
   window.onSubmit = function () {
+    gpsQuiet();   // rafraîchit la position sans attendre ni bloquer l'envoi
     $('errorMsg').style.display = 'none';
     var bad = validate();
     if (bad) { $('errorMsg').style.display = 'block'; bad.scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
@@ -203,11 +214,12 @@
     })();
   };
   setInterval(function () { if (navigator.onLine && getQ().length) window.syncQueue(false); }, 30000);
-  function reset() { ans = {}; t0 = new Date(); render(); window.scrollTo({ top: 0, behavior: 'smooth' }); }
+  function reset() { ans = {}; t0 = new Date(); gpsQuiet(); render(); window.scrollTo({ top: 0, behavior: 'smooth' }); }
   function toast(m) { var t = $('toast'); t.textContent = m; t.style.display = 'block'; setTimeout(function () { t.style.display = 'none'; }, 3000); }
   window.addEventListener('online', function () { badge(); window.syncQueue(false); });
   window.addEventListener('offline', badge);
   document.title = S.title; $('ftitle').textContent = S.emoji + ' ' + S.title;
   render(); badge(); window.syncQueue(false);
-  if (navigator.geolocation) navigator.geolocation.getCurrentPosition(function (p) { lastPos = p; }, function () {}, { timeout: 8000, maximumAge: 60000 });
+  gpsQuiet();
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) gpsQuiet(); });
 })();

@@ -37,7 +37,7 @@
  .idBtn svg{width:26px;height:26px;fill:none;stroke:#0f4c81;stroke-width:1.8}
  .idBtn:focus-visible{outline:3px solid #9cc3e6;outline-offset:2px}
 </style>
-<script src="config.js"></script><script src="sidebar.js"></script>
+<script src="config.js"></script><script src="sidebar.js"></script><script src="badge.js"></script>
 <link rel="manifest" href="manifest.json"><meta name="theme-color" content="#0f4c81"><link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-180.png">
 </head>
@@ -126,6 +126,16 @@
       box.parentNode.insertBefore(info, box);
       var old = document.getElementById('actInfo'); if (old) old.parentNode.removeChild(old); info.id = 'actInfo';
     } else { var o2 = document.getElementById('actInfo'); if (o2) o2.parentNode.removeChild(o2); }
+    // v80 : badge de l'enquêteur (nom, prénom, activité autorisée, cibles), affichable et téléchargeable en image
+    var ob = document.getElementById('badgeBtn'); if (ob) ob.parentNode.removeChild(ob);
+    var enB = getEnq(level);
+    if (act2 && enB && enB.admis && window.Badge) {
+      var bb = el('button', '', '🪪 Mon badge'); bb.id = 'badgeBtn'; bb.type = 'button';
+      bb.style.cssText = 'display:block;width:100%;margin:10px 0 0;padding:12px;border-radius:12px;border:1px solid #0f4c81;background:#fff;color:#0f4c81;font-weight:700;font-size:1rem;cursor:pointer;font-family:inherit';
+      bb.onclick = function(){ Badge.open({ nom: enB.nom, prenom: enB.prenom, numero: enB.numero, activite: act2.name, cible: act2.cible, debut: act2.debut, fin: act2.fin,
+        cibles: L.cards.filter(function(c){ return !(c.code && !activityAllows(act2, c.key)); }).map(function(c){ return c.t; }) }); };
+      box.parentNode.insertBefore(bb, box);
+    }
     L.cards.forEach(function(c){
       if (act2 && c.code && !activityAllows(act2, c.key)) return;
       var a = el(c.href ? 'a' : 'div', 'card' + (c.href ? '' : ' off'));

@@ -26,6 +26,11 @@
  .bar{height:8px;background:#e5e9ee;border-radius:99px;overflow:hidden;margin-top:10px;display:none}.bar i{display:block;height:100%;width:0;background:var(--brand);transition:width .3s}
  .big{font-size:2.4rem;text-align:center;margin:4px 0}
  .hint{font-size:.8rem;color:#6b7280}
+ ul#linkList{list-style:none;margin:8px 0 0;padding:0;max-height:300px;overflow:auto}
+ ul#linkList li{margin-top:6px}
+ ul#linkList button{display:block;width:100%;margin:0;text-align:left;background:#f4f6f8;color:#1f2937;border:1px solid #dfe4ea;font-weight:500;padding:11px 12px}
+ ul#linkList button.on{background:#e8f1fa;border-color:var(--brand);color:var(--brand);font-weight:700}
+ a.sw{display:block;text-align:center;margin-top:12px;color:var(--brand);font-size:.88rem}
 </style><link rel="manifest" href="manifest.json"><meta name="theme-color" content="#0f4c81"><link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-180.png">
 </head><body><main>
@@ -49,7 +54,21 @@
    <p>À la fin de l'activité, joignez votre <b>facture normalisée (PDF)</b>. Si vous êtes déjà enregistré, vos informations sont reprises automatiquement : ajoutez seulement vos factures. Vous pouvez ajouter plusieurs factures, à plusieurs moments. Votre attestation sera établie à partir de ces informations, après validation par l'administrateur.</p>
    <div id="identBox" class="act" style="display:none;margin-top:10px"><span id="identTxt"></span> <a href="#" id="identEdit" style="color:#0f4c81;margin-left:6px">Ce n'est pas moi / modifier</a></div>
    <div id="admBox" style="display:none;margin-top:10px;border-radius:12px;padding:12px 14px;font-size:.9rem"><div id="admTxt"></div><button id="admGo" style="display:none;margin-top:10px">📝 Ouvrir les formulaires</button><button class="alt" id="admRef" style="margin-top:8px">🔄 Actualiser</button></div>
-   <div id="identFields">
+   <div id="modeBox" style="display:none">
+    <p style="margin-top:12px"><b>Votre compte enquêteur</b></p>
+    <button id="modeNew">🆕 Première connexion</button>
+    <button class="alt" id="modeOld">🔗 Se connecter à un compte existant</button>
+    <p class="hint" style="margin-top:8px">Déjà inscrit depuis un autre téléphone ? Choisissez « compte existant » : vous retrouvez la liste des comptes de cette activité, et l'administrateur est prévenu qu'un nouveau téléphone demande à s'y connecter.</p>
+   </div>
+   <div id="linkBox" style="display:none">
+    <p style="margin-top:12px"><b>Choisissez votre compte</b></p>
+    <input id="linkQ" type="search" placeholder="Rechercher par nom ou numéro" autocomplete="off" style="display:none">
+    <ul id="linkList"></ul>
+    <button id="linkGo" disabled>🔗 Se connecter à ce compte</button>
+    <div id="linkMsg" style="font-size:.9rem;min-height:1.2em;margin-top:8px"></div>
+    <a href="#" class="sw" id="linkBack">← Retour</a>
+   </div>
+   <div id="identFields" style="display:none">
    <label for="nom">Nom</label><input id="nom" type="text" autocomplete="family-name" autocapitalize="characters">
    <label for="prenom">Prénom(s)</label><input id="prenom" type="text" autocomplete="given-name" autocapitalize="words">
    <label for="numSel">Numéro d'enquêteur</label>
@@ -60,6 +79,7 @@
    <button class="alt" id="reg" style="margin-top:14px">✅ M'enregistrer (sans facture)</button>
    <p class="hint" style="margin-top:6px">Vous pouvez envoyer seulement votre identité dès maintenant : l'administrateur et le superviseur vous verront dans la liste des enquêteurs. La facture pourra être ajoutée plus tard.</p>
    <div id="regmsg" style="font-size:.9rem;min-height:1.2em"></div>
+   <a href="#" class="sw" id="newBack">← Retour</a>
    </div>
    <label>Factures normalisées (PDF, 5 Mo maximum chacune)</label>
    <input id="pick" type="file" accept="application/pdf,.pdf" multiple style="display:none">
@@ -119,10 +139,54 @@
  }
  // Identité déjà enregistrée : les champs sont masqués, l'enquêteur ajoute seulement ses factures
  function lockIdent(on){
-  $('identFields').style.display=on?'none':'block';$('identBox').style.display=on?'block':'none';
-  if(on)$('identTxt').textContent='👤 '+$('prenom').value.trim()+' '+$('nom').value.trim()+' (N° '+$('numero').value.trim()+')';
+  $('identBox').style.display=on?'block':'none';
+  if(on){$('identFields').style.display='none';$('modeBox').style.display='none';$('linkBox').style.display='none';$('identTxt').textContent='👤 '+$('prenom').value.trim()+' '+$('nom').value.trim()+' (N° '+$('numero').value.trim()+')';}
+  else setMode('');
  }
- $('identEdit').onclick=function(e){e.preventDefault();lockIdent(false);numLoad();};
+ /* v79 : deux entrées — première connexion (inscription) ou connexion à un compte existant (téléphone supplémentaire, à autoriser par l'administrateur) */
+ function setMode(m){
+  $('modeBox').style.display=m===''?'block':'none';$('identFields').style.display=m==='new'?'block':'none';$('linkBox').style.display=m==='old'?'block':'none';
+  if(m==='new')numLoad();if(m==='old')linkLoad();
+ }
+ $('modeNew').onclick=function(){setMode('new');};
+ $('modeOld').onclick=function(){setMode('old');};
+ $('newBack').onclick=$('linkBack').onclick=function(e){e.preventDefault();setMode('');};
+ $('identEdit').onclick=function(e){e.preventDefault();lockIdent(false);};
+ var linkSel='',linkAll=[];
+ function linkSay(t,c){var m=$('linkMsg');m.className=c||'';m.textContent=t||'';}
+ function linkDraw(){
+  var q=$('linkQ').value.trim().toLowerCase(),ul=$('linkList'),n=0;ul.innerHTML='';
+  linkAll.forEach(function(x){
+   var t='N° '+x.numero+' — '+x.nom+' '+x.prenom;if(q&&t.toLowerCase().indexOf(q)<0)return;n++;
+   var li=document.createElement('li'),b=document.createElement('button');b.type='button';b.textContent=t;b.setAttribute('data-id',x.id);if(x.id===linkSel)b.className='on';li.appendChild(b);ul.appendChild(li);
+  });
+  if(!n)ul.innerHTML='<li class="hint" style="padding:8px">'+(linkAll.length?'Aucun compte ne correspond.':'Aucun compte existant dans cette activité : choisissez « Première connexion ».')+'</li>';
+  $('linkGo').disabled=!linkSel;
+ }
+ $('linkList').addEventListener('click',function(e){var b=e.target.closest('button[data-id]');if(!b)return;linkSel=b.getAttribute('data-id');linkDraw();});
+ $('linkQ').oninput=linkDraw;
+ function linkLoad(){
+  linkSel='';linkAll=[];linkSay('Chargement de la liste…');$('linkList').innerHTML='';$('linkGo').disabled=true;
+  if(!code||!navigator.onLine){linkSay('Connexion Internet nécessaire pour afficher la liste.','err');return;}
+  callApi('enqLinkList',{code:code}).then(function(r){
+   if(r&&r.error==='ACT_INVALID'){gate("Le code de cette activité n'est plus valable. Scannez à nouveau le code de votre activité.");return;}
+   if(!r||!r.ok){linkSay((r&&r.error)||'Liste indisponible.','err');return;}
+   linkAll=r.list||[];$('linkQ').style.display=linkAll.length>8?'block':'none';linkSay('');linkDraw();
+  }).catch(function(e){linkSay((e&&e.message)||'Erreur de connexion.','err');});
+ }
+ $('linkGo').onclick=function(){
+  if(!linkSel)return;var b=$('linkGo');b.disabled=true;linkSay('Connexion…');
+  callApi('enqLink',{code:code,id:linkSel,dev:(typeof getDeviceId==='function'?getDeviceId():'')}).then(function(r){
+   if(r&&r.error==='ACT_INVALID'){gate("Le code de cette activité n'est plus valable. Scannez à nouveau le code de votre activité.");return;}
+   if(!r||!r.ok){b.disabled=false;linkSay((r&&r.error)||'Connexion impossible.','err');linkLoad();return;}
+   store('fact_ident',JSON.stringify({id:r.id,nom:r.nom,prenom:r.prenom,numero:r.numero}));
+   var lv=lvl();if(getQr(lv)===code)setEnq(lv,{code:code,id:r.id,nom:r.nom,prenom:r.prenom,numero:r.numero,admis:false});
+   $('nom').value=r.nom;$('prenom').value=r.prenom;$('numero').value=r.numero;
+   lockIdent(true);attStatus(true);
+   var ap=r.appareil;admDraw(ap==='OK'?true:(ap==='REFUSE'?'refus':'tel'));
+   if(ap!=='OK')admCheck();
+  }).catch(function(e){b.disabled=false;linkSay((e&&e.message)||'Erreur de connexion.','err');});
+ };
  /* v71 : numéros d'enquêteur en liste déroulante (plage fixée par l'administrateur), les numéros déjà pris disparaissent */
  function numLoad(){
   $('numSel').style.display='none';$('numero').style.display='';$('numHint').textContent='';
@@ -146,17 +210,18 @@
   else if(ok){b.style.background='#e6f6ee';b.style.color='#1a7f4b';$('admTxt').innerHTML='✅ <b>Votre inscription est validée.</b> Vous pouvez ouvrir les formulaires de votre activité.';$('admGo').style.display='block';}
   else{b.style.background='#fff4e5';b.style.color='#8a4b00';$('admTxt').innerHTML='⏳ <b>Inscription enregistrée.</b> Les formulaires s\'ouvriront dès que l\'administrateur aura validé votre inscription. Cette page se met à jour automatiquement.';$('admGo').style.display='none';}
  }
+ function linkedEnq(){try{var i=JSON.parse(load('fact_ident')||'null');return i&&i.id?{id:i.id,numero:i.numero,admis:false}:null;}catch(x){return null;}}
  var admTimer=0;
  function admCheck(){
   clearTimeout(admTimer);
-  var e=code?getEnq(lvl()):null;
+  var e=code?(getEnq(lvl())||linkedEnq()):null;
   if(!e){$('admBox').style.display='none';return;}
   if(!navigator.onLine){admDraw(!!e.admis);return;}
   callApi('enqStatus',{code:code,id:e.id,dev:(typeof getDeviceId==='function'?getDeviceId():'')}).then(function(r){
    if(!r||!r.ok)return;
    if(!r.known){clearEnq(lvl());lockIdent(false);numLoad();$('admBox').style.display='none';return;}
    if(!r.numero&&e.numero){clearEnq(lvl());lockIdent(false);numLoad();$('admBox').style.display='none';return;}   // refusé par l'administrateur : numéro libéré, il doit en choisir un nouveau
-   var ok=!!r.admis&&(!r.appareil||r.appareil==='OK'),e2=getEnq(lvl())||e;e2.admis=ok;setEnq(lvl(),e2);
+   var ok=!!r.admis&&(!r.appareil||r.appareil==='OK'),e2=getEnq(lvl());if(e2){e2.admis=ok;setEnq(lvl(),e2);}
    admDraw(ok?true:(r.admis&&r.appareil==='ATTENTE'?'tel':(r.admis&&r.appareil==='REFUSE'?'refus':false)));
    if(!ok)admTimer=setTimeout(admCheck,15000);
   }).catch(function(){admTimer=setTimeout(admCheck,30000);});

@@ -1,3 +1,14 @@
+## Badge de l'enquêteur (v80)
+- Sur l'écran « cibles de l'enquête » (`index.html`), un bouton **🪪 Mon badge** apparaît pour tout enquêteur inscrit, **admis par l'administrateur** et dont le téléphone est autorisé. Il ouvre le badge : logo, nom et prénom, numéro d'enquêteur, activité (cible, période), cibles autorisées pour cette activité et mention « Autorisé à participer ».
+- Bouton **Télécharger le badge (image)** : fichier PNG `Badge_NOM_Prenom.png`, généré sur le téléphone (aucun changement de `Code.gs`).
+- Mise à jour : `badge.js` (nouveau), `index.html`, `sw.js` (cache `sat-v80`).
+
+## Téléphone supplémentaire sur un compte existant, GPS en arrière-plan (v79)
+- **Facture et attestation (inscription)** : tant que le téléphone n'est pas identifié, la page propose deux boutons : **Première connexion** (inscription habituelle : nom, prénom, numéro, MoMo) et **Se connecter à un compte existant**. Le second affiche la liste des comptes de l'activité (N° — nom prénom, avec recherche si la liste est longue) ; l'enquêteur choisit le sien.
+- Dès le choix, le téléphone est mis « en attente » : l'administrateur reçoit le **badge** et l'onglet **Suivi → Téléphones** (comme pour un nouveau téléphone) ainsi qu'un **courriel** (`ALERT_EMAILS`). Les formulaires s'ouvrent dès son autorisation (la page se met à jour toute seule). 2 téléphones autorisés au maximum par enquêteur ; un téléphone déjà autorisé sur un autre compte de l'activité est refusé.
+- **Formulaire usagers hôpital** : la question « Coordonnées GPS » n'existe plus (plus de champ, plus d'obligation). La position est relevée **en arrière-plan** (au chargement, à chaque nouveau questionnaire et à l'envoi), sans bloquer : refus ou GPS indisponible = le questionnaire part quand même, sans coordonnées.
+- Mise à jour : `Code.gs` (nouvelle version du déploiement ; nouvelles actions `enqLinkList`, `enqLink`), `Facture.html`, `hform.js`, `sw.js` (cache `sat-v79`).
+
 ## Nombre d'enquêteurs de l'activité et numéro en liste déroulante (v77)
 - **Administration → activité** : la plage « de … à … » est remplacée par un seul champ **Nombre d'enquêteurs** (ex. 20 = numéros 1 à 20). Les activités déjà réglées avec une plage différente (ex. 5 à 25) sont conservées telles quelles.
 - **Facture et attestation (inscription)** : l'enquêteur choisit son numéro dans une **liste déroulante** ; dès qu'un numéro est pris, il **disparaît de la liste** pour les suivants (le serveur refuse aussi un numéro hors plage ou déjà attribué). Sans nombre défini, le numéro reste en saisie libre.
