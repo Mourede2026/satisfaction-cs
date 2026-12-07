@@ -1,3 +1,11 @@
+## Téléphone principal / téléphones associés, badge redessiné (v82)
+- **Téléphone principal** d'un compte = le premier téléphone qui s'est connecté. Les téléphones ajoutés ensuite (« Se connecter à un compte existant ») sont **associés**.
+- Un téléphone associé **ne peut rien modifier** : ni nom, prénom, numéro d'enquêteur ni numéro MoMo (refusé aussi côté serveur, pas seulement masqué). Le lien « modifier » disparaît et un message explique pourquoi. Un téléphone qui tape les nom/prénom/numéro d'un compte existant est invité à utiliser « Se connecter à un compte existant ».
+- **Tableau de bord** : le téléphone associé voit seulement ses propres questionnaires (validés / rejetés par cible), sans objectifs, centres, paiement ni MoMo. Le téléphone principal garde le tableau complet : le travail de **tous** les téléphones du compte, objectifs, centres, gain, paiement.
+- Si le téléphone principal est refusé par l'administrateur, le plus ancien téléphone restant devient principal.
+- **Badge** : en-tête bleu clair avec logo large, nom et prénom, numéro, « ENQUÊTEUR » en gros, titre de l'activité (sans mot « Activité »), période avec icône de calendrier, puis « La Directrice », cachet et signature, et le nom de la directrice comme sur les attestations. Plus de cibles ni de bandeau « Autorisé ».
+- Mise à jour : `Code.gs` (nouvelle version du déploiement), `Facture.html`, `index.html`, `badge.js`, `sw.js` (cache `sat-v82`).
+
 ## Formulaire usagers hôpital : le service choisi apparaît dans les questions (v81)
 - Les libellés contenaient le repère `${A1a}` (affiché tel quel). Le formulaire le remplace désormais par le **service choisi à la question « Quel service de l'hôpital consultez-vous »** (ex. « …accueil à la consultation au service de Maternité ? », « …service d'Ophtalmologie »), avec l'élision (d') quand il faut, et se met à jour si l'enquêteur change de service.
 - Concerne : section A (2, 4), section B (1, 3, 4, 7, 8, 9, 25, 26, 28) et section « I » (3). Les questions « précisez le service » (corruption, justificatif, etc.) restent à choix libre : le service peut différer de celui de la consultation.

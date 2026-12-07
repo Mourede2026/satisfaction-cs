@@ -52,7 +52,7 @@
    <h1>🧾 Mon identité et ma facture</h1>
    <div class="act" id="actBanner"></div>
    <p>À la fin de l'activité, joignez votre <b>facture normalisée (PDF)</b>. Si vous êtes déjà enregistré, vos informations sont reprises automatiquement : ajoutez seulement vos factures. Vous pouvez ajouter plusieurs factures, à plusieurs moments. Votre attestation sera établie à partir de ces informations, après validation par l'administrateur.</p>
-   <div id="identBox" class="act" style="display:none;margin-top:10px"><span id="identTxt"></span> <a href="#" id="identEdit" style="color:#0f4c81;margin-left:6px">Ce n'est pas moi / modifier</a></div>
+   <div id="identBox" class="act" style="display:none;margin-top:10px"><span id="identTxt"></span> <a href="#" id="identEdit" style="color:#0f4c81;margin-left:6px">Ce n'est pas moi / modifier</a><div id="identNote" class="hint" style="display:none;margin-top:6px">🔗 Téléphone associé à ce compte : aucune modification possible ici. Les modifications (nom, numéros…) se font uniquement depuis le téléphone principal, le premier connecté.</div></div>
    <div id="admBox" style="display:none;margin-top:10px;border-radius:12px;padding:12px 14px;font-size:.9rem"><div id="admTxt"></div><button id="admGo" style="display:none;margin-top:10px">📝 Ouvrir les formulaires</button><button class="alt" id="admRef" style="margin-top:8px">🔄 Actualiser</button></div>
    <div id="modeBox" style="display:none">
     <p style="margin-top:12px"><b>Votre compte enquêteur</b></p>
@@ -138,8 +138,10 @@
   show('v-form');draw();$('v-att').style.display='block';attStatus(true);
  }
  // Identité déjà enregistrée : les champs sont masqués, l'enquêteur ajoute seulement ses factures
+ function setAssoc(b){try{store('fact_assoc',b?'1':'0');}catch(x){} var l=$('identEdit');if(l)l.style.display=b?'none':'';var n=$('identNote');if(n)n.style.display=b?'block':'none';}
  function lockIdent(on){
   $('identBox').style.display=on?'block':'none';
+  if(on)setAssoc(load('fact_assoc')==='1');
   if(on){$('identFields').style.display='none';$('modeBox').style.display='none';$('linkBox').style.display='none';$('identTxt').textContent='👤 '+$('prenom').value.trim()+' '+$('nom').value.trim()+' (N° '+$('numero').value.trim()+')';}
   else setMode('');
  }
@@ -182,7 +184,7 @@
    store('fact_ident',JSON.stringify({id:r.id,nom:r.nom,prenom:r.prenom,numero:r.numero}));
    var lv=lvl();if(getQr(lv)===code)setEnq(lv,{code:code,id:r.id,nom:r.nom,prenom:r.prenom,numero:r.numero,admis:false});
    $('nom').value=r.nom;$('prenom').value=r.prenom;$('numero').value=r.numero;
-   lockIdent(true);attStatus(true);
+   setAssoc(r.principal===false);lockIdent(true);attStatus(true);
    var ap=r.appareil;admDraw(ap==='OK'?true:(ap==='REFUSE'?'refus':'tel'));
    if(ap!=='OK')admCheck();
   }).catch(function(e){b.disabled=false;linkSay((e&&e.message)||'Erreur de connexion.','err');});
@@ -221,6 +223,7 @@
    if(!r||!r.ok)return;
    if(!r.known){clearEnq(lvl());lockIdent(false);numLoad();$('admBox').style.display='none';return;}
    if(!r.numero&&e.numero){clearEnq(lvl());lockIdent(false);numLoad();$('admBox').style.display='none';return;}   // refusé par l'administrateur : numéro libéré, il doit en choisir un nouveau
+   if(typeof r.principal==='boolean')setAssoc(!r.principal);
    var ok=!!r.admis&&(!r.appareil||r.appareil==='OK'),e2=getEnq(lvl());if(e2){e2.admis=ok;setEnq(lvl(),e2);}
    admDraw(ok?true:(r.admis&&r.appareil==='ATTENTE'?'tel':(r.admis&&r.appareil==='REFUSE'?'refus':false)));
    if(!ok)admTimer=setTimeout(admCheck,15000);
@@ -286,7 +289,7 @@
    if(r&&r.error==='ACT_INVALID'){gate("Cette activité n'accepte plus d'inscription. Scannez le code de la bonne activité ou contactez l'administrateur.");return;}
    if(!r||!r.ok){regSay((r&&r.error)||"Échec de l'enregistrement.",'err');numLoad();return;}
    try{localStorage.setItem('momo_last',momo);}catch(e){}
-   store('fact_ident',JSON.stringify({nom:r.nom,prenom:r.prenom,numero:r.numero}));
+   store('fact_ident',JSON.stringify({nom:r.nom,prenom:r.prenom,numero:r.numero}));setAssoc(false);
    var lv=act&&act.level==='hopital'?'hopital':'zone';
    if(getQr(lv)===code)setEnq(lv,{code:code,id:r.id,nom:r.nom,prenom:r.prenom,numero:r.numero});
    $('nom').value=r.nom;$('prenom').value=r.prenom;$('numero').value=r.numero;

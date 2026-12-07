@@ -153,11 +153,11 @@
     var box = $('cDash'); if (!box) { box = el('div', 'dash'); box.id = 'cDash'; $('cCards').parentNode.insertBefore(box, $('cCards')); }
     var ck = 'dash_' + en.id; 
     function draw(r){
-      var rows = '', per = '';
+      var rows = '', per = '', assoc = (r.principal === false);
       L.cards.forEach(function(c){
         if (!c.key || !r.cibles[c.key]) return;
         var x = r.cibles[c.key], pend = pendingOf(c.key + (level === 'hopital' ? '_hopital' : ''));
-        rows += '<tr><td>' + c.t + (pend ? '<br><small>⏳ ' + pend + ' en attente d\'envoi</small>' : '') + '</td><td class="n ok">' + x.valides + '</td><td class="n ko">' + x.rejetes + '</td>' + (r.modeCentre ? '' : '<td class="n">' + (x.objectif === null ? '—' : x.objectif) + '</td><td class="n"><b>' + (x.reste === null ? '—' : x.reste) + '</b></td>') + '</tr>';
+        rows += '<tr><td>' + c.t + (pend ? '<br><small>⏳ ' + pend + ' en attente d\'envoi</small>' : '') + '</td><td class="n ok">' + x.valides + '</td><td class="n ko">' + x.rejetes + '</td>' + ((r.modeCentre || r.principal === false) ? '' : '<td class="n">' + (x.objectif === null ? '—' : x.objectif) + '</td><td class="n"><b>' + (x.reste === null ? '—' : x.reste) + '</b></td>') + '</tr>';
         var card = document.querySelector('#cCards [data-key="' + c.key + '"]');
         if (card) { var sp = card.querySelector('.cnt'); if (!sp) { sp = el('span', 'cnt', ''); card.appendChild(sp); } sp.textContent = '✅ ' + x.valides + ' validé' + (x.valides > 1 ? 's' : '') + (x.rejetes ? ' · ❌ ' + x.rejetes + ' rejeté' + (x.rejetes > 1 ? 's' : '') : ''); }
       });
@@ -178,7 +178,7 @@
           '</tbody></table><p class="hint">Gain à ce jour : <b>' + (r.gain || 0) + ' FCFA</b>. Votre total final dépend du nombre de centres que vous aurez faits : chaque centre complet rapporte ' + r.montantCentre + ' FCFA ; au-delà du quota, le surplus n\'est pas payé.</p>';
       }
       var telH = '';
-      if (r.tel) {
+      if (r.tel && !assoc) {
         var T = r.tel, LBt = {usagers: 'Usagers', cogecs: 'COGECS', communaute: 'Communauté'}, fdt = function(v){ try { return v ? new Date(v).toLocaleString('fr-FR', {day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'}) : '—'; } catch (e) { return '—'; } };
         var trows = Object.keys(T.byForm || {}).map(function(k){ var x = T.byForm[k]; return '<tr><td>' + (LBt[k] || k) + '</td><td class="n ok">' + x.valid + '</td><td class="n ko">' + x.rej + '</td></tr>'; }).join('');
         var tctr = (T.centres || []).map(function(c){ return '<tr><td>' + c.centre + '</td><td>' + Object.keys(c.cibles || {}).map(function(k){ var x = c.cibles[k]; return (LBt[k] || k) + ' : ' + x.valid + ' / ' + x.total; }).join('<br>') + '</td></tr>'; }).join('');
@@ -186,9 +186,9 @@
           '<p class="hint">Aujourd\'hui : <b>' + T.today.valid + '</b> validé(s)' + (T.today.rej ? ' · ' + T.today.rej + ' rejeté(s)' : '') + ' · Depuis le début : <b>' + T.valid + '</b> validé(s) sur ' + T.total + ' reçu(s)<br>Première saisie : ' + fdt(T.first) + ' · Dernière saisie : ' + fdt(T.last) + '</p>' +
           (trows ? '<table><thead><tr><th>Cible</th><th class="n">Validés</th><th class="n">Rejetés</th></tr></thead><tbody>' + trows + '</tbody></table>' : '<p class="hint">Aucun questionnaire envoyé depuis ce téléphone.</p>') +
           (tctr ? '<table><thead><tr><th>Centre</th><th>Validés / reçus</th></tr></thead><tbody>' + tctr + '</tbody></table>' : '') +
-          '<p class="hint">Si vous utilisez un autre téléphone, ses propres chiffres s\'afficheront sur celui-ci. Le tableau « Mon tableau de bord » ci-dessus regroupe tous vos téléphones.</p>';
+          '<p class="hint">Vous êtes sur le téléphone principal : le tableau « Mon tableau de bord » ci-dessus regroupe le travail de tous vos téléphones. Un téléphone associé ne voit que son propre travail et ne peut rien modifier.</p>';
       }
-      box.innerHTML = '<h2>📊 Mon tableau de bord</h2>' + (per ? '<p class="hint">' + per + '</p>' : '') + '<table><thead><tr><th>Cible</th><th class="n">Validés</th><th class="n">Rejetés</th>' + (r.modeCentre ? '' : '<th class="n">Objectif</th><th class="n">Reste à atteindre</th>') + '</tr></thead><tbody>' + rows + '</tbody></table>' + pl + (rules ? '<p class="hint">' + rules + '</p>' : '') + rj + ctr + telH;
+      box.innerHTML = (assoc ? '<h2>📊 Mon travail sur ce téléphone</h2><p class="hint" style="background:#eef6ff;border-radius:10px;padding:10px 12px">🔗 Ce téléphone est <b>associé</b> à votre compte : vous voyez ici uniquement les questionnaires faits avec ce téléphone. Le téléphone principal (le premier connecté) voit le travail de tous vos téléphones, et seul lui peut modifier le compte.</p>' : '<h2>📊 Mon tableau de bord</h2>') + (per ? '<p class="hint">' + per + '</p>' : '') + '<table><thead><tr><th>Cible</th><th class="n">Validés</th><th class="n">Rejetés</th>' + ((r.modeCentre || r.principal === false) ? '' : '<th class="n">Objectif</th><th class="n">Reste à atteindre</th>') + '</tr></thead><tbody>' + rows + '</tbody></table>' + pl + (rules ? '<p class="hint">' + rules + '</p>' : '') + rj + ctr + telH;
     }
 
     function payBox(r){
@@ -213,7 +213,7 @@
     if (cached) draw(cached); else box.innerHTML = '<h2>📊 Mon tableau de bord</h2><p class="hint">Chargement…</p>';
     if (!navigator.onLine) return;
     callApi('myCounts', {code: getQr(level), id: en.id, dev: (typeof getDeviceId === 'function') ? getDeviceId() : ''}).then(function(r){
-      if (r && r.ok && r.cibles) { try { localStorage.setItem(ck, JSON.stringify(r)); } catch (e) {} draw(r); payBox(r);
+      if (r && r.ok && r.cibles) { try { localStorage.setItem(ck, JSON.stringify(r)); } catch (e) {} draw(r); if (r.principal === false) { var pb0 = $('cPay'); if (pb0) pb0.innerHTML = ''; } else payBox(r);
         if (r.appareil && r.appareil !== 'OK') box.insertAdjacentHTML('afterbegin', '<p class="hint" style="background:#fff4e5;border-radius:10px;padding:10px 12px;color:#7a4a00"><b>📱 ' + (r.appareil === 'REFUSE' ? 'Téléphone refusé par l\'administrateur.' : 'Téléphone en attente d\'autorisation.') + '</b> ' + (r.appareil === 'REFUSE' ? 'Utilisez l\'un de vos 2 téléphones autorisés.' : 'Ce téléphone n\'est pas encore autorisé : un enquêteur ne peut utiliser que 2 téléphones. La demande a été envoyée à l\'administrateur ; vos réponses restent enregistrées sur ce téléphone et seront envoyées dès qu\'il aura accepté.') + '</p>'); }
     }).catch(function(){});
   }

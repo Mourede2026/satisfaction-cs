@@ -1822,6 +1822,7 @@ function handleSetMomo(d) {
   var a = activityForInvoice_(d.code); if (!a) return { ok: false, error: 'ACT_INVALID' };
   var en = enqById_(a.id, d.id); if (!en) return { ok: false, error: 'ENQ_INVALID' };
   var m = cleanMomo_(d.momo); if (!m) return { ok: false, error: 'Le numéro MTN MoMo doit comporter exactement 8 chiffres (sans le 01).' };
+  if (!isPrincipal_(a.id, en.id, d.dev)) return { ok: false, error: MSG_PRINCIPAL };
   var lock = LockService.getScriptLock(); lock.waitLock(30000);
   try { enqSetMomo_(a.id, en.id, m); SpreadsheetApp.flush(); return { ok: true, momo: m }; } finally { lock.releaseLock(); }
 }
@@ -1844,10 +1845,16 @@ function handleMyCounts(d) {
     (me.appareils || []).forEach(function (ap) { if (ap.code && ap.code === dv4) tel = { n: ap.n, code: ap.code, total: ap.total, valid: ap.valid, rej: ap.rej, first: ap.first, last: ap.last, byForm: ap.byForm || {}, today: ap.today || { total: 0, valid: 0, rej: 0 }, centres: [] }; });
     if (tel) (me.appareilsCentres || []).forEach(function (ac) { if (ac.code === tel.code) tel.centres.push({ centre: ac.centre, cibles: ac.cibles }); });
   }
-  return { ok: true, appareil: appareil, tel: tel, momo: en.momo, paiement: pay ? { montant: pay.montant, date: pay.date, momo: pay.momo } : (pst && pst.paye ? { montant: pst.montantPaye, date: pst.datePaye, momo: en.momo || '' } : null), paiementPartiel: pst && pst.partiel ? pst.montantPaye : 0, cibles: cibles, mins: c.mins, debut: act.debut || '', fin: act.fin || '', joursRestants: c.totalDays ? Math.max(0, c.totalDays - c.elapsed) : null,
+  // v82 : un téléphone ASSOCIÉ ne voit que son propre travail ; le téléphone PRINCIPAL voit le travail de tous les téléphones du compte (objectifs, centres, paiement, MoMo)
+  var isP = isPrincipal_(a.id, en.id, d.dev);
+  if (!isP) {
+    cibles = {}; c.forms.forEach(function (f) { var x = (tel && tel.byForm && tel.byForm[f]) || {}; cibles[f] = { valides: x.valid || 0, rejetes: x.rej || 0, objectif: null, reste: null }; });
+    centresOut = []; pay = null; pst = null;
+  }
+  return { ok: true, principal: isP, appareil: appareil, tel: tel, momo: isP ? en.momo : '', paiement: pay ? { montant: pay.montant, date: pay.date, momo: pay.momo } : (pst && pst.paye ? { montant: pst.montantPaye, date: pst.datePaye, momo: en.momo || '' } : null), paiementPartiel: pst && pst.partiel ? pst.montantPaye : 0, cibles: cibles, mins: c.mins, debut: act.debut || '', fin: act.fin || '', joursRestants: c.totalDays ? Math.max(0, c.totalDays - c.elapsed) : null,
     rejDuree: me ? me.rejDuree : 0, rejInterv: me ? me.rejInterv : 0, rejPlafond: me ? me.rejPlafond : 0,
     plafonds: plafondsOf_(a.id), niveau: act.level || '',
-    quotas: c.quotas, montantCentre: c.mins.montantCentre, modeCentre: !!(c.mins.montantCentre > 0 && Object.keys(c.quotas).length), centres: centresOut, gain: me && me.centresDetail ? me.aPayer : null };
+    quotas: isP ? c.quotas : {}, montantCentre: c.mins.montantCentre, modeCentre: isP && !!(c.mins.montantCentre > 0 && Object.keys(c.quotas).length), centres: centresOut, gain: isP && me && me.centresDetail ? me.aPayer : null };
 }
 /** v73 : centres (zones sanitaires) déjà collectés par un AUTRE enquêteur de l'activité : { clé normalisée : libellé }. */
 function centresAutres_(actId, enqId) {
@@ -1887,7 +1894,7 @@ function handleEnqStatus(d) {
   var a = activityForInvoice_(d.code); if (!a) return { ok: false, error: 'ACT_INVALID' };
   var e = d.id ? enqById_(a.id, d.id) : null;
   var ap = (e && d.dev) ? devCheck_(a.id, e.id, d.dev) : 'OK';   // téléphone : OK, ATTENTE (décision de l'administrateur) ou REFUSE
-  return { ok: true, known: !!e, admis: !!(e && e.admis), appareil: ap, numero: e ? e.numero : '' };
+  return { ok: true, known: !!e, admis: !!(e && e.admis), appareil: ap, numero: e ? e.numero : '', principal: !e || isPrincipal_(a.id, e.id, d.dev) };
 }
 /** v79 : comptes enquêteurs existants de l'activité (nom, prénom, numéro) proposés à un téléphone qui veut s'y associer. */
 function handleEnqLinkList(d) {
@@ -1913,7 +1920,7 @@ function handleEnqLink(d) {
   var ap = devCheck_(a.id, e.id, dev);
   if (!mine && ap === 'ATTENTE') alertAdmin_('📱 Un téléphone veut se connecter au compte de ' + e.nom + ' ' + e.prenom + ' — ' + a.name,
     'Un téléphone demande à se connecter à un compte enquêteur existant.\n\nActivité : ' + a.name + (a.cible ? ' — ' + a.cible : '') + '\nCompte : ' + e.nom + ' ' + e.prenom + ' (N° ' + e.numero + ')\nTéléphone (4 derniers caractères) : ' + dev.slice(-4) + '\nDate : ' + Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'dd/MM/yyyy HH:mm') + '\n\nOuvrez Suivi > Téléphones pour l\'autoriser ou le refuser.');
-  return { ok: true, id: e.id, nom: e.nom, prenom: e.prenom, numero: e.numero, appareil: ap, admis: e.admis, activite: a.name };
+  return { ok: true, id: e.id, nom: e.nom, prenom: e.prenom, numero: e.numero, appareil: ap, admis: e.admis, activite: a.name, principal: isPrincipal_(a.id, e.id, dev) };
 }
 /** v71 : l'administrateur admet (ou retire l'accès) un ou plusieurs enquêteurs aux formulaires. */
 function handleSetEnqAdmis(token, ids, admis) {
@@ -1948,7 +1955,9 @@ function handleRegisterEnqueteur(d) {
   if (!numero) return { ok: false, error: 'Indiquez votre numéro d\'enquêteur (lettres, chiffres et tirets).' };
   var lock = LockService.getScriptLock(); lock.waitLock(30000);
   try {
+    if (linkedAs_(a.id, d.dev)) return { ok: false, error: MSG_PRINCIPAL };   // téléphone associé : aucune création ni modification de compte
     var exist_ = enqFind_(a, nom, prenom, numero);
+    if (exist_ && exist_.v[0] && !isPrincipal_(a.id, exist_.v[0], d.dev)) return { ok: false, error: 'Ce compte existe déjà sur un autre téléphone. Choisissez « Se connecter à un compte existant » : l\'administrateur autorisera ce téléphone.' };
     if (a.numMin && a.numMax && (!exist_ || !numKey_(exist_.v[13]))) {   // nouveau (ou enquêteur refusé, sans numéro) : le numéro doit être dans la plage fixée par l'administrateur
       var nn = /^\d+$/.test(numero) ? parseInt(numero, 10) : 0;
       if (!(nn >= a.numMin && nn <= a.numMax)) return { ok: false, error: 'Choisissez un numéro d\'enquêteur compris entre ' + a.numMin + ' et ' + a.numMax + '.' };
@@ -2283,6 +2292,28 @@ function devCheck_(actId, enqId, dev) {
     return status === 'AUTORISE' ? 'OK' : 'ATTENTE';
   } finally { lock.releaseLock(); }
 }
+/** v82 : téléphone PRINCIPAL d'un compte enquêteur = le premier téléphone qui s'est connecté (ligne la plus ancienne non refusée). Les autres sont des téléphones associés. */
+function principalDev_(actId, enqId) {
+  var best = null;
+  suiviRows_(AP_SHEET, AP_HEADERS).forEach(function (r) {
+    if (String(r.v[0]) !== String(actId) || String(r.v[1]) !== String(enqId) || String(r.v[3]) === 'REFUSE') return;
+    if (!best || String(r.v[4]) < String(best.v[4])) best = r;
+  });
+  return best ? String(best.v[2]) : '';
+}
+/** Vrai si ce téléphone est le principal du compte (ou si le compte n'a pas encore de téléphone enregistré, ou si le téléphone n'est pas identifié : anciennes versions). */
+function isPrincipal_(actId, enqId, dev) { dev = String(dev || '').trim(); var p = principalDev_(actId, enqId); return !dev || !p || p === dev; }
+/** Compte (id) auquel ce téléphone est ASSOCIÉ sans en être le principal, ou ''. */
+function linkedAs_(actId, dev) {
+  dev = String(dev || '').trim(); if (!dev) return '';
+  var out = '';
+  suiviRows_(AP_SHEET, AP_HEADERS).forEach(function (r) {
+    if (out || String(r.v[0]) !== String(actId) || String(r.v[2]) !== dev || String(r.v[3]) === 'REFUSE') return;
+    if (!isPrincipal_(actId, r.v[1], dev)) out = String(r.v[1]);
+  });
+  return out;
+}
+var MSG_PRINCIPAL = 'Ce téléphone est associé à un compte : seul le téléphone principal (le premier connecté) peut modifier le compte.';
 function quotasOf_(actId) {
   var q = {}; suiviRows_(QC_SHEET, QC_HEADERS).forEach(function (r) { if (String(r.v[0]) === String(actId)) { var n = Number(r.v[2]); if (n > 0) q[String(r.v[1])] = n; } });
   return q;
