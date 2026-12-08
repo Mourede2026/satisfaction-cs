@@ -1,3 +1,10 @@
+## Formulaires hôpital : un seul appui sur Enregistrer suffit (v83)
+- **Enregistrement d'abord sur le téléphone**, envoi ensuite en arrière-plan : l'enquêteur n'attend plus le serveur (parfois lent), le formulaire se vide tout de suite pour la personne suivante, et la réponse est renvoyée automatiquement jusqu'à réussite. Plus de réponse perdue ni de questions à remplir deux fois. Une réponse que le serveur refuse ne bloque plus celles qui suivent ; les messages sont plus clairs et restent 6 secondes.
+- **Surlignage rouge** : il disparaît dès que la question reçoit sa réponse (il restait affiché et laissait croire qu'elle n'était pas remplie). Le message indique le nombre de questions à compléter ; si une liste dépend d'une question précédente vide (ex. zone sanitaire → formation sanitaire), cette question-là est aussi surlignée.
+- **Changer puis rétablir une réponse « parent »** (appui par erreur) ne fait plus perdre les réponses des questions qui avaient disparu : elles reviennent.
+- **Brouillon** : le questionnaire en cours est conservé sur le téléphone (rechargement de la page, appli mise en veille, coupure) pendant 6 heures et restauré à la réouverture.
+- Mise à jour : `hform.js` et `sw.js` (cache `sat-v83`). Rien à changer dans `Code.gs`.
+
 ## Téléphone principal / téléphones associés, badge redessiné (v82)
 - **Téléphone principal** d'un compte = le premier téléphone qui s'est connecté. Les téléphones ajoutés ensuite (« Se connecter à un compte existant ») sont **associés**.
 - Un téléphone associé **ne peut rien modifier** : ni nom, prénom, numéro d'enquêteur ni numéro MoMo (refusé aussi côté serveur, pas seulement masqué). Le lien « modifier » disparaît et un message explique pourquoi. Un téléphone qui tape les nom/prénom/numéro d'un compte existant est invité à utiliser « Se connecter à un compte existant ».

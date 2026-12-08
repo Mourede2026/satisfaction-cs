@@ -3,7 +3,7 @@
    envoi, file d'attente hors connexion et position GPS. */
 (function () {
   var S = window.HFORM, STORE_LABELS = true; // true : le libellé du choix est enregistré ; false : son code
-  var QUEUE_KEY = 'queue_' + S.key, ans = {}, byName = {}, lastPos = null, t0 = new Date();
+  var QUEUE_KEY = 'queue_' + S.key, DRAFT_KEY = 'draft_' + S.key, stash = {}, nMissing = 0, submitting = false, ans = {}, byName = {}, lastPos = null, t0 = new Date();
   var ENQ = (typeof getEnq === 'function') ? getEnq() : null; // enquêteur inscrit : le champ « Enqueteur » est renseigné automatiquement (prénom)
   S.fields.forEach(function (f) { byName[f.name] = f; });
   function $(id) { return document.getElementById(id); }
@@ -98,7 +98,12 @@
         var vis = visible(f), w = $('q_' + f.name);
         if (w) w.classList.toggle('hidden', !vis);
         if (w && String(f.label || '').indexOf('${') > -1) { var lt = w.querySelector('.lt'); if (lt) lt.textContent = lab(f); }
-        if (!vis && ans[f.name] !== undefined) { delete ans[f.name]; renderCtl(f); cascade(f.name); changed = true; }
+        if (!vis && ans[f.name] !== undefined) { stash[f.name] = ans[f.name]; delete ans[f.name]; renderCtl(f); cascade(f.name); changed = true; }
+        else if (vis && ans[f.name] === undefined && stash[f.name] !== undefined) {   // la question réapparaît : on lui rend sa réponse (un appui par erreur sur une réponse « parent » n'efface plus tout)
+          var sv = stash[f.name]; delete stash[f.name];
+          var okv = (f.type === 'select_one' || f.type === 'select_multiple') ? [].concat(sv).every(function (x) { return opts(f).some(function (o) { return o.n === x; }); }) : true;
+          if (okv && !empty(sv)) { ans[f.name] = sv; renderCtl(f); changed = true; }
+        }
       });
       if (!changed) break;
     }
@@ -119,13 +124,13 @@
     } else if (t.tagName === 'SELECT') { if (t.value) ans[n] = t.value; else delete ans[n]; }
     else return;
     if (t.type === 'radio' || t.type === 'checkbox') renderCtl(f);
-    cascade(n); recompute();
+    clearErr(n); cascade(n); recompute(); saveDraft();
   });
   root.addEventListener('input', function (e) {
     var t = e.target, n = t.getAttribute('data-n'); if (!n || (t.tagName !== 'INPUT' && t.tagName !== 'TEXTAREA') || t.type === 'radio' || t.type === 'checkbox') return;
     var f = byName[n]; if (t.value === '') delete ans[n]; else ans[n] = t.value;
     if (f.type === 'integer') t.style.borderColor = badInt(f) ? '#c0392b' : '#dfe4ea';
-    recompute();
+    clearErr(n); recompute(); saveDraft();
   });
   root.addEventListener('click', function (e) {
     var b = e.target.closest('[data-gps]'); if (!b) return;
@@ -153,8 +158,14 @@
     var v = ans[f.name]; if (empty(v)) return false; var n = Number(v), c = f.con || {};
     return isNaN(n) || (c.min != null && n < c.min) || (c.max != null && n > c.max);
   }
+  /* Dès qu'une question surlignée reçoit une réponse, son surlignage rouge disparaît (il restait affiché et faisait croire qu'elle n'était pas remplie). */
+  function clearErr(n) { var w = $('q_' + n), er = $('e_' + n); if (w) w.style.outline = ''; if (er && !(byName[n].type === 'integer' && badInt(byName[n]))) er.textContent = ''; }
+  /* Brouillon : le questionnaire en cours est gardé sur le téléphone (rechargement de la page, appli mise en veille puis rouverte, coupure de courant). */
+  var draftT = 0;
+  function saveDraft() { clearTimeout(draftT); draftT = setTimeout(function () { try { localStorage.setItem(DRAFT_KEY, JSON.stringify({ ans: ans, t0: t0.toISOString(), ts: Date.now() })); } catch (e) {} }, 400); }
+  function dropDraft() { clearTimeout(draftT); try { localStorage.removeItem(DRAFT_KEY); } catch (e) {} }
   function validate() {
-    var first = null;
+    var first = null, extra = []; nMissing = 0;
     S.fields.forEach(function (f) {
       var w = $('q_' + f.name), er = $('e_' + f.name); if (!w || f.type === 'note') return;
       w.style.outline = ''; if (er) er.textContent = '';
@@ -162,7 +173,13 @@
       var msg = '';
       if (f.req && empty(ans[f.name])) msg = 'Réponse obligatoire.';
       else if (f.type === 'integer' && badInt(f)) msg = f.cmsg || 'Valeur hors limites.';
-      if (msg) { w.style.outline = '2px solid #c0392b'; if (er) er.textContent = msg; if (!first) first = w; }
+      if (msg) { nMissing++; w.style.outline = '2px solid #c0392b'; if (er) er.textContent = msg; if (!first) first = w; if (f.req && f.flt && empty(ans[f.name]) && empty(ans[f.flt.field])) extra.push(f.flt.field); }
+    });
+    // une liste dépend d'une question précédente restée vide (ex. zone sanitaire → formation sanitaire) : on surligne aussi cette question, qui est celle à renseigner d'abord
+    extra.forEach(function (n) {
+      var w = $('q_' + n), er = $('e_' + n); if (!w || w.classList.contains('hidden') || w.style.outline) return;
+      w.style.outline = '2px solid #c0392b'; if (er) er.textContent = "À renseigner d'abord : la question suivante en dépend."; nMissing++;
+      if (!first || (w.compareDocumentPosition(first) & Node.DOCUMENT_POSITION_FOLLOWING)) first = w;
     });
     return first;
   }
@@ -181,21 +198,21 @@
     else if (lastPos) { d['_start-geopoint_latitude'] = lastPos.coords.latitude; d['_start-geopoint_longitude'] = lastPos.coords.longitude; d['_start-geopoint_altitude'] = lastPos.coords.altitude || ''; d['_start-geopoint_precision'] = lastPos.coords.accuracy || ''; }
     return d;
   }
+  /* Enregistrer : la réponse est d'abord mise à l'abri sur le téléphone, puis envoyée en arrière-plan. Un seul appui suffit : l'enquêteur n'attend plus le serveur
+     (parfois lent) et ne perd rien en cas d'échec ; l'envoi est repris automatiquement jusqu'à réussite. */
   window.onSubmit = function () {
+    if (submitting) return;
     gpsQuiet();   // rafraîchit la position sans attendre ni bloquer l'envoi
-    $('errorMsg').style.display = 'none';
+    var em = $('errorMsg'); em.style.display = 'none';
     var bad = validate();
-    if (bad) { $('errorMsg').style.display = 'block'; bad.scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
-    var btn = $('submitBtn'); btn.disabled = true; btn.textContent = 'Enregistrement...';
+    if (bad) { em.textContent = '⚠️ ' + nMissing + ' question' + (nMissing > 1 ? 's' : '') + ' obligatoire' + (nMissing > 1 ? 's' : '') + ' sans réponse (en rouge). Répondez-y, puis appuyez de nouveau sur Enregistrer.'; em.style.display = 'block'; bad.scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
+    submitting = true; setTimeout(function () { submitting = false; }, 700);
     var data = payload();
-    function done() { btn.disabled = false; btn.textContent = '✅ Enregistrer la réponse'; }
-    if (!navigator.onLine) { queue(data); toast('Hors connexion : réponse sauvegardée localement.'); reset(); done(); return; }
-    callApi(S.fn, data).then(function (res) {
-      if (res && res.ok) { toast('✅ Réponse enregistrée avec succès.'); reset(); done(); badge(); }
-      else if (res && res.error === 'QR_INVALID') { queue(data); done(); }
-      else if (res && /^APPAREIL_/.test(res.error || '')) { queue(data); toast('📱 Téléphone non autorisé par l\'administrateur : réponse gardée sur ce téléphone.'); reset(); done(); }
-      else { queue(data); toast('Connexion instable : réponse sauvegardée localement.'); reset(); done(); }
-    }).catch(function () { queue(data); toast('Connexion instable : réponse sauvegardée localement.'); reset(); done(); });
+    queue(data);                         // 1) sauvegarde locale immédiate
+    reset();                             // 2) formulaire vierge pour la personne suivante
+    if (!navigator.onLine) { toast('✅ Réponse enregistrée sur ce téléphone (hors connexion) : envoi automatique dès le retour du réseau.'); return; }
+    toast('✅ Réponse enregistrée sur ce téléphone, envoi en cours…');
+    window.syncQueue(false);             // 3) envoi au serveur en arrière-plan
   };
   function getQ() { try { return JSON.parse(localStorage.getItem(QUEUE_KEY) || '[]'); } catch (e) { return []; } }
   function setQ(q) { localStorage.setItem(QUEUE_KEY, JSON.stringify(q)); }
@@ -208,29 +225,44 @@
     else { b.className = ''; b.textContent = ''; }
   }
   var syncing = false;
+  function errText(e) {
+    e = String(e || '');
+    if (/^APPAREIL_/.test(e)) return '📱 Téléphone non autorisé par l\'administrateur : réponses gardées sur ce téléphone.';
+    if (e === 'ENQ_NON_ADMIS' || e === 'ENQ_NON_INSCRIT') return '👤 Inscription à valider par l\'administrateur : réponses gardées sur ce téléphone.';
+    if (e === 'ACT_PAS_COMMENCEE') return '⏳ L\'activité n\'a pas encore commencé : réponses gardées sur ce téléphone.';
+    return 'Le serveur est occupé : réponses gardées sur ce téléphone, nouvel essai automatique.';
+  }
   window.syncQueue = function (manual) {
     if (syncing) return;
     if (!getQ().length) { if (manual) toast('Aucune réponse en attente.'); return; }
     if (!navigator.onLine) { if (manual) toast('Toujours hors connexion.'); return; }
     syncing = true;
-    function stop(m) { syncing = false; badge(); if (m && manual) toast(m); }
+    var skipped = {}, sent = 0, lastErr = '';
+    function stop(m) { syncing = false; badge(); if (m) toast(m); }
     (function next() {
-      var q = getQ();
-      if (!q.length) { stop('✅ Synchronisation terminée.'); return; }
-      var item = q[0];
+      var item = getQ().filter(function (x) { return !skipped[x._cid]; })[0];
+      if (!item) {
+        var left = getQ().length;
+        stop(left ? (sent ? '✅ ' + sent + ' envoyée(s) · ' + left + ' encore en attente. ' : '') + (lastErr || '') : (sent ? '✅ Réponse envoyée au serveur.' : (manual ? '✅ Synchronisation terminée.' : '')));
+        return;
+      }
       callApi(S.fn, item).then(function (r) {
-        if (r && r.ok) { setQ(getQ().filter(function (x) { return x._cid !== item._cid; })); badge(); next(); }
-        else { stop('Synchronisation interrompue.'); }
-      }).catch(function () { stop('Synchronisation interrompue (connexion).'); });
+        if (r && r.ok) { setQ(getQ().filter(function (x) { return x._cid !== item._cid; })); sent++; badge(); }
+        else { skipped[item._cid] = 1; lastErr = errText(r && r.error); }   // une réponse en échec ne bloque plus celles qui suivent
+        next();
+      }).catch(function () { stop(manual || sent ? 'Connexion instable : réponses gardées sur ce téléphone, nouvel essai automatique.' : ''); });
     })();
   };
   setInterval(function () { if (navigator.onLine && getQ().length) window.syncQueue(false); }, 30000);
-  function reset() { ans = {}; t0 = new Date(); gpsQuiet(); render(); window.scrollTo({ top: 0, behavior: 'smooth' }); }
-  function toast(m) { var t = $('toast'); t.textContent = m; t.style.display = 'block'; setTimeout(function () { t.style.display = 'none'; }, 3000); }
+  function reset() { ans = {}; stash = {}; dropDraft(); t0 = new Date(); gpsQuiet(); render(); window.scrollTo({ top: 0, behavior: 'smooth' }); }
+  function toast(m) { var t = $('toast'); t.textContent = m; t.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(function () { t.style.display = 'none'; }, 6000); }
   window.addEventListener('online', function () { badge(); window.syncQueue(false); });
   window.addEventListener('offline', badge);
   document.title = S.title; $('ftitle').textContent = S.emoji + ' ' + S.title;
+  var restored = false;
+  try { var dr = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null'); if (dr && dr.ans && Date.now() - dr.ts < 6 * 3600 * 1000 && Object.keys(dr.ans).length) { ans = dr.ans; if (dr.t0) t0 = new Date(dr.t0); restored = true; } } catch (e) {}
   render(); badge(); window.syncQueue(false);
+  if (restored) toast('📝 Votre questionnaire en cours a été restauré.');
   gpsQuiet();
   document.addEventListener('visibilitychange', function () { if (!document.hidden) gpsQuiet(); });
 })();
