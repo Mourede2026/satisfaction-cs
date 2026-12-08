@@ -121,6 +121,8 @@ function doPost(e) {
     else if (action === "reportList") out = repList_(d.token);
     else if (action === "reportSave") out = repSave_(d.token, d.report);
     else if (action === "reportDelete") out = repDelete_(d.token, d.id);
+    else if (action === "exportInfo") out = handleExportInfo(d.token);
+    else if (action === "exportData") out = handleExportData(d.token, d.actId, d.cible);
     else if (action === "listPeriods") out = handleListPeriods(d.token);
     else if (action === "savePeriod") out = handleSavePeriod(d.token, d.period);
     else if (action === "deletePeriod") out = handleDeletePeriod(d.token, d.id);
@@ -3147,4 +3149,92 @@ function diagnostiquerComptes() {
     Logger.log((pb.length ? '⚠️ ' : '✅ ') + r[0] + ' [' + lvl + '] ' + (pb.length ? pb.join(' ; ') : 'OK'));
   }
   Logger.log(n + ' compte(s) vérifié(s).');
+}
+
+/* ---------- Export Excel des enregistrements, par activité et par cible (v84) ----------
+ * Réservé au compte administrateur. Le fichier Excel est fabriqué dans le navigateur (AdminExport.html) ;
+ * le serveur renvoie seulement les lignes de la feuille de réponses qui appartiennent à l'activité :
+ * - Usagers, COGECS, Communauté : lignes dont la colonne IdActivité est celle de l'activité (posée par le serveur au scan du QR) ;
+ * - Personnel (formulaire libre, sans code) : même règle que le suivi, c'est-à-dire les réponses reçues pendant la période
+ *   de l'activité et, pour un hôpital, celles de la formation sanitaire correspondant à la cible de l'activité. */
+var EXP_LBL_ = { usagers: 'Usagers', cogecs: 'COGECS', communaute: 'Communauté', personnel: 'Personnel' };
+var EXP_MAX_CELL_ = 32000;   // une cellule Excel accepte au plus 32 767 caractères
+function expSheetName_(act, key) {
+  var h = act.level === 'hopital';
+  if (key === 'usagers') return h ? SHEET_USAGERS_H : SHEET_USAGERS;
+  if (key === 'cogecs') return h ? '' : SHEET_COGECS;
+  if (key === 'communaute') return h ? SHEET_COMMUNAUTE_H : '';
+  if (key === 'personnel') return h ? SHEET_PERSONNELS_H : SHEET_PERSONNELS;
+  return '';
+}
+function expCibles_(act) { return actForms_(act).concat(['personnel']); }
+/** Numéros de lignes (0 = première ligne de données) de la feuille qui appartiennent à l'activité pour cette cible. */
+function expRowIdx_(act, key, sh, hm) {
+  var out = [];
+  if (!sh || sh.getLastRow() < 2) return out;
+  if (key !== 'personnel') {
+    if (!hm[ACT_ID_COL]) return out;
+    readColumn_(sh, hm, ACT_ID_COL).forEach(function (v, i) { if (String(v) === act.id) out.push(i); });
+    return out;
+  }
+  var scol = act.level === 'hopital' ? 'fs' : 'Structure', st = readColumn_(sh, hm, scol), days = rowDays_(sh, hm), n = Math.max(st.length, days.length);
+  var ck = act.level === 'hopital' ? strip_(act.cible) : '', hasCk = ck && st.some(function (v) { var k = strip_(v); return k && (k.indexOf(ck) > -1 || ck.indexOf(k) > -1); });
+  var from = act.debut || '', to = act.fin || '9999-12-31';
+  for (var i = 0; i < n; i++) {
+    var k = strip_(st[i]), d = days[i] || ''; if (!k && !d) continue;
+    if (from && (!d || d < from)) continue; if (d > to) continue;
+    if (hasCk && !(k.indexOf(ck) > -1 || ck.indexOf(k) > -1)) continue;
+    out.push(i);
+  }
+  return out;
+}
+/** Liste des activités avec, pour chaque cible, le nombre d'enregistrements disponibles. */
+function handleExportInfo(token) {
+  var c = requireAdminSession_(token); if (!c.ok) return c;
+  var ss = SpreadsheetApp.getActiveSpreadsheet(), cache = {};
+  function src_(name) {
+    if (cache[name] !== undefined) return cache[name];
+    var sh = name ? ss.getSheetByName(name) : null;
+    return (cache[name] = sh ? { sh: sh, hm: buildHeaderMap_(sh).map } : null);
+  }
+  var list = activitiesRows_().map(function (a) {
+    var s = actSummary_(a);
+    s.cibles = expCibles_(a).map(function (k) {
+      var x = src_(expSheetName_(a, k));
+      return { key: k, label: EXP_LBL_[k] || k, n: x ? expRowIdx_(a, k, x.sh, x.hm).length : 0 };
+    });
+    return s;
+  });
+  list.sort(function (x, y) { return (x.debut || '') < (y.debut || '') ? 1 : (x.debut || '') > (y.debut || '') ? -1 : 0; });
+  return { ok: true, activities: list, generatedAt: new Date().toISOString() };
+}
+/** Enregistrements d'une cible pour une activité : en-têtes de la feuille + lignes filtrées. */
+function handleExportData(token, actId, cible) {
+  var c = requireAdminSession_(token); if (!c.ok) return c;
+  var act = actById_(actId); if (!act) return { ok: false, error: 'Activité introuvable.' };
+  cible = String(cible || '');
+  if (expCibles_(act).indexOf(cible) < 0) return { ok: false, error: "Cette cible ne fait pas partie de l'activité." };
+  var name = expSheetName_(act, cible), sh = name ? SpreadsheetApp.getActiveSpreadsheet().getSheetByName(name) : null;
+  var base = { ok: true, activity: actSummary_(act), cible: cible, label: EXP_LBL_[cible] || cible, sheet: name, headers: [], rows: [], generatedAt: new Date().toISOString() };
+  if (!sh || sh.getLastRow() < 2 || sh.getLastColumn() < 1) return base;
+  var hmx = buildHeaderMap_(sh), idx = expRowIdx_(act, cible, sh, hmx.map);
+  var head = sh.getRange(1, 1, 1, hmx.lastCol).getValues()[0], cols = [];
+  head.forEach(function (h, j) { h = String(h == null ? '' : h).trim(); if (h) cols.push(j); });
+  base.headers = cols.map(function (j) { return String(head[j]).trim(); });
+  if (!idx.length) return base;
+  var tz = Session.getScriptTimeZone(), vals = sh.getRange(2, 1, sh.getLastRow() - 1, hmx.lastCol).getValues();
+  base.rows = idx.map(function (i) {
+    var r = vals[i];
+    return cols.map(function (j) {
+      var v = r[j];
+      if (v === null || v === undefined) return '';
+      if (Object.prototype.toString.call(v) === '[object Date]') {
+        if (isNaN(v.getTime())) return '';
+        return Utilities.formatDate(v, tz, (v.getHours() || v.getMinutes() || v.getSeconds()) ? 'yyyy-MM-dd HH:mm:ss' : 'yyyy-MM-dd');
+      }
+      if (typeof v === 'string' && v.length > EXP_MAX_CELL_) return v.slice(0, EXP_MAX_CELL_) + '…';
+      return v;
+    });
+  });
+  return base;
 }

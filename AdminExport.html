@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Administration - Exports Excel</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+ :root{--brand:#0f4c81}
+ *{box-sizing:border-box}
+ body{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#f4f6f8;margin:0;color:#1f2937}
+ header{background:var(--brand);color:#fff;padding:14px 16px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+ header h1{margin:0;font-size:1.05rem}
+ header nav a,header nav button{color:#cfe3f7;text-decoration:none;font-size:.85rem;margin-left:12px;background:none;border:0;cursor:pointer;font-family:inherit;padding:0}
+ main{max-width:980px;margin:0 auto;padding:16px}
+ .box{background:#fff;border-radius:14px;padding:18px;margin:0 0 14px;box-shadow:0 1px 4px rgba(0,0,0,.08)}
+ #login{max-width:360px;margin:40px auto}
+ h2{font-size:1rem;color:var(--brand);margin:0 0 4px} h3{font-size:.95rem;margin:0}
+ .hint{color:#6b7280;font-size:.82rem;margin:0 0 10px}
+ input,button,select{padding:10px 12px;border-radius:10px;font-size:.95rem;font-family:inherit}
+ input,select{width:100%;border:1px solid #dfe4ea;margin-top:4px;background:#fff}
+ label.l{font-size:.78rem;color:#6b7280;display:block;margin-top:10px}
+ button.pri{border:0;background:var(--brand);color:#fff;font-weight:600;cursor:pointer}
+ button.alt{background:#fff;color:var(--brand);border:1px solid var(--brand);cursor:pointer;font-size:.85rem;padding:8px 12px}
+ button:disabled{opacity:.45;cursor:default}
+ .grid{display:grid;gap:10px}
+ @media (min-width:700px){.g2{grid-template-columns:1fr 1fr}}
+ .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;align-items:center}
+ .badge{font-size:.72rem;padding:2px 8px;border-radius:999px;background:#eef3f8;color:var(--brand);margin-left:6px;white-space:nowrap}
+ .badge.ok{background:#e6f6ee;color:#1a7f4b}.badge.off{background:#fdecea;color:#c0392b}
+ #err{color:#c0392b;text-align:center;min-height:1.2em;font-size:.9rem}
+ #toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:#1f2937;color:#fff;padding:10px 16px;border-radius:999px;font-size:.85rem;display:none;z-index:50}
+ .act h3{display:flex;flex-wrap:wrap;align-items:center;gap:4px}
+ .act .sub{color:#6b7280;font-size:.82rem;margin:4px 0 0}
+ table{width:100%;border-collapse:collapse;margin-top:10px;font-size:.9rem}
+ th,td{padding:9px 8px;border-top:1px solid #eef1f4;text-align:left;vertical-align:middle}
+ th{font-size:.75rem;color:#6b7280;font-weight:600;border-top:0}
+ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+ td.b{text-align:right;white-space:nowrap}
+ td.b button{padding:6px 10px;font-size:.82rem}
+ tr.tot td{font-weight:700;background:#f7f9fb}
+ .empty{color:#9ca3af}
+</style><link rel="manifest" href="manifest.json"><meta name="theme-color" content="#0f4c81"><link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-180.png">
+</head><body>
+<header>
+ <h1>📥 Exports Excel</h1>
+ <nav><a href="index.html">Accueil</a><a href="AdminSuivi.html">📈 Suivi</a><a href="AdminQR.html">⚙️ Administration</a><button id="logout" style="display:none" onclick="location.reload()">Déconnexion</button></nav>
+</header>
+<main>
+ <div class="box" id="login">
+  <h3>Connexion administrateur principal</h3>
+  <input id="u" placeholder="Identifiant" autocomplete="username" autocapitalize="none">
+  <input id="p" type="password" placeholder="Mot de passe" autocomplete="current-password" onkeydown="if(event.key==='Enter')login()">
+  <button class="pri" style="width:100%;margin-top:12px" onclick="login()">Se connecter</button>
+ </div>
+ <div id="err"></div>
+
+ <div id="panel" style="display:none">
+  <div class="box">
+   <p class="hint">Pour chaque activité, téléchargez au format Excel les questionnaires reçus, <b>cible par cible</b> (un fichier par cible) ou <b>toutes les cibles</b> dans un seul classeur (une feuille par cible). Usagers, COGECS et Communauté : questionnaires envoyés avec le QR de l'activité. Personnel (formulaire sans code) : réponses reçues pendant la période de l'activité, comme dans le Suivi.</p>
+   <div class="grid g2">
+    <div><label class="l" for="q">Rechercher une activité</label><input id="q" placeholder="Nom, cible…" oninput="draw()"></div>
+    <div><label class="l" for="hd">En-têtes des colonnes</label><select id="hd"><option value="lbl">Libellés des questions</option><option value="code">Noms des colonnes de Google Sheets</option></select></div>
+   </div>
+   <div class="row"><button class="alt" onclick="load()">↻ Actualiser les nombres</button><span class="hint" id="gen" style="margin:0"></span></div>
+  </div>
+  <div id="list"></div>
+ </div>
+</main>
+<div id="toast"></div>
+<script src="config.js"></script><script src="sidebar.js"></script>
+<script src="hlabels.js"></script>
+<script>
+ var tok='', acts=[];
+ function $(i){return document.getElementById(i);}
+ function err(t){$('err').textContent=t||'';}
+ function toast(t){var x=$('toast');x.textContent=t;x.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(function(){x.style.display='none';},2600);}
+ function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
+ function frDate(s){return s?String(s).split('-').reverse().join('/'):'';}
+ function frDT(s){var d=new Date(s);return isNaN(d)?'':d.toLocaleString('fr-FR',{dateStyle:'short',timeStyle:'short'});}
+ function today(){var d=new Date();return d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2);}
+ function num(n){return Number(n||0).toLocaleString('fr-FR');}
+ function norm(s){return String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();}
+ function slug(t){return String(t).normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^A-Za-z0-9]+/g,'_').replace(/^_|_$/g,'').slice(0,60)||'activite';}
+
+ function login(){
+  err('Connexion…');
+  callApi('accountLogin',{username:$('u').value.trim()},$('p').value).then(function(r){
+   if(!r||!r.ok){err(r&&r.error||'Échec de connexion');return;}
+   if(r.account.level!=='admin'){err("Réservé au compte administrateur principal.");return;}
+   AdmSession.save(r);onLogged(r);
+  }).catch(function(e){err(e.message||'Erreur de connexion.');});
+ }
+ function onLogged(r){tok=r.token;err('');$('login').style.display='none';$('panel').style.display='block';$('logout').style.display='inline';load();}
+ window.addEventListener('load',function(){var s=AdmSession.restore(['admin']);if(s)onLogged(s);});
+ function api(action,data){data=data||{};data.token=tok;return callApi(action,data).then(function(r){if(!r||!r.ok){throw new Error(r&&r.error||'Erreur');}return r;});}
+
+ /* ---------- Liste des activités et nombres par cible ---------- */
+ function load(){
+  $('list').innerHTML='<div class="box hint">Chargement des activités…</div>';
+  api('exportInfo').then(function(r){acts=r.activities||[];$('gen').textContent='Nombres au '+frDT(r.generatedAt);draw();})
+   .catch(function(e){$('list').innerHTML='';err(e.message);});
+ }
+ function draw(){
+  var q=norm($('q').value).trim();
+  var L=acts.filter(function(a){return !q||norm(a.name+' '+(a.cible||'')).indexOf(q)>-1;});
+  if(!acts.length){$('list').innerHTML='<div class="box hint">Aucune activité.</div>';return;}
+  if(!L.length){$('list').innerHTML='<div class="box hint">Aucune activité ne correspond à la recherche.</div>';return;}
+  $('list').innerHTML=L.map(function(a){
+   var tot=(a.cibles||[]).reduce(function(s,c){return s+(c.n||0);},0);
+   var per=a.debut||a.fin?(frDate(a.debut)||'…')+' → '+(frDate(a.fin)||'…'):'';
+   return '<div class="box act"><h3>'+esc(a.name)+'<span class="badge">'+(a.level==='hopital'?'🏥 Hôpital':'🏘️ Zone sanitaire')+'</span>'+(a.active?'<span class="badge ok">Active</span>':'<span class="badge off">Désactivée</span>')+'</h3>'+
+    '<p class="sub">'+(a.cible?esc(a.cible):'')+(a.cible&&per?' · ':'')+per+'</p>'+
+    '<table><thead><tr><th>Cible</th><th class="n">Enregistrements</th><th></th></tr></thead><tbody>'+
+    (a.cibles||[]).map(function(c){return '<tr><td>'+esc(c.label)+'</td><td class="n'+(c.n?'':' empty')+'">'+num(c.n)+'</td><td class="b"><button class="alt" '+(c.n?'':'disabled ')+'onclick="dlOne(\''+esc(a.id)+'\',\''+esc(c.key)+'\',this)">⬇️ Excel</button></td></tr>';}).join('')+
+    '<tr class="tot"><td>Toutes les cibles</td><td class="n">'+num(tot)+'</td><td class="b"><button class="pri" style="padding:6px 10px;font-size:.82rem" '+(tot?'':'disabled ')+'onclick="dlAll(\''+esc(a.id)+'\',this)">⬇️ Classeur complet</button></td></tr>'+
+    '</tbody></table></div>';
+  }).join('');
+ }
+
+ /* ---------- Fabrication du fichier Excel (dans le navigateur) ---------- */
+ function headersOf(r){
+  var useLbl=$('hd').value==='lbl'&&typeof HLABELS!=='undefined', seen={};
+  var hs=r.headers.map(function(h){return useLbl&&HLABELS[h]?String(HLABELS[h]).trim():h;});
+  hs.forEach(function(h){seen[h]=(seen[h]||0)+1;});
+  // Libellé identique pour plusieurs questions (ex. « Si oui, pourquoi ? ») : le nom de la colonne est ajouté pour les distinguer
+  return hs.map(function(h,i){return seen[h]>1&&h!==r.headers[i]?h+' ['+r.headers[i]+']':h;});
+ }
+ function sheetOf(r){
+  var hs=headersOf(r),ws=XLSX.utils.aoa_to_sheet([hs].concat(r.rows));
+  ws['!cols']=r.headers.map(function(h,i){var m=String(hs[i]).length;r.rows.slice(0,200).forEach(function(x){var l=String(x[i]==null?'':x[i]).length;if(l>m)m=l;});return {wch:Math.max(8,Math.min(50,m+2))};});
+  if(r.headers.length)ws['!autofilter']={ref:XLSX.utils.encode_range({s:{r:0,c:0},e:{r:Math.max(1,r.rows.length),c:r.headers.length-1}})};
+  return ws;
+ }
+ function safeSheet(n,used){n=String(n).replace(/[\[\]:*?\/\\]/g,' ').slice(0,31)||'Feuille';var b=n,k=2;while(used[n]){n=b.slice(0,28)+' '+(k++);}used[n]=1;return n;}
+ function infoSheet(a,parts){
+  var aoa=[['Activité',a.name],['Niveau',a.level==='hopital'?'Hôpital':'Zone sanitaire'],['Cible de l\'activité',a.cible||''],['Période',(frDate(a.debut)||'…')+' → '+(frDate(a.fin)||'…')],['Exporté le',new Date().toLocaleString('fr-FR')],[],['Cible','Enregistrements']];
+  parts.forEach(function(r){aoa.push([r.label,r.rows.length]);});
+  var ws=XLSX.utils.aoa_to_sheet(aoa);ws['!cols']=[{wch:22},{wch:50}];return ws;
+ }
+ function busy(btn,on,txt){if(on){btn._t=btn.textContent;btn.disabled=true;btn.textContent=txt||'…';}else{btn.disabled=false;btn.textContent=btn._t;}}
+ function needXlsx(){if(typeof XLSX==='undefined'){err("Bibliothèque Excel non chargée (connexion Internet requise).");return false;}return true;}
+ function actOf(id){return acts.filter(function(a){return a.id===id;})[0];}
+
+ function dlOne(actId,cible,btn){
+  if(!needXlsx())return;err('');busy(btn,true,'Préparation…');
+  api('exportData',{actId:actId,cible:cible}).then(function(r){
+   if(!r.rows.length){toast('Aucun enregistrement pour cette cible.');return;}
+   var wb=XLSX.utils.book_new();
+   XLSX.utils.book_append_sheet(wb,sheetOf(r),safeSheet(r.label,{}));
+   XLSX.writeFile(wb,slug(r.activity.name)+'_'+slug(r.label)+'_'+today()+'.xlsx');
+   toast('✅ '+num(r.rows.length)+' enregistrement(s) exporté(s).');
+  }).catch(function(e){err('Export impossible : '+e.message);}).then(function(){busy(btn,false);});
+ }
+ function dlAll(actId,btn){
+  if(!needXlsx())return;err('');
+  var a=actOf(actId);if(!a)return;
+  var cs=(a.cibles||[]).filter(function(c){return c.n>0;}),parts=[],i=0;busy(btn,true,'Préparation…');
+  function next(){
+   if(i>=cs.length){
+    var wb=XLSX.utils.book_new(),used={};
+    XLSX.utils.book_append_sheet(wb,infoSheet(a,parts),safeSheet('Résumé',used));
+    parts.forEach(function(r){XLSX.utils.book_append_sheet(wb,sheetOf(r),safeSheet(r.label,used));});
+    XLSX.writeFile(wb,slug(a.name)+'_toutes_cibles_'+today()+'.xlsx');
+    toast('✅ Classeur exporté ('+parts.length+' cible(s)).');busy(btn,false);return;
+   }
+   btn.textContent=(i+1)+' / '+cs.length+'…';
+   api('exportData',{actId:actId,cible:cs[i].key}).then(function(r){if(r.rows.length)parts.push(r);i++;next();})
+    .catch(function(e){err('Export impossible : '+e.message);busy(btn,false);});
+  }
+  next();
+ }
+</script></body></html>

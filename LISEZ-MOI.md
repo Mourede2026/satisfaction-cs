@@ -1,3 +1,11 @@
+## Exports Excel par activité et par cible (v84)
+- Nouvelle page **📥 Exports Excel** (`AdminExport.html`), réservée au compte **administrateur** (lien dans le menu latéral et dans Administration).
+- Pour chaque activité : le nombre d'enregistrements par cible (Usagers, COGECS ou Communauté selon le niveau, et Personnel) avec un bouton **⬇️ Excel** par cible, et **⬇️ Classeur complet** (une feuille « Résumé » puis une feuille par cible).
+- Règles : Usagers, COGECS et Communauté = questionnaires envoyés avec le QR de l'activité (colonne `IdActivité`). Personnel (formulaire sans code) = réponses reçues pendant la période de l'activité et, pour un hôpital, celles de la formation sanitaire de l'activité (même règle que le Suivi).
+- Toutes les colonnes de la feuille Google Sheets sont exportées, avec un filtre automatique sur la ligne d'en-tête. En-têtes au choix : **libellés des questions** (formulaires hôpital) ou noms des colonnes de Google Sheets.
+- Le fichier est fabriqué dans le navigateur (SheetJS chargé depuis un CDN) : connexion Internet nécessaire.
+- Mise à jour : `Code.gs` (nouvelle version du déploiement ; nouvelles actions `exportInfo`, `exportData`), puis sur GitHub `AdminExport.html` (nouveau), `sidebar.js`, `AdminQR.html`, `sw.js` (cache `sat-v84`).
+
 ## Formulaires hôpital : un seul appui sur Enregistrer suffit (v83)
 - **Enregistrement d'abord sur le téléphone**, envoi ensuite en arrière-plan : l'enquêteur n'attend plus le serveur (parfois lent), le formulaire se vide tout de suite pour la personne suivante, et la réponse est renvoyée automatiquement jusqu'à réussite. Plus de réponse perdue ni de questions à remplir deux fois. Une réponse que le serveur refuse ne bloque plus celles qui suivent ; les messages sont plus clairs et restent 6 secondes.
 - **Surlignage rouge** : il disparaît dès que la question reçoit sa réponse (il restait affiché et laissait croire qu'elle n'était pas remplie). Le message indique le nombre de questions à compléter ; si une liste dépend d'une question précédente vide (ex. zone sanitaire → formation sanitaire), cette question-là est aussi surlignée.

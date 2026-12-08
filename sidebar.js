@@ -11,6 +11,7 @@
     { href: 'FactureSuperviseur.html', icon: '🧾', label: 'Ma facture', only: ['superviseur', 'superviseur_act'] },
     { href: 'AdminRapport.html', icon: '📑', label: 'Rapports', only: ['admin'] },
     { href: 'AdminAttestations.html', icon: '🎓', label: 'Attestations', only: ['admin'] },
+    { href: 'AdminExport.html', icon: '📥', label: 'Exports Excel', only: ['admin'] },
     { href: 'Compta.html', icon: '💳', label: 'Comptabilité', only: ['admin', 'comptable'] },
     { href: 'AdminComptes.html', icon: '👥', label: 'Comptes', only: ['admin'] },
     { href: 'AdminAccueil.html', icon: '🖼️', label: "Gérer l'accueil", only: ['admin'] },
