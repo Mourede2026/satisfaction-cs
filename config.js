@@ -299,9 +299,10 @@ function getDeviceId() {
 
 /* ===== Session d'administration partagée entre toutes les pages (v50) =====
  * Après une connexion, le jeton est gardé sur l'appareil : les autres pages et onglets d'administration s'ouvrent sans nouvelle saisie.
- * La session prend fin : par « Déconnexion » (dans n'importe quel onglet), après ADM_IDLE_MS d'inactivité, ou à l'expiration du jeton côté serveur (12 h). */
-var ADM_IDLE_MS = 2 * 60 * 60 * 1000;   // inactivité maximale avant nouvelle connexion (2 h) : modifiable ici
-var ADM_MAX_MS = 11 * 60 * 60 * 1000;   // durée maximale (le serveur coupe à 12 h)
+ * La session prend fin : par « Déconnexion » (dans n'importe quel onglet), après 7 jours sans ouvrir l'application, ou si le serveur la refuse (compte désactivé/supprimé, mot de passe changé). */
+// v86 : pas de déconnexion automatique tant que l'application est utilisée. La session ne se ferme que par « Déconnexion »,
+// par l'administrateur (compte désactivé/supprimé, mot de passe changé) ou après 7 jours sans ouvrir l'application.
+var ADM_IDLE_MS = 7 * 24 * 60 * 60 * 1000;   // même durée que SESSION_IDLE_PURGE_MS dans Code.gs
 var AdmSession = (function () {
   var K = 'adm_session', last = 0, o = { active: false };
   function read() { try { return JSON.parse(localStorage.getItem(K) || 'null'); } catch (e) { return null; } }
@@ -316,7 +317,7 @@ var AdmSession = (function () {
   function restore(levels) {
     var s = read(), n = Date.now();
     if (!s || !s.token || !s.account) return null;
-    if (n - (s.seen || 0) > ADM_IDLE_MS || n - (s.at || 0) > ADM_MAX_MS) { clear(); return null; }
+    if (n - (s.seen || 0) > ADM_IDLE_MS) { clear(); return null; }
     if (levels && levels.length && levels.indexOf(s.account.level) < 0) return null;
     o.active = true; s.seen = n;
     try { localStorage.setItem(K, JSON.stringify(s)); } catch (e) {}
@@ -331,12 +332,14 @@ var AdmSession = (function () {
   function expired() { clear(); location.reload(); }
   o.save = save; o.restore = restore; o.clear = clear; o.touch = touch; o.expired = expired;
   ['click', 'keydown', 'touchstart', 'scroll'].forEach(function (ev) { document.addEventListener(ev, touch, { passive: true, capture: true }); });
-  // Déconnexion explicite (bouton de la page ou du panneau latéral) : efface la session partagée
-  document.addEventListener('click', function (e) { var t = e.target && e.target.closest ? e.target.closest('#logout,#logoutBtn,#snOut') : null; if (t) clear(); }, true);
+  // Déconnexion explicite (bouton de la page ou du panneau latéral) : ferme la session sur le serveur, puis efface la session locale
+  function serverLogout(tok) {
+    if (!tok) return;
+    try { fetch(apiUrl(), { method: 'POST', keepalive: true, headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'logout', data: { token: tok } }) }).catch(function () {}); } catch (e) {}
+  }
+  document.addEventListener('click', function (e) { var t = e.target && e.target.closest ? e.target.closest('#logout,#logoutBtn,#snOut') : null; if (t) { var s = read(); serverLogout(s && s.token); clear(); } }, true);
   // Déconnexion faite dans un autre onglet : cet onglet se verrouille aussi
   window.addEventListener('storage', function (e) { if (e.key === K && !e.newValue && o.active) { o.active = false; location.reload(); } });
-  // Inactivité prolongée dans un onglet resté ouvert
-  setInterval(function () { if (!o.active) return; var s = read(); if (!s || Date.now() - (s.seen || 0) > ADM_IDLE_MS || Date.now() - (s.at || 0) > ADM_MAX_MS) expired(); }, 60000);
   return o;
 })();
 

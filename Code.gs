@@ -10,7 +10,11 @@ var SHEET_USAGERS = "👩‍👦 USAGERS", SHEET_PERSONNELS = "👩‍⚕️ PER
 var T_USAGERS = "👩‍👦 T_USAGERS", T_PERSONNELS = "👩‍⚕️ T_PERSONNELS", T_COGECS = "👨‍👩‍👧‍👦 T_COGECS";
 var KEY_COLUMN = "Commune";
 var ACCOUNTS_SHEET_NAME = 'Comptes', SESSIONS_SHEET_NAME = 'Sessions', QRTOKENS_SHEET_NAME = 'QRTokens', ENVOIS_SHEET_NAME = 'Envois';
-var SESSION_DURATION_MS = 12 * 60 * 60 * 1000;
+// v86 : pas de déconnexion automatique tant que l'utilisateur utilise l'application ; la session prend fin à la déconnexion
+// (action « logout »), à la désactivation/suppression du compte, au changement de son mot de passe, ou après
+// SESSION_IDLE_PURGE_MS (7 jours) sans ouvrir l'application.
+var SESSION_IDLE_PURGE_MS = 7 * 24 * 60 * 60 * 1000;
+var SESSION_TOUCH_MS = 6 * 60 * 60 * 1000;   // « Dernière activité » réécrite au plus toutes les 6 h par session
 var QR_ROLES = ['enqueteur', 'personnel', 'enqueteur_hopital', 'personnel_hopital'];
 var QR_GUARD = {
   submitUsagers: ['enqueteur'], submitCogecs: ['enqueteur'], // submitPersonnels : libre d'accès (pas de code)
@@ -63,6 +67,7 @@ function doPost(e) {
     else if (action === "submitUsagersHopital") out = appendRecord_(SHEET_USAGERS_H, d, 'dept');
     else if (action === "submitPersonnelHopital") out = appendRecord_(SHEET_PERSONNELS_H, d, 'dept');
     else if (action === "submitCommunauteHopital") out = appendRecord_(SHEET_COMMUNAUTE_H, d, 'dept');
+    else if (action === "logout") out = handleLogout(d.token);
     else if (action === "checkQr") out = { ok: true, valid: qrTokenValid_(d.token, d.level === 'hopital' ? ['enqueteur_hopital'] : d.level === 'zone' ? ['enqueteur'] : QR_ROLES) };
     else if (action === "registerEnqueteur") out = handleRegisterEnqueteur(d);
     else if (action === "enqNumeros") out = handleEnqNumeros(d);
@@ -521,7 +526,7 @@ function setupComptesEtQrTokens() {
     comptes.appendRow(['admin', sha256Hex_('admin:' + pwd), 'admin', '', '', '', 'Administrateur', '', 'OUI']);
     Logger.log('Compte admin créé. Mot de passe (à noter, affiché une seule fois) : ' + pwd);
   }
-  getOrCreateSheet_(SESSIONS_SHEET_NAME, ['Token', 'Identifiant', 'Créée le']);
+  getOrCreateSheet_(SESSIONS_SHEET_NAME, ['Token', 'Identifiant', 'Créée le', 'Dernière activité']);
   getOrCreateSheet_(ENVOIS_SHEET_NAME, ['cid', 'date']);
   codesSheet_();
   ensureQrRoles();
@@ -688,21 +693,36 @@ function accountPublicView_(d) {
   if (v.level !== 'admin') v.droits = droitsOfRow_(d);
   return v;
 }
+function sessionLastMs_(row) { var t = new Date(row[3] || row[2]).getTime(); return isNaN(t) ? 0 : t; }
 function createSession_(username) {
-  var sh = getOrCreateSheet_(SESSIONS_SHEET_NAME, ['Token', 'Identifiant', 'Créée le']), v = sh.getDataRange().getValues(), now = Date.now();
-  for (var i = v.length - 1; i >= 1; i--) if (now - new Date(v[i][2]).getTime() > SESSION_DURATION_MS) sh.deleteRow(i + 1);
-  var token = Utilities.getUuid();
-  sh.appendRow([token, username, new Date().toISOString()]);
+  var sh = getOrCreateSheet_(SESSIONS_SHEET_NAME, ['Token', 'Identifiant', 'Créée le', 'Dernière activité']), v = sh.getDataRange().getValues(), now = Date.now();
+  for (var i = v.length - 1; i >= 1; i--) if (now - sessionLastMs_(v[i]) > SESSION_IDLE_PURGE_MS) sh.deleteRow(i + 1);
+  var token = Utilities.getUuid(), iso = new Date().toISOString();
+  sh.appendRow([token, username, iso, iso]);
   return token;
 }
 function findSession_(token) {
   var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SESSIONS_SHEET_NAME);
-  if (!sh) return null;
-  var v = sh.getDataRange().getValues();
+  if (!sh || !token) return null;
+  var v = sh.getDataRange().getValues(), now = Date.now();
   for (var i = 1; i < v.length; i++) {
-    if (v[i][0] === token) { if (Date.now() - new Date(v[i][2]).getTime() > SESSION_DURATION_MS) return null; return { row: i + 1, username: v[i][1] }; }
+    if (v[i][0] === token) {
+      var last = sessionLastMs_(v[i]);
+      if (now - last > SESSION_IDLE_PURGE_MS) return null;
+      if (now - last > SESSION_TOUCH_MS) { try { sh.getRange(i + 1, 4).setValue(new Date(now).toISOString()); } catch (e) {} }
+      return { row: i + 1, username: v[i][1] };
+    }
   }
   return null;
+}
+/** Déconnexion explicite : supprime la session du serveur (le jeton ne vaut plus rien, même s'il a été copié). */
+function handleLogout(token) {
+  token = String(token || '');
+  var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SESSIONS_SHEET_NAME);
+  if (!token || !sh) return { ok: true };
+  var v = sh.getDataRange().getValues();
+  for (var i = v.length - 1; i >= 1; i--) if (v[i][0] === token) sh.deleteRow(i + 1);
+  return { ok: true };
 }
 function loginBloque_(u) { return Number(CacheService.getScriptCache().get('f:' + String(u).slice(0, 100)) || 0) >= 5; }
 function loginEchec_(u) { var c = CacheService.getScriptCache(), k = 'f:' + String(u).slice(0, 100); c.put(k, String(Number(c.get(k) || 0) + 1), 900); }
