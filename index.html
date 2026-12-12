@@ -87,12 +87,12 @@
   var LEVELS = {
     zone: {title: '🏘️ Zone sanitaire', sub: 'Centres de santé', cards: [
       {e: '👩‍👦', t: 'Usagers (patients)', d: 'Satisfaction des usagers des centres de santé', href: 'FormUsagers.html', code: true, key: 'usagers'},
-      {e: '👩‍⚕️', t: 'Personnel soignant', d: 'Satisfaction du personnel des centres de santé', href: 'FormPersonnels.html', code: false},
+      {e: '👩‍⚕️', t: 'Personnel soignant', d: 'Satisfaction du personnel des centres de santé', href: 'FormPersonnels.html', code: false, key: 'personnel'},
       {e: '👨‍👩‍👧‍👦', t: 'Membre COGECS', d: 'Satisfaction des membres du COGECS', href: 'FormCogecs.html', code: true, key: 'cogecs'}
     ]},
     hopital: {title: '🏥 Hôpital', sub: "Hôpital de zone", cards: [
       {e: '🏥', t: "Usagers de l'hôpital", d: 'Satisfaction des usagers', href: 'FormUsagersHopital.html', code: true, key: 'usagers'},
-      {e: '🩺', t: "Personnel de l'hôpital", d: 'Satisfaction du personnel', href: 'FormPersonnelHopital.html', code: false},
+      {e: '🩺', t: "Personnel de l'hôpital", d: 'Satisfaction du personnel', href: 'FormPersonnelHopital.html', code: false, key: 'personnel'},
       {e: '🏘️', t: 'Communauté', d: 'Perception de la communauté', href: 'FormCommunauteHopital.html', code: true, key: 'communaute'}
     ]}
   };
@@ -156,8 +156,8 @@
       var rows = '', per = '', assoc = (r.principal === false);
       L.cards.forEach(function(c){
         if (!c.key || !r.cibles[c.key]) return;
-        var x = r.cibles[c.key], pend = pendingOf(c.key + (level === 'hopital' ? '_hopital' : ''));
-        rows += '<tr><td>' + c.t + (pend ? '<br><small>⏳ ' + pend + ' en attente d\'envoi</small>' : '') + '</td><td class="n ok">' + x.valides + '</td><td class="n ko">' + x.rejetes + '</td>' + ((r.modeCentre || r.principal === false) ? '' : '<td class="n">' + (x.objectif === null ? '—' : x.objectif) + '</td><td class="n"><b>' + (x.reste === null ? '—' : x.reste) + '</b></td>') + '</tr>';
+        var x = r.cibles[c.key], pend = pendingOf(c.key === 'personnel' && level !== 'hopital' ? 'personnels' : c.key + (level === 'hopital' ? '_hopital' : ''));
+        rows += '<tr><td>' + c.t + (pend ? '<br><small>⏳ ' + pend + ' en attente d\'envoi</small>' : '') + '</td><td class="n ok">' + x.valides + '</td><td class="n ko">' + x.rejetes + '</td>' + (r.principal === false ? '' : '<td class="n"><b>' + (r.montantDefini ? Number(x.montant || 0).toLocaleString('fr-FR') + ' F' : '—') + '</b></td>') + ((r.modeCentre || r.principal === false) ? '' : '<td class="n">' + (x.objectif === null ? '—' : x.objectif) + '</td><td class="n"><b>' + (x.reste === null ? '—' : x.reste) + '</b></td>') + '</tr>';
         var card = document.querySelector('#cCards [data-key="' + c.key + '"]');
         if (card) { var sp = card.querySelector('.cnt'); if (!sp) { sp = el('span', 'cnt', ''); card.appendChild(sp); } sp.textContent = '✅ ' + x.valides + ' validé' + (x.valides > 1 ? 's' : '') + (x.rejetes ? ' · ❌ ' + x.rejetes + ' rejeté' + (x.rejetes > 1 ? 's' : '') : ''); }
       });
@@ -166,20 +166,20 @@
       var rj = (r.rejDuree || r.rejInterv || r.rejPlafond) ? '<p class="hint">Les questionnaires rejetés sont enregistrés mais ne comptent pas pour votre objectif.</p>' : '';
       var pl = '';
       if (r.plafonds) {
-        var LBp = {usagers: 'Usagers', communaute: 'Communauté'};
+        var LBp = {usagers: 'Usagers', communaute: 'Communauté', personnel: 'Personnel'};
         var ps = Object.keys(r.plafonds).filter(function(k){ return r.plafonds[k] > 0; }).map(function(k){ return (LBp[k] || k) + ' : <b>' + r.plafonds[k] + '</b>'; });
         if (ps.length) pl = '<p class="hint" style="background:#eef6ff;border-radius:10px;padding:10px 12px"><b>📌 Maximum de questionnaires par jour</b> (par téléphone' + (r.niveau === 'hopital' ? '' : ', tous centres confondus') + ') : ' + ps.join(' · ') + '.<br><small>Au-delà de ce maximum, les questionnaires sont enregistrés mais ne comptent plus pour votre objectif.</small></p>';
       }
       var ctr = '';
       if (r.centres && r.centres.length) {
-        var LB = {usagers: 'Usagers', cogecs: 'COGECS', communaute: 'Communauté'};
+        var LB = {usagers: 'Usagers', cogecs: 'COGECS', communaute: 'Communauté', personnel: 'Personnel'};
         ctr = '<h2 style="margin-top:14px">🏥 Mes centres enquêtés (' + r.centres.length + ')</h2><table><thead><tr><th>Centre</th><th>Avancement (validés / quota)</th><th class="n">Montant</th></tr></thead><tbody>' +
           r.centres.map(function(c){ return '<tr><td>' + c.centre + (c.complet ? '<br><small style="color:#1a7f4b">✅ Score du centre atteint</small>' : '') + (c.paye ? '<br><small style="color:#1a7f4b">💰 Payé</small>' : '') + '</td><td>' + Object.keys(c.cibles).map(function(k){ var x = c.cibles[k]; return (LB[k] || k) + ' : ' + x.valides + ' faits par moi<br><small style="color:#6b7280">centre : ' + Math.min(x.centre, x.quota) + '/' + x.quota + '</small>'; }).join('<br>') + '</td><td class="n">' + c.montant + ' FCFA</td></tr>'; }).join('') +
           '</tbody></table><p class="hint">Gain à ce jour : <b>' + (r.gain || 0) + ' FCFA</b>. Votre total final dépend du nombre de centres que vous aurez faits : chaque centre complet rapporte ' + r.montantCentre + ' FCFA ; au-delà du quota, le surplus n\'est pas payé.</p>';
       }
       var telH = '';
       if (r.tel && !assoc) {
-        var T = r.tel, LBt = {usagers: 'Usagers', cogecs: 'COGECS', communaute: 'Communauté'}, fdt = function(v){ try { return v ? new Date(v).toLocaleString('fr-FR', {day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'}) : '—'; } catch (e) { return '—'; } };
+        var T = r.tel, LBt = {usagers: 'Usagers', cogecs: 'COGECS', communaute: 'Communauté', personnel: 'Personnel'}, fdt = function(v){ try { return v ? new Date(v).toLocaleString('fr-FR', {day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'}) : '—'; } catch (e) { return '—'; } };
         var trows = Object.keys(T.byForm || {}).map(function(k){ var x = T.byForm[k]; return '<tr><td>' + (LBt[k] || k) + '</td><td class="n ok">' + x.valid + '</td><td class="n ko">' + x.rej + '</td></tr>'; }).join('');
         var tctr = (T.centres || []).map(function(c){ return '<tr><td>' + c.centre + '</td><td>' + Object.keys(c.cibles || {}).map(function(k){ var x = c.cibles[k]; return (LBt[k] || k) + ' : ' + x.valid + ' / ' + x.total; }).join('<br>') + '</td></tr>'; }).join('');
         telH = '<h2 style="margin-top:14px">📱 Ce téléphone' + (T.n ? ' (n° ' + T.n + ')' : '') + ' <small style="color:#6b7280">…' + T.code + '</small></h2>' +
@@ -188,7 +188,7 @@
           (tctr ? '<table><thead><tr><th>Centre</th><th>Validés / reçus</th></tr></thead><tbody>' + tctr + '</tbody></table>' : '') +
           '<p class="hint">Vous êtes sur le téléphone principal : le tableau « Mon tableau de bord » ci-dessus regroupe le travail de tous vos téléphones. Un téléphone associé ne voit que son propre travail et ne peut rien modifier.</p>';
       }
-      box.innerHTML = (assoc ? '<h2>📊 Mon travail sur ce téléphone</h2><p class="hint" style="background:#eef6ff;border-radius:10px;padding:10px 12px">🔗 Ce téléphone est <b>associé</b> à votre compte : vous voyez ici uniquement les questionnaires faits avec ce téléphone. Le téléphone principal (le premier connecté) voit le travail de tous vos téléphones, et seul lui peut modifier le compte.</p>' : '<h2>📊 Mon tableau de bord</h2>') + (per ? '<p class="hint">' + per + '</p>' : '') + '<table><thead><tr><th>Cible</th><th class="n">Validés</th><th class="n">Rejetés</th>' + ((r.modeCentre || r.principal === false) ? '' : '<th class="n">Objectif</th><th class="n">Reste à atteindre</th>') + '</tr></thead><tbody>' + rows + '</tbody></table>' + pl + (rules ? '<p class="hint">' + rules + '</p>' : '') + rj + ctr + telH;
+      box.innerHTML = (assoc ? '<h2>📊 Mon travail sur ce téléphone</h2><p class="hint" style="background:#eef6ff;border-radius:10px;padding:10px 12px">🔗 Ce téléphone est <b>associé</b> à votre compte : vous voyez ici uniquement les questionnaires faits avec ce téléphone. Le téléphone principal (le premier connecté) voit le travail de tous vos téléphones, et seul lui peut modifier le compte.</p>' : '<h2>📊 Mon tableau de bord</h2>') + ((!assoc && r.montantDefini && r.gain !== null && r.gain !== undefined) ? '<div style="background:#e6f6ee;border-radius:12px;padding:12px 14px;margin:0 0 10px;color:#1a7f4b"><b>💰 Montant gagné à ce jour : ' + Number(r.gain).toLocaleString('fr-FR') + ' FCFA</b><br><small>Calculé sur vos questionnaires validés (usagers, personnel et ' + (r.niveau === 'hopital' ? 'communauté' : 'COGECS') + ' que vous avez faits vous-même)' + (r.montantMax ? ' · maximum possible : ' + Number(r.montantMax).toLocaleString('fr-FR') + ' FCFA' : '') + '. Montant estimatif, le paiement final suit la validation.</small></div>' : '') + (per ? '<p class="hint">' + per + '</p>' : '') + '<table><thead><tr><th>Cible</th><th class="n">Validés</th><th class="n">Rejetés</th>' + (r.principal === false ? '' : '<th class="n">Montant</th>') + ((r.modeCentre || r.principal === false) ? '' : '<th class="n">Objectif</th><th class="n">Reste à atteindre</th>') + '</tr></thead><tbody>' + rows + '</tbody></table>' + pl + (rules ? '<p class="hint">' + rules + '</p>' : '') + rj + ctr + telH;
     }
 
     function payBox(r){

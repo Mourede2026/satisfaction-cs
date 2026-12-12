@@ -122,7 +122,7 @@
 <script>
  var tok='', me=null, acts=[], cur='', data=null, cfg=null, timer=null, view='suivi';
  var COLORS=['#0f4c81','#e67e22','#1a9e5c','#8e44ad','#c0392b','#16a5b8','#d4ac0d','#7f8c8d','#e84393','#2e86c1','#6c5b3e','#52be80'];
- var FORM_LBL={usagers:'Usagers',cogecs:'COGECS',communaute:'Communauté'};
+ var FORM_LBL={usagers:'Usagers',cogecs:'COGECS',communaute:'Communauté',personnel:'Personnel'};
  function $(i){return document.getElementById(i);}
  function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
  function err(t){$('err').textContent=t||'';}
@@ -393,6 +393,13 @@
      p.structures.map(function(s){return '<tr><td>'+esc(s.structure)+'</td><td class="n">'+num(s.effectif)+'</td><td class="n">'+num(s.repondu)+'</td><td class="n">'+num(Math.max(0,s.effectif-s.repondu))+'</td><td>'+(s.taux!=null?bar(s.taux,barColor(s.taux))+'<small>'+num(s.taux,1)+' %</small>':'—')+'</td></tr>';}).join('')+
      (p.autres?'<tr><td><i>Autres structures (non listées)</i></td><td class="n">—</td><td class="n">'+num(p.autres)+'</td><td class="n">—</td><td></td></tr>':'')+'</tbody></table></div>';
    }
+  }
+  if(p.parEnq&&p.parEnq.length){
+   var pe=p.parEnq.slice().sort(function(a,b){return b.faits-a.faits;}),pt=0;pe.forEach(function(x){pt+=x.faits;});
+   h+='<div class="box" style="margin-top:12px"><h2>Personnel enquêté par chaque enquêteur</h2><p class="hint">Questionnaires du personnel remplis par l\'enquêteur lui-même, comptés dans son total et dans son montant.</p><div class="scroll"><table><thead><tr><th>N°</th><th>Enquêteur</th><th class="n">Personnel enquêté</th></tr></thead><tbody>'+
+    pe.map(function(x){return '<tr><td>'+esc(x.numero||'—')+'</td><td><b>'+esc(x.prenom||'')+'</b> <small style="color:#6b7280">'+esc(x.nom||'')+'</small></td><td class="n"><b>'+num(x.faits)+'</b></td></tr>';}).join('')+
+    '<tr style="font-weight:700;background:#fafbfc"><td></td><td>Total enquêteurs</td><td class="n">'+num(pt)+'</td></tr>'+
+    '<tr><td></td><td><i>Sans enquêteur (rempli par le personnel lui-même ou avant la mise à jour)</i></td><td class="n">'+num(p.sansEnq||0)+'</td></tr></tbody></table></div></div>';
   }
   if(p.soumis&&p.soumis.length){
    h+='<div class="box" style="margin-top:12px"><h2>Centres ayant soumis</h2><p class="hint"><b>'+num(p.nbStructuresSoumis)+'</b> centre(s) / structure(s) ont soumis au moins un questionnaire du personnel, pour un total de <b>'+num(p.repondu)+'</b> questionnaire(s) sur la période.</p>'+

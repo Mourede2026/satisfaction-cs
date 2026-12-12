@@ -181,7 +181,7 @@ function callApi(action, data, password) {
     return Promise.reject(new Error("API_URL non configurée : modifiez config.js"));
   }
   // Enquêteur inscrit : son identifiant accompagne chaque réponse (le serveur y associe prénom et numéro) ; pas pour les formulaires du personnel
-  if (/^submit/.test(action) && !/Personnel/.test(action) && data && !data._enq) { var _e = getEnq(); if (_e) data._enq = _e.id; }
+  if (/^submit/.test(action) && data && !data._enq) { var _e = getEnq(); if (_e) data._enq = _e.id; }   // v84 : y compris le personnel (le serveur ne le rattache que si c'est l'enquêteur qui l'a rempli)
   if (/^submit/.test(action) && data && !data._cid) data._cid = (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : Date.now() + '-' + Math.random().toString(16).slice(2);
   return fetch(apiUrl(), {
     method: "POST",
