@@ -2231,7 +2231,7 @@ var SUP_LEVEL = 'superviseur_act';
 var AFF_SHEET = 'Affectations', AFF_HEADERS = ['IdActivité', 'Superviseur'];
 var OBJ_SHEET = 'Objectifs', OBJ_HEADERS = ['IdActivité', 'Enquêteur', 'Cible', 'Objectif'];
 var EFF_SHEET = 'Effectifs', EFF_HEADERS = ['IdActivité', 'Structure', 'Effectif'];
-var PAR_SHEET = 'SuiviParams', PAR_HEADERS = ['IdActivité', 'MontantTotal', 'ModifiéLe', 'ModifiéPar', 'DuréeMinMin', 'IntervalleMinMin', 'TailleCentre', 'PlafondPct', 'MontantCentre', 'NbCentres'];
+var PAR_SHEET = 'SuiviParams', PAR_HEADERS = ['IdActivité', 'MontantTotal', 'ModifiéLe', 'ModifiéPar', 'DuréeMinMin', 'IntervalleMinMin', 'TailleCentre', 'PlafondPct', 'MontantCentre', 'NbCentres', 'PersonnelCouvre'];
 var QC_SHEET = 'QuotasCentre', QC_HEADERS = ['IdActivité', 'Cible', 'Quota'];
 var AP_SHEET = 'AppareilsEnq', AP_HEADERS = ['IdActivité', 'IdEnquêteur', 'Appareil', 'Statut', 'Demandé le', 'Décidé le', 'Décidé par'], MAX_APPAREILS = 2;
 var PJ_SHEET = 'PlafondsJour', PJ_HEADERS = ['IdActivité', 'Formulaire', 'PlafondParJour'];
@@ -2305,8 +2305,8 @@ function objGlobal_(actId) {
 }
 /** Durées minimales (en minutes) fixées par l'administrateur pour valider un questionnaire : durée de saisie et intervalle depuis le précédent. */
 function minsOf_(actId) {
-  try { var psh = tsheet_(PAR_SHEET, PAR_HEADERS); if (!String(psh.getRange(1, 10).getValue())) psh.getRange(1, 1, 1, PAR_HEADERS.length).setValues([PAR_HEADERS]); } catch (e) {}
-  var o = { duree: 0, intervalle: 0, centre: 0, plafondJour: 0, plafond: 0, montantCentre: 0, nbCentres: 0 }; suiviRows_(PAR_SHEET, PAR_HEADERS).forEach(function (r) { if (String(r.v[0]) === String(actId)) { o.duree = Math.max(0, Number(r.v[4]) || 0); o.intervalle = Math.max(0, Number(r.v[5]) || 0); o.centre = Math.max(0, Number(r.v[6]) || 0); o.plafondJour = Math.max(0, Math.round(Number(r.v[7]) || 0)); o.montantCentre = Math.max(0, Number(r.v[8]) || 0); o.nbCentres = Math.max(0, Number(r.v[9]) || 0); } });
+  try { var psh = tsheet_(PAR_SHEET, PAR_HEADERS); if (!String(psh.getRange(1, 11).getValue())) psh.getRange(1, 1, 1, PAR_HEADERS.length).setValues([PAR_HEADERS]); } catch (e) {}
+  var o = { duree: 0, intervalle: 0, centre: 0, plafondJour: 0, plafond: 0, montantCentre: 0, nbCentres: 0, persCouvre: false }; suiviRows_(PAR_SHEET, PAR_HEADERS).forEach(function (r) { if (String(r.v[0]) === String(actId)) { o.duree = Math.max(0, Number(r.v[4]) || 0); o.intervalle = Math.max(0, Number(r.v[5]) || 0); o.centre = Math.max(0, Number(r.v[6]) || 0); o.plafondJour = Math.max(0, Math.round(Number(r.v[7]) || 0)); o.montantCentre = Math.max(0, Number(r.v[8]) || 0); o.nbCentres = Math.max(0, Number(r.v[9]) || 0); o.persCouvre = String(r.v[10]) === '1'; } });
   o.plafond = o.plafondJour; // nombre maximal de questionnaires par téléphone, par centre et par jour (valeur fixée par l'administrateur)
   return o;
 }
@@ -2389,13 +2389,14 @@ function suiviCompute_(act) {
     // et « Choisir l'identifiant » (Enquêteur 1, 2…). Ils sont rattachés à l'activité par la date et l'hôpital, et à l'enquêteur par son numéro, sauf s'ils ont été remplis par le personnel lui-même.
     var rpv = (isPers && hm['Formulaire_renseign_par']) ? readColumn_(sh, hm, 'Formulaire_renseign_par') : [], chv = (isPers && hm['Choisir_l_identifiant']) ? readColumn_(sh, hm, 'Choisir_l_identifiant') : [];
     var ckAct = act.level === 'hopital' ? strip_(act.cible) : '', nRows = Math.max(ids.length, days.length, chv.length);
+    var hasCkL = !!ckAct && cenv.some(function (v) { var kx = strip_(v); return kx && (kx.indexOf(ckAct) > -1 || ckAct.indexOf(kx) > -1); });   // comme le point du personnel : si aucun nom ne correspond, on ne filtre pas par hôpital
     for (var i = 0; i < nRows; i++) {
       var legacyN = 0;
       if (String(ids[i] || '') !== act.id) {
         if (!isPers || String(ids[i] || '').trim() || String(eids[i] || '').trim()) continue;
         legacyN = numOf_(chv[i]); var dL = days[i] || '', plc = strip_(cenv[i]);
         if (!legacyN || /lui[\s-]*m[eê]me/i.test(String(rpv[i] || '')) || !dL || (act.debut && dL < act.debut) || (act.fin && dL > act.fin)) continue;
-        if (ckAct && !(plc && (plc.indexOf(ckAct) > -1 || ckAct.indexOf(plc) > -1))) continue;
+        if (hasCkL && !(plc && (plc.indexOf(ckAct) > -1 || ckAct.indexOf(plc) > -1))) continue;
       }
       var e = legacyN ? (enq[numMap[legacyN]] || getE_('Enquêteur ' + legacyN)) : ((eids[i] && enq['id:' + String(eids[i])]) || getE_(names[i])), d = days[i] || '';
       e.byForm[sr[0]] = (e.byForm[sr[0]] || 0) + 1;
@@ -2499,7 +2500,9 @@ function suiviCompute_(act) {
     if (before && cumul.length) cumul = cumul.map(function (v) { return v + before; });
     var attendu = (hasObj && totalDays) ? Math.round(obj * Math.min(elapsed, totalDays) / totalDays * 10) / 10 : null;
     var restant = hasObj ? Math.max(0, obj - total) : null, joursRest = totalDays ? Math.max(0, totalDays - elapsed) : null;
-    var retenu = 0, nbValid = 0, nbRej = 0, retenuByForm = {}; formsKeys.forEach(function (fk) { retenuByForm[fk] = Math.min(e.valid[fk] || 0, e.objByForm[fk] || 0); retenu += retenuByForm[fk]; nbValid += e.valid[fk] || 0; nbRej += e.rej[fk] || 0; });
+    var retenu = 0, nbValid = 0, nbRej = 0, retenuByForm = {}; var manque = 0; formsKeys.forEach(function (fk) { retenuByForm[fk] = Math.min(e.valid[fk] || 0, e.objByForm[fk] || 0); retenu += retenuByForm[fk]; if (e.objByForm[fk]) manque += Math.max(0, e.objByForm[fk] - retenuByForm[fk]); nbValid += e.valid[fk] || 0; nbRej += e.rej[fk] || 0; });
+    // v92 : personnel SANS objectif mais AUTORISÉ par l'administrateur : les questionnaires du personnel faits par l'enquêteur couvrent le manque des autres cibles (jamais au-delà du manque)
+    if (mins.persCouvre && formsKeys.indexOf('personnel') > -1 && !e.objByForm['personnel'] && qS === 0) { var cov = Math.min(e.valid['personnel'] || 0, manque); retenuByForm['personnel'] = cov; retenu += cov; }
     return { nbCentres: nc, centresDetail: cd, retenuByForm: retenuByForm, montantByForm: {}, valid: e.valid, rej: e.rej, nbValid: nbValid, nbRej: nbRej, rejDuree: e.rejDuree, rejInterv: e.rejInterv, rejPlafond: e.rejPlafond, nbAppareils: e.nbAppareils, appareils: e.appareils, appareilsCentres: e.appareilsCentres, rejets: e.rejets, id: e.id, numero: e.numero, nom: e.nom, inscrit: e.inscrit, retenu: retenu, name: e.name, byForm: e.byForm, objByForm: e.objByForm, total: total, objectif: hasObj ? obj : null, attendu: attendu,
       pct: hasObj && obj > 0 ? Math.round(total / obj * 1000) / 10 : null, ecart: attendu !== null ? Math.round((total - attendu) * 10) / 10 : null,
       rythmeReel: elapsed > 0 ? Math.round(total / elapsed * 10) / 10 : null, rythmeRequis: (restant !== null && joursRest) ? Math.round(restant / joursRest * 10) / 10 : null,
@@ -2519,7 +2522,7 @@ function suiviCompute_(act) {
   var nIns = totals.nbInscrits, paiement = { defini: false, montant: montant, nbInscrits: nIns, objectifParEnq: objEach };
   if (montant !== null && nIns > 0 && objEach > 0) {
     var tarif = montant / (nIns * objEach), dus = 0;
-    list.forEach(function (e) { if (e.inscrit) { e.aPayer = Math.round(tarif * e.retenu); e.pctPaye = Math.round(e.retenu / objEach * 1000) / 10; dus += e.aPayer; formsKeys.forEach(function (fk) { e.montantByForm[fk] = Math.round(tarif * (e.retenuByForm[fk] || 0)); }); } });   // v84 : montant par cible (personnel compris)
+    list.forEach(function (e) { if (e.inscrit) { e.aPayer = Math.round(tarif * e.retenu); e.pctPaye = Math.min(100, Math.round(e.retenu / objEach * 1000) / 10); dus += e.aPayer; formsKeys.forEach(function (fk) { e.montantByForm[fk] = Math.round(tarif * (e.retenuByForm[fk] || 0)); }); } });   // v84 : montant par cible (personnel compris)
     paiement = { defini: true, montant: montant, nbInscrits: nIns, objectifParEnq: objEach, partParEnq: Math.round(montant / nIns), tarif: Math.round(tarif * 100) / 100, totalDu: dus, reste: Math.round(montant) - dus };
   }
   // Paiement par centre : chaque centre enquêté rapporte le montant du centre s'il atteint le quota de chaque cible, au prorata sinon ;
@@ -2530,13 +2533,20 @@ function suiviCompute_(act) {
     list.forEach(function (e) {
       var src = enq[e.id ? 'id:' + e.id : 'n:' + (strip_(e.name) || 'non renseigne')]; e.aPayer = 0; var tot = 0;
       (e.centresDetail || []).forEach(function (c) { tot += c.montant; Object.keys(c.cibles || {}).forEach(function (fk) { e.montantByForm[fk] = (e.montantByForm[fk] || 0) + (c.cibles[fk].montant || 0); }); });
-      if (e.inscrit) { e.aPayer = tot; dus2 += tot; } e.retenu = 0; (e.centresDetail || []).forEach(function (c) { e.retenu += Math.round(c.parts || 0); });
+      if (e.inscrit && mins.persCouvre && !quotas['personnel'] && formsKeys.indexOf('personnel') > -1) {   // v92 : le personnel autorisé couvre le manque de parts des centres faits
+        var manqueP = 0; (e.centresDetail || []).forEach(function (c) { manqueP += Math.max(0, qSum - (c.parts || 0)); });
+        var covP = Math.min((e.valid && e.valid.personnel) || 0, manqueP), addP = Math.round(mins.montantCentre * covP / qSum);
+        tot += addP; e.montantByForm.personnel = addP; e.persCouvre = covP;
+      }
+      if (e.inscrit) { e.aPayer = tot; dus2 += tot; } e.retenu = 0; (e.centresDetail || []).forEach(function (c) { e.retenu += Math.round(c.parts || 0); }); e.retenu += Math.round(e.persCouvre || 0);
     });
     var touches = {}, complets = {};
     list.forEach(function (e) { (e.centresDetail || []).forEach(function (c) { var k = strip_(c.centre); touches[k] = 1; if (c.complet) complets[k] = 1; }); });
     paiement = { defini: true, mode: 'centre', montantCentre: mins.montantCentre, quotas: quotas, nbInscrits: nIns, totalDu: dus2, montant: montant,
       nbCentresPrevus: mins.nbCentres, centresTouches: Object.keys(touches).length, centresComplets: Object.keys(complets).length, budgetPrevu: mins.nbCentres * mins.montantCentre };
   }
+  // v92 : indicateur pour l'administrateur — personnel sans objectif ni autorisation : compté mais non payé
+  if (paiement.defini) { paiement.personnelCouvre = !!mins.persCouvre; paiement.personnelSansObjectif = formsKeys.indexOf('personnel') > -1 && !(paiement.mode === 'centre' ? quotas['personnel'] : glob['personnel']) && !mins.persCouvre; }
   // Centres : terminé = chaque cible dont un quota est fixé a atteint ce quota (validés, tous enquêteurs confondus) ; sinon en cours
   var cmap = {};
   Object.keys(enq).forEach(function (k) {
@@ -2676,7 +2686,7 @@ function handleSuiviConfig(token, actId) {
     var act = actById_(actId); if (!act) return { ok: false, error: 'Activité introuvable.' };
     out.forms = actForms_(act);
     out.enqueteurs = enqList_(act.id).map(function (x) { return { id: x.id, nom: x.nom, prenom: x.prenom, numero: x.numero }; });
-    out.objGlobal = objGlobal_(act.id); out.montant = montantOf_(act.id); var mn_ = minsOf_(act.id); out.dureeMin = mn_.duree; out.intervalleMin = mn_.intervalle; out.tailleCentre = mn_.centre; out.plafonds = plafondsOf_(act.id); out.montantCentre = mn_.montantCentre; out.nbCentres = mn_.nbCentres; out.quotas = quotasOf_(act.id);
+    out.objGlobal = objGlobal_(act.id); out.montant = montantOf_(act.id); var mn_ = minsOf_(act.id); out.dureeMin = mn_.duree; out.intervalleMin = mn_.intervalle; out.tailleCentre = mn_.centre; out.plafonds = plafondsOf_(act.id); out.montantCentre = mn_.montantCentre; out.nbCentres = mn_.nbCentres; out.personnelCouvre = mn_.persCouvre; out.quotas = quotasOf_(act.id);
     if (c.admin) {
       out.assigned = suiviRows_(AFF_SHEET, AFF_HEADERS).filter(function (r) { return String(r.v[0]) === act.id; }).map(function (r) { return String(r.v[1]); });
       out.effectifs = suiviRows_(EFF_SHEET, EFF_HEADERS).filter(function (r) { return String(r.v[0]) === act.id; }).map(function (r) { return { structure: String(r.v[1]), effectif: Number(r.v[2]) || 0 }; });
@@ -2705,9 +2715,10 @@ function handleSuiviSave(token, actId, cfg) {
   if (!(mc >= 0 && mc <= 1000000000)) return { ok: false, error: 'Montant par centre invalide.' };
   var qrows = []; forms.forEach(function (f) { var qn = Math.round(Number(String((cfg.quotas || {})[f] === undefined || (cfg.quotas || {})[f] === null ? '' : cfg.quotas[f]).trim().replace(',', '.')) || 0); if (qn > 0 && qn <= 100000) qrows.push([act.id, f, String(qn)]); });
   var prows = []; forms.forEach(function (f) { if (f !== 'usagers' && f !== 'communaute') return; var pn = Math.round(Number(String((cfg.plafonds || {})[f] === undefined || (cfg.plafonds || {})[f] === null ? '' : cfg.plafonds[f]).trim().replace(',', '.')) || 0); if (pn > 100000) pn = 0; if (pn > 0) prows.push([act.id, f, String(pn)]); });
+  var pCouvre = (cfg.personnelCouvre === true || cfg.personnelCouvre === 1 || /^(1|true|oui)$/i.test(String(cfg.personnelCouvre || ''))) ? '1' : '';
   var nc = Math.round(Number(String(cfg.nbCentres === undefined || cfg.nbCentres === null ? '' : cfg.nbCentres).trim().replace(',', '.')) || 0);
   if (!(nc >= 0 && nc <= 100000)) return { ok: false, error: 'Nombre de centres invalide.' };
-  if (m !== '' || dMin > 0 || iMin > 0 || tC > 0 || mc > 0 || nc > 0) par.push([act.id, m === '' ? '' : String(m), new Date().toISOString(), c.user, String(dMin), String(iMin), String(tC), String(pP), String(mc), String(nc)]);
+  if (m !== '' || dMin > 0 || iMin > 0 || tC > 0 || mc > 0 || nc > 0 || pCouvre) par.push([act.id, m === '' ? '' : String(m), new Date().toISOString(), c.user, String(dMin), String(iMin), String(tC), String(pP), String(mc), String(nc), pCouvre]);
   var aff = null, eff = null;
   if (c.admin) {
     var okSup = {}; var v = accountsSheet_().getDataRange().getValues(); for (var i = 1; i < v.length; i++) if (String(v[i][2]) === SUP_LEVEL) okSup[String(v[i][0])] = 1;
