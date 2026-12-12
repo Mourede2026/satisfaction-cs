@@ -2285,6 +2285,8 @@ function daysBetween_(a, b) { // nombre de jours entre deux dates yyyy-MM-dd (b 
   var x = String(a).match(/^(\d{4})-(\d{2})-(\d{2})$/), y = String(b).match(/^(\d{4})-(\d{2})-(\d{2})$/); if (!x || !y) return 0;
   return Math.round((Date.UTC(+y[1], +y[2] - 1, +y[3]) - Date.UTC(+x[1], +x[2] - 1, +x[3])) / 86400000);
 }
+/** Numéro extrait d'un libellé « Enquêteur 3 » (ancien champ « Choisir l'identifiant » du formulaire du personnel) ; 0 si aucun. */
+function numOf_(v) { var m = String(v == null ? '' : v).match(/(\d+)/); return m ? parseInt(m[1], 10) : 0; }
 function actForms_(act) {
   // v84 : le personnel (formulaire libre d'accès, jamais restreint par l'activité) compte toujours parmi les cibles suivies et payées
   return (act.level === 'hopital' ? ['usagers', 'communaute'] : ['usagers', 'cogecs']).filter(function (x) { return !act.forms.length || act.forms.indexOf(x) > -1; }).concat(['personnel']);
@@ -2367,8 +2369,9 @@ function suiviCompute_(act) {
     .concat([['personnel', act.level === 'hopital' ? SHEET_PERSONNELS_H : SHEET_PERSONNELS]]);   // v84 : personnel renseigné par l'enquêteur (jamais rejeté : seuls usagers / communauté le sont)
   var enq = {}, order = [], allDays = {}, glob = objGlobal_(act.id), mins = minsOf_(act.id), quotas = act.level === 'hopital' ? {} : quotasOf_(act.id), plafonds = plafondsOf_(act.id);   // hôpital : un seul centre, donc ni quota ni montant par centre
   // Enquêteurs INSCRITS (nom, prénom, numéro saisis à leur première connexion) : ils forment la liste de suivi, même sans réponse
+  var numMap = {};
   enqList_(act.id).forEach(function (x) {
-    var k = 'id:' + x.id; enq[k] = { key: k, id: x.id, name: x.prenom, nom: x.nom, numero: x.numero, inscrit: true, byForm: {}, daily: {}, objByForm: {} };
+    var k = 'id:' + x.id; if (numOf_(x.numero) && !numMap[numOf_(x.numero)]) numMap[numOf_(x.numero)] = k; enq[k] = { key: k, id: x.id, name: x.prenom, nom: x.nom, numero: x.numero, inscrit: true, byForm: {}, daily: {}, objByForm: {} };
     Object.keys(glob).forEach(function (f) { enq[k].objByForm[f] = glob[f]; }); order.push(k);
   });
   function getE_(name) { // réponses sans enquêteur inscrit (anciennes réponses, code sans activité) : regroupées par nom
@@ -2378,13 +2381,23 @@ function suiviCompute_(act) {
   }
   srcs.forEach(function (sr) {
     var sh = ss.getSheetByName(sr[1]); if (!sh || sh.getLastRow() < 2) return;
-    var hm = buildHeaderMap_(sh).map; if (!hm[ACT_ID_COL]) return;
+    var hm = buildHeaderMap_(sh).map, isPers = sr[0] === 'personnel'; if (!hm[ACT_ID_COL] && !isPers) return;
     var tsC = hm[START_COL] ? START_COL : (hm['start'] ? 'start' : ''), teC = hm[END_COL] ? END_COL : (hm['end'] ? 'end' : '');
     var cenC = hm['Structure'] ? 'Structure' : (hm['fs'] ? 'fs' : ''), cenv = cenC ? readColumn_(sh, hm, cenC) : [], dvv = hm[DEV_COL] ? readColumn_(sh, hm, DEV_COL) : [], tsv = tsC ? readColumn_(sh, hm, tsC) : [], tev = teC ? readColumn_(sh, hm, teC) : [];
-    var ids = readColumn_(sh, hm, ACT_ID_COL), ec = enqColumn_(hm), names = ec ? readColumn_(sh, hm, ec) : [], days = rowDays_(sh, hm), eids = hm[ENQ_ID_COL] ? readColumn_(sh, hm, ENQ_ID_COL) : [];
-    for (var i = 0; i < ids.length; i++) {
-      if (String(ids[i]) !== act.id) continue;
-      var e = (eids[i] && enq['id:' + String(eids[i])]) || getE_(names[i]), d = days[i] || '';
+    var ids = hm[ACT_ID_COL] ? readColumn_(sh, hm, ACT_ID_COL) : [], ec = enqColumn_(hm), names = ec ? readColumn_(sh, hm, ec) : [], days = rowDays_(sh, hm), eids = hm[ENQ_ID_COL] ? readColumn_(sh, hm, ENQ_ID_COL) : [];
+    // v85 : anciens questionnaires du PERSONNEL (avant le rattachement automatique) : sans activité ni identifiant d'enquêteur, mais avec « Formulaire renseigné par »
+    // et « Choisir l'identifiant » (Enquêteur 1, 2…). Ils sont rattachés à l'activité par la date et l'hôpital, et à l'enquêteur par son numéro, sauf s'ils ont été remplis par le personnel lui-même.
+    var rpv = (isPers && hm['Formulaire_renseign_par']) ? readColumn_(sh, hm, 'Formulaire_renseign_par') : [], chv = (isPers && hm['Choisir_l_identifiant']) ? readColumn_(sh, hm, 'Choisir_l_identifiant') : [];
+    var ckAct = act.level === 'hopital' ? strip_(act.cible) : '', nRows = Math.max(ids.length, days.length, chv.length);
+    for (var i = 0; i < nRows; i++) {
+      var legacyN = 0;
+      if (String(ids[i] || '') !== act.id) {
+        if (!isPers || String(ids[i] || '').trim() || String(eids[i] || '').trim()) continue;
+        legacyN = numOf_(chv[i]); var dL = days[i] || '', plc = strip_(cenv[i]);
+        if (!legacyN || /lui[\s-]*m[eê]me/i.test(String(rpv[i] || '')) || !dL || (act.debut && dL < act.debut) || (act.fin && dL > act.fin)) continue;
+        if (ckAct && !(plc && (plc.indexOf(ckAct) > -1 || ckAct.indexOf(plc) > -1))) continue;
+      }
+      var e = legacyN ? (enq[numMap[legacyN]] || getE_('Enquêteur ' + legacyN)) : ((eids[i] && enq['id:' + String(eids[i])]) || getE_(names[i])), d = days[i] || '';
       e.byForm[sr[0]] = (e.byForm[sr[0]] || 0) + 1;
       (e.items = e.items || []).push({ f: sr[0], s: Date.parse(tsv[i]), e: Date.parse(tev[i]), dev: String(dvv[i] || ''), c: strip_(cenv[i]), cl: String(cenv[i] || '').trim() });
       if (d) { e.daily[d] = (e.daily[d] || 0) + 1; allDays[d] = 1; }
@@ -2559,12 +2572,15 @@ function suiviPersonnel_(act, c) {
   if (sh && sh.getLastRow() > 1) {
     var hm = buildHeaderMap_(sh).map, scol = act.level === 'hopital' ? 'fs' : 'Structure', st = readColumn_(sh, hm, scol), days = rowDays_(sh, hm);
     var ck = act.level === 'hopital' ? strip_(act.cible) : '', hasCk = ck && st.some(function (v) { var k = strip_(v); return k && (k.indexOf(ck) > -1 || ck.indexOf(k) > -1); });
-    var from = act.debut || '', to = act.fin || '9999-12-31', eids = hm[ENQ_ID_COL] ? readColumn_(sh, hm, ENQ_ID_COL) : [];
+    var from = act.debut || '', to = act.fin || '9999-12-31', eids = hm[ENQ_ID_COL] ? readColumn_(sh, hm, ENQ_ID_COL) : [], rpv = hm['Formulaire_renseign_par'] ? readColumn_(sh, hm, 'Formulaire_renseign_par') : [], chv = hm['Choisir_l_identifiant'] ? readColumn_(sh, hm, 'Choisir_l_identifiant') : [];
     for (var i = 0; i < st.length; i++) {
       var k = strip_(st[i]); if (!k && !days[i]) continue;
       var d = days[i] || ''; if (from && (!d || d < from)) continue; if (d > to) continue;
       if (hasCk && !(k.indexOf(ck) > -1 || ck.indexOf(k) > -1)) continue;
-      repondu++; var ei = String(eids[i] || ''); if (ei) parE[ei] = (parE[ei] || 0) + 1; else sansEnq++;
+      repondu++; var ei = String(eids[i] || ''), nL = numOf_(chv[i]);
+      if (ei) parE[ei] = (parE[ei] || 0) + 1;
+      else if (nL && !/lui[\s-]*m[eê]me/i.test(String(rpv[i] || ''))) { var kk = 'n' + nL; parE[kk] = (parE[kk] || 0) + 1; }   // ancien questionnaire : identifié par « Enquêteur N »
+      else sansEnq++;
       var pk = k || '(non renseigné)', pe = parStr[pk] = parStr[pk] || { structure: String(st[i] || '').trim() || '(non renseigné)', soumis: 0 }; pe.soumis++;
       var hit = false; structs.forEach(function (x) { if (!hit && k && x.key === k) { x.repondu++; hit = true; } });
       if (!hit) autres++;
@@ -2577,7 +2593,12 @@ function suiviPersonnel_(act, c) {
   var soumis = Object.keys(parStr).map(function (pk) { var e = parStr[pk], ef = effByKey[pk]; return { structure: e.structure, soumis: e.soumis, effectif: ef === undefined ? null : ef, listee: ef !== undefined }; });
   soumis.sort(function (a, b) { return b.soumis - a.soumis || String(a.structure).localeCompare(String(b.structure), 'fr'); });
   return { effectif: effTotal, repondu: repondu, taux: effTotal > 0 ? Math.round(repondu / effTotal * 1000) / 10 : null, structures: structs, autres: autres, defini: effTotal > 0, soumis: soumis, nbStructuresSoumis: soumis.length,
-    parEnq: enqList_(act.id).map(function (x) { return { id: x.id, nom: x.nom, prenom: x.prenom, numero: x.numero, faits: parE[String(x.id)] || 0 }; }), sansEnq: sansEnq };   // v85 : personnel enquêté par chaque enquêteur
+    parEnq: (function () {
+      var out = [], used = {};
+      enqList_(act.id).forEach(function (x) { var n = numOf_(x.numero), f = (parE[String(x.id)] || 0); if (n && parE['n' + n]) { f += parE['n' + n]; used['n' + n] = 1; } out.push({ id: x.id, nom: x.nom, prenom: x.prenom, numero: x.numero, faits: f }); });
+      Object.keys(parE).forEach(function (k) { if (/^n\d+$/.test(k) && !used[k]) out.push({ id: '', nom: '(non inscrit)', prenom: 'Enquêteur ' + k.slice(1), numero: k.slice(1), faits: parE[k] }); });
+      return out;
+    })(), sansEnq: sansEnq };   // v85 : personnel enquêté par chaque enquêteur
 }
 function handleSuiviGet(token, actId) {
   var c = suiviAccess_(token, actId, 'suivi'); if (!c.ok) return c;
