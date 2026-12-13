@@ -534,6 +534,11 @@
     return { top: top(obj), p: B.pctOf(obj[top(obj)], t), t: t };
   }
 
+  function lgam(x) { var c = [76.18009172947146, -86.50532032941677, 24.01409824083091, -1.231739572450155, 0.1208650973866179e-2, -0.5395239384953e-5], y = x, t = x + 5.5, s = 1.000000000190015; t -= (x + 0.5) * Math.log(t); for (var j = 0; j < 6; j++) { y += 1; s += c[j] / y; } return -t + Math.log(2.5066282746310005 * s / x); }
+  function betacf(a, b, x) { var qab = a + b, qap = a + 1, qam = a - 1, c = 1, d = 1 - qab * x / qap, F = 1e-300; if (Math.abs(d) < F) d = F; d = 1 / d; var h = d; for (var m = 1; m <= 200; m++) { var m2 = 2 * m, aa = m * (b - m) * x / ((qam + m2) * (a + m2)); d = 1 + aa * d; if (Math.abs(d) < F) d = F; c = 1 + aa / c; if (Math.abs(c) < F) c = F; d = 1 / d; h *= d * c; aa = -(a + m) * (qab + m) * x / ((a + m2) * (qap + m2)); d = 1 + aa * d; if (Math.abs(d) < F) d = F; c = 1 + aa / c; if (Math.abs(c) < F) c = F; d = 1 / d; var del = d * c; h *= del; if (Math.abs(del - 1) < 3e-12) break; } return h; }
+  function ibeta(x, a, b) { if (x <= 0) return 0; if (x >= 1) return 1; var bt = Math.exp(lgam(a + b) - lgam(a) - lgam(b) + a * Math.log(x) + b * Math.log(1 - x)); return x < (a + 1) / (a + b + 2) ? bt * betacf(a, b, x) / a : 1 - bt * betacf(b, a, 1 - x) / b; }
+  /** p bilatéral du test t de Welch (variances inégales) */
+  function welchP(n1, m1, v1, n2, m2, v2) { if (!(n1 > 1 && n2 > 1) || !isNum(m1) || !isNum(m2) || !isNum(v1) || !isNum(v2)) return null; var se2 = v1 / n1 + v2 / n2; if (!(se2 > 0)) return null; var t = (m1 - m2) / Math.sqrt(se2), df = se2 * se2 / ((v1 / n1) * (v1 / n1) / (n1 - 1) + (v2 / n2) * (v2 / n2) / (n2 - 1)); return ibeta(df / (df + t * t), df / 2, 0.5); }
   function buildHosp(data, P) {
     P = P || {};
     data = B.withHisto(data, P, 'hopital');
@@ -551,9 +556,9 @@
     /* --- Objectifs --- */
     M.h(1, 'Objectifs');
     M.h(2, 'Objectif général');
-    M.p("Evaluer le niveau de satisfaction des usagers de l'HZ de " + c.nm + ' en ' + Y + '.');
+    M.p("Evaluer le niveau de satisfaction des usagers à l'Hôpital de " + c.nm + ' en ' + Y + '.');
     M.h(2, 'Objectifs spécifiques');
-    M.bullets(["Déterminer le niveau de satisfaction des usagers (hospitalisés, ambulatoires et des communautés environnantes) sur les prestations de soins à l'HZ de " + c.nm + ' ;', "Déterminer les domaines d'insatisfaction des usagers à l'HZ de " + c.nm + ' ;', 'Analyser les variations de satisfaction dans le temps ;', 'Identifier quelques facteurs influençant la satisfaction des clients ;', "Proposer des approches d'amélioration de la satisfaction de l'HZ de " + c.nm + '.']);
+    M.bullets(["Déterminer le niveau de satisfaction des usagers en cours de séjour (hospitalisés et ambulatoires), usagers exéatés et usagers professionnels sur les prestations de soins à l'Hôpital de " + c.nm + ' ;', "Déterminer les domaines d'insatisfaction des usagers à l'Hôpital de " + c.nm + ' ;', 'Identifier quelques facteurs influençant la satisfaction des usagers ;', "Proposer des approches d'amélioration de la satisfaction de l'Hôpital de " + c.nm + '.']);
     /* --- Généralités --- */
     M.h(1, 'Généralités');
     M.h(2, 'Concept de satisfaction'); emit(M, c, T.concept);
@@ -572,17 +577,29 @@
     B.extraFigs(M, P, 'cadre');
     M.h(2, "Méthodes d'étude");
     if (P.populationCible) M.p('La population cible de l’enquête est estimée à ' + b(P.populationCible) + ' personnes.');
-    M.h(3, "Type et période d'étude"); M.p(c.sub((T.type || [''])[0]));
-    M.h(3, "Population d'étude"); emit(M, c, T.population);
+    M.h(3, "Type d'étude");
+    M.p("Il s'agit d'une étude transversale descriptive, conduite sur une période définie, " + c.periode + ", visant à recueillir des données auprès des usagers et acteurs du système de soins au moment de leur contact ou de leur séjour à l'Hôpital de Zone de " + c.nm + ". Ce type d'étude permet de dresser un état des lieux des perceptions et niveaux de satisfaction sans établir de lien de causalité, en s'appuyant sur une collecte simultanée des informations à l'aide d'outils structurés.");
+    M.h(3, "Population d'étude");
+    M.p("La population d'étude est constituée de l'ensemble des personnes directement ou indirectement impliquées dans l'expérience de soins au sein de l'HZ " + c.nm + ' durant la période d’enquête. Elle se répartit comme suit :');
+    M.p(b('Cible primaire'));
+    M.bullets(["Les usagers en cours de séjour ayant fréquenté l'Hôpital de Zone de " + c.nm + ' en consultation externe ou en hospitalisation pendant la période ' + c.periode + ' ;', "Les usagers exéatés au moment de l'enquête ;", 'Les usagers professionnels, en tant qu’acteurs clés de la relation de soins.']);
+    M.p(b('Cible secondaire'));
+    M.bullets(["Les parents ou accompagnateurs des usagers ayant consulté l'HZ " + c.nm + ' durant la période d’enquête, notamment pour les patients mineurs, dépendants ou en situation de vulnérabilité.']);
     M.h(3, "Taille de l'échantillon"); emit(M, c, T.taille);
-    M.h(3, "Technique d'échantillonnage et de collecte de données"); emit(M, c, T.technique);
+    M.h(3, "Technique d'échantillonnage et de collecte de données");
+    (function () { var dd = (data.start && data.end) ? Math.round((new Date(data.end) - new Date(data.start)) / 86400000) + 1 : 0; (T.technique || []).forEach(function (x) { var tx = c.sub(x.text || ''); if (dd > 0 && dd <= 15) tx = tx.replace(/\b[a-zéèû]+ \(\d+\) jours/i, nw(dd).replace(/^zéro/, 'zéro') + ' jours'); M.p(tx); }); })();
     M.h(3, "Variables de l'étude");
-    emit(M, c, T.variables);
-    M.p("La satisfaction est évaluée sur les domaines suivants :");
-    HK.forEach(function (k) { if (ci[k]) { M.p(b(HL[k] + ' (' + nw(ci[k].cats.length) + ' domaines)')); M.bullets(ci[k].cats); } });
-    if (T.ponderation) M.p(c.sub(T.ponderation));
+    M.p("La variable dépendante de l'étude était la satisfaction du client. Elle est évaluée sur " + nw((ci.usagers ? ci.usagers.cats.length : 9) + (ci.personnel ? ci.personnel.cats.length : 5)) + ' domaines dont ' + nw(ci.usagers ? ci.usagers.cats.length : 9) + ' chez les usagers et ' + nw(ci.personnel ? ci.personnel.cats.length : 5) + " chez le personnel. Le taux de satisfaction revenait à la moyenne de la satisfaction de chacun des domaines d'évaluations chez les usagers. Il faut ajouter que chaque domaine était satisfait si le taux obtenu était supérieur ou égal à la satisfaction globale.");
+    M.p('Les domaines d’évaluation étaient :');
+    M.bullets(['La satisfaction des clients externes (' + nw(ci.usagers ? ci.usagers.cats.length : 9) + ' domaines) à savoir : l’accueil, l’information sur les soins, la prise en charge, l’assurance de l’intimité, l’efficacité des soins/prestations, le coût des soins, la disponibilité des médicaments, l’environnement et le séjour, la rapidité et l’intensité des prestations', 'La satisfaction du personnel (' + nw(ci.personnel ? ci.personnel.cats.length : 5) + ' domaines) à savoir : les conditions de travail, la motivation au travail, l’information, la compétence professionnelle des collègues et la gestion de la ressource humaine']);
+    M.h(3, "Explication de chaque domaine d'évaluation");
+    function expl(list) { (list || []).forEach(function (d, i) { M.p(b((i + 1) + '. ' + d.t)); String(d.p || '').split(/\n+/).forEach(function (x) { if (/^- /.test(x)) M.bullets([x.replace(/^- /, '')]); else M.p(x); }); }); }
+    M.p(b('Chez les patients')); expl(T.pat);
+    M.p(b('Chez le personnel')); expl(T.per);
     M.h(3, 'Traitement des données'); emit(M, c, T.traitement);
+    if (T.ponderation) M.p(c.sub(T.ponderation));
     M.h(3, 'Analyse de données');
+    M.h(4, 'Évaluation de la satisfaction par domaine'); emit(M, c, T.analyse0);
     M.h(4, 'Evaluation de la satisfaction par groupes cibles'); emit(M, c, T.analyse1);
     M.h(4, 'Evaluation de la satisfaction de tous les usagers.'); emit(M, c, T.analyse2);
     M.h(3, 'Considérations éthiques et déontologique'); emit(M, c, T.ethique);
@@ -590,127 +607,247 @@
     /* --- Résultats --- */
     M.h(1, 'Résultats');
     var nPat = c.n.usagers, nH = u && u.hospitalise ? u.hospitalise.n : 0, nA = u && u.ambulatoire ? u.ambulatoire.n : 0;
-    M.p("Au terme de notre étude, " + b(c.total) + " usagers ont fait l'objet de l'étude dont " + b(nPat) + ' patients' + (split ? ' (' + nH + ' hospitalisés ou accompagnants et ' + nA + ' ambulatoires)' : '') + ', ' + b(c.n.personnel) + ' prestataires des services de santé et ' + b(c.n.communaute) + ' en communauté.');
+    M.p('Au total, ' + b(c.total) + " usagers ont fait l'objet de l'étude dont " + b(nPat) + ' usagers en cours de séjour' + (split ? ' (' + nH + ' hospitalisés ou parents contre ' + nA + ' ambulatoires)' : '') + ', ' + b(c.n.personnel) + ' usagers professionnels et ' + b(c.n.communaute) + ' usagers exéatés. Les résultats de notre étude sont présentés selon le plan suivant :');
+    M.bullets(["Description de l'échantillon", 'Mesure de la satisfaction chez les usagers', 'Autres paramètres']);
     M.h(2, "Description de l'échantillon");
+    function demoRows(d, groups) {
+      var rows = [], bold = [];
+      groups.forEach(function (g) {
+        var o = d[g.key] || {}, cats = g.cats || Object.keys(o).sort(function (x, z) { return o[z] - o[x]; }), tt = sumVals(o);
+        if (!tt) return; bold.push(rows.length); rows.push([g.title, '', '']);
+        cats.forEach(function (k) { rows.push([k, String(cnt(o, k)), f1(B.pctOf(cnt(o, k), tt))]); });
+      });
+      return { rows: rows, bold: bold };
+    }
+    var AGE3 = ['Moins de 25 ans', 'Entre 25 et 50 ans', 'Plus de 50 ans'];
     if (u && u.n) {
       M.h(3, 'Population des patients enquêtés');
       var dA = u.demoAmb || { n: 0 }, dH = u.demoHosp || { n: 0 }, d = u.demo;
       var tS = sumVals(d.sexe), mas = cnt(d.sexe, 'Masculin'), fem = cnt(d.sexe, 'Féminin');
       var ta = d.age || {}, tA = sumVals(ta), a2550 = cnt(ta, 'Entre 25 et 50 ans');
-      var tp = top(d.profession), ti = top(d.instruction);
-      M.p('Le sexe ' + (mas >= fem ? 'masculin' : 'féminin') + ' domine cette population avec ' + b(pc(B.pctOf(Math.max(mas, fem), tS))) + ' contre ' + pc(B.pctOf(Math.min(mas, fem), tS)) + " chez l'autre sexe. " + (tA ? "L'âge moyen est de " + f1(d.ageMoy) + ' ans' + ' et ' + pc(B.pctOf(a2550, tA)) + ' des enquêtés sont âgés de 25 à 50 ans. ' : '') + (tp ? 'La profession la plus représentée est « ' + tp + ' » (' + pc(B.pctOf(d.profession[tp], sumVals(d.profession))) + ').' : '') + (ti ? ' Le niveau d’instruction le plus fréquent est « ' + ti + ' ».' : ''));
-      profilTable(M, c, 'Répartition des patients selon leur profil sociodémographique, ' + HZ + ' en ' + Y, dA, dH, [{ title: 'Sexe', key: 'sexe', cats: ['Féminin', 'Masculin'] }, { title: 'Age', key: 'age', cats: ['Moins de 25 ans', 'Entre 25 et 50 ans', 'Plus de 50 ans'] }, { title: 'Provenance', key: 'provenance' }, { title: 'Profession', key: 'profession' }, { title: "Niveau d'instruction", key: 'instruction' }]);
+      var tp = top(d.profession), tp2 = Object.keys(d.profession || {}).sort(function (x, z) { return d.profession[z] - d.profession[x]; }), ti = top(d.instruction), tv = Object.keys(d.provenance || {}).sort(function (x, z) { return d.provenance[z] - d.provenance[x]; }), tvT = sumVals(d.provenance), tpT = sumVals(d.profession);
+      M.p('La majorité des usagers en cours de séjour enquêtés étaient de sexe ' + (fem >= mas ? 'féminin' : 'masculin') + ', représentant ' + b(pc(B.pctOf(Math.max(mas, fem), tS))) + " de l'échantillon contre " + pc(B.pctOf(Math.min(mas, fem), tS)) + ' pour le sexe ' + (fem >= mas ? 'masculin' : 'féminin') + '. ' + (tA ? 'Près de ' + b(pc(B.pctOf(a2550, tA))) + ' des usagers interrogés étaient âgés de 25 à 50 ans' + (d.ageMoy ? ' (âge moyen : ' + f1(d.ageMoy) + ' ans)' : '') + '. ' : '') + (ti ? "Sur le plan du niveau d'instruction, le groupe le plus représenté était « " + ti + ' » (' + pc(B.pctOf(d.instruction[ti], sumVals(d.instruction))) + ').' : ''));
+      if (tp) M.p("Concernant les activités principales des usagers, « " + tp2[0] + ' » prédominait avec ' + pc(B.pctOf(d.profession[tp2[0]], tpT)) + (tp2[1] ? ', suivi par « ' + tp2[1] + ' » (' + pc(B.pctOf(d.profession[tp2[1]], tpT)) + ')' : '') + (tp2[2] ? ' et « ' + tp2[2] + ' » (' + pc(B.pctOf(d.profession[tp2[2]], tpT)) + ')' : '') + '.');
+      if (tv.length) M.p("Les usagers de l'hôpital provenaient majoritairement des communes de " + B.listFr(tv.slice(0, 3).map(function (x) { return x + ' (' + pc(B.pctOf(d.provenance[x], tvT)) + ')'; })) + '.');
+      profilTable(M, c, 'Répartition des Usagers en cours de séjour selon leur profil sociodémographique, ' + HZ + ' en ' + Y, dA, dH, [{ title: 'Sexe', key: 'sexe', cats: ['Féminin', 'Masculin'] }, { title: 'Age', key: 'age', cats: AGE3 }, { title: 'Provenance', key: 'provenance' }, { title: 'Profession', key: 'profession' }, { title: "Niveau d'instruction", key: 'instruction' }]);
     }
-    HK.slice(1).forEach(function (k) {
-      var t = ci[k]; if (!t || !t.n) return;
-      M.h(3, k === 'personnel' ? 'Population du personnel enquêté' : 'Population des communautés');
-      M.p(k === 'personnel' ? 'Au total, ' + b(t.n) + ' membres du personnel de l’hôpital ont été enquêtés.' : 'Au total, ' + b(t.n) + ' personnes de la communauté environnante ont été enquêtées.');
-      var dm = t.demo || {};
-      if (sumVals(dm.sexe)) simpleTable(M, 'Répartition ' + (k === 'personnel' ? 'du personnel' : 'des communautés') + ' enquêté(e)s selon le sexe, ' + HZ + ' en ' + Y, 'Sexe', dm.sexe);
-      if (sumVals(dm.age)) simpleTable(M, 'Répartition ' + (k === 'personnel' ? 'du personnel' : 'des communautés') + " enquêté(e)s selon la tranche d'âge, " + HZ + ' en ' + Y, "Tranche d'âge", dm.age, ['Moins de 25 ans', 'Entre 25 et 50 ans', 'Plus de 50 ans']);
-      if (sumVals(dm.profession)) simpleTable(M, 'Répartition ' + (k === 'personnel' ? 'du personnel' : 'des communautés') + ' enquêté(e)s selon la profession, ' + HZ + ' en ' + Y, 'Profession', dm.profession);
-    });
-    /* --- Évaluation de la satisfaction --- */
+    var pe = ci.personnel;
+    if (pe && pe.n) {
+      M.h(3, 'Population des personnels enquêtés');
+      var dp = pe.demo || {}, fP = cnt(dp.sexe, 'Féminin'), mP = cnt(dp.sexe, 'Masculin'), tsP = sumVals(dp.sexe), taP = sumVals(dp.age);
+      M.p('Le sexe ' + (fP >= mP ? 'féminin' : 'masculin') + ' dominait la population des personnels enquêtés avec ' + pc(B.pctOf(Math.max(fP, mP), tsP)) + ' contre ' + pc(B.pctOf(Math.min(fP, mP), tsP)) + ' chez le sexe ' + (fP >= mP ? 'masculin' : 'féminin') + '. ' + (taP ? 'Notons que ' + pc(B.pctOf(cnt(dp.age, 'Entre 25 et 50 ans'), taP)) + ' avaient un âge compris entre 25 et 50 ans' + (dp.ageMoy ? ' ; avec une moyenne d’âge de ' + Math.round(dp.ageMoy) + ' ans' : '') + '.' : ''));
+      var rp = demoRows(dp, [{ title: 'Sexe', key: 'sexe', cats: ['Féminin', 'Masculin'] }, { title: 'Age', key: 'age', cats: AGE3 }]);
+      if (rp.rows.length) M.table('Répartition des Personnels selon leur profil sociodémographique, ' + HZ + ' en ' + Y, ['', 'Effectif', 'Proportion (%)'], rp.rows, { boldRows: rp.bold });
+    }
+    var co = ci.communaute;
+    if (co && co.n) {
+      M.h(3, 'Population des communautés');
+      var dc = co.demo || {}, fC = cnt(dc.sexe, 'Féminin'), mC = cnt(dc.sexe, 'Masculin'), tsC = sumVals(dc.sexe), taC = sumVals(dc.age);
+      M.p('Le sexe ' + (fC >= mC ? 'féminin' : 'masculin') + ' dominait la population des communautés enquêtées avec ' + pc(B.pctOf(Math.max(fC, mC), tsC)) + ' contre ' + pc(B.pctOf(Math.min(fC, mC), tsC)) + ' chez le sexe ' + (fC >= mC ? 'masculin' : 'féminin') + (dc.ageMoy ? ' avec un âge moyen de ' + Math.round(dc.ageMoy) + ' ans' : '') + (taC ? ', majoritairement compris entre 25 et 50 ans chez ' + pc(B.pctOf(cnt(dc.age, 'Entre 25 et 50 ans'), taC)) : '') + '.');
+      var rc = demoRows(dc, [{ title: 'Sexe', key: 'sexe', cats: ['Féminin', 'Masculin'] }, { title: 'Age', key: 'age', cats: AGE3 }, { title: 'Profession', key: 'profession' }, { title: "Niveau d'instruction", key: 'instruction' }]);
+      if (rc.rows.length) M.table("Répartition des communautés enquêtées à l'" + HZ + ' selon leur profil sociodémographique en ' + Y, ['', 'n', '%'], rc.rows, { boldRows: rc.bold });
+    }
+    /* --- Évaluation de la satisfaction (ordre du modèle : usagers en cours de séjour, professionnels, exéatés) --- */
     M.h(2, 'Evaluation de la satisfaction des usagers en ' + Y);
-    var sectName = { usagers: 'Mesure de la satisfaction des Patients', personnel: 'Mesure de la satisfaction chez le personnel', communaute: 'Mesure de la satisfaction des communautés' };
-    var globName = { usagers: 'Evaluation globale de la satisfaction des patients', personnel: 'Evaluation globale de la satisfaction des personnels', communaute: "Mesure globale de la satisfaction des communautés environnants l'hôpital" };
-    var CAPW = { usagers: 'des usagers', personnel: 'des personnels', communaute: 'des communautés' };
-    var TGT = { usagers: 'chez les patients', personnel: 'chez le personnel', communaute: 'chez les communautés' };
-    HK.forEach(function (k) {
+    var NA = function (v) { return isNum(v) ? f1(v) : 'NA'; };
+    var CAPW = { usagers: 'des usagers en cours de séjour', personnel: 'des usagers professionnels', communaute: 'des usagers exéatés' };
+    var DT = {
+      usagers: ['Accueil des usagers', "L'information et la communication", 'Prise en charge', "Le respect de l'intimité", 'Efficacité des services', 'Disponibilité des produits', 'Coût des soins', 'Environnement de séjour', 'Rapidité et Intensité des services'],
+      personnel: ['Conditions de travail', 'Motivations au travail', 'Informations et communication', 'Compétences des collègues', "Gestion de l'hôpital"],
+      communaute: ['Accueil', 'Information', 'Prise en charge', 'Intimité', 'Efficacité des services', 'Coût des services', 'Disponibilité des produits', 'Environnement de séjour', 'Intensité des services']
+    };
+    var DCAP = {
+      usagers: ["sur l'accueil", "de l'information reçue", 'de la Prise en charge', "du respect de l'intimité", "de l'efficacité des services reçus", 'de la disponibilité des produits prescrits', 'du coût des soins reçus', "de l'environnement de séjour", 'de la rapidité des services'],
+      personnel: ['des conditions de travail', 'des motivations au travail', "de l'information", 'des compétences de leurs collègues', "de la gestion de l'hôpital"],
+      communaute: ["de l'accueil", "de l'information", 'de la Prise en charge', "du respect de l'intimité", "de l'efficacité des services", 'du coût des services', 'de la disponibilité des produits prescrits par les prestataires', "de l'environnement de séjour", 'de la rapidité des services']
+    };
+    var DART = {
+      usagers: ["l'Accueil", "l'Information", 'la Prise en charge', "le Respect de l'intimité", "l'Efficacité des services", 'la Disponibilité des produits', 'le Coût des soins', "l'Environnement de séjour", "l'Intensité des services"],
+      personnel: ['les Conditions de travail', 'les Motivations au travail', "l'Information", 'la Compétence des collègues', "la Gestion de l'hôpital"],
+      communaute: ["l'Accueil", "l'Information", 'la Prise en charge', "le Respect de l'intimité", "l'Efficacité des services", 'le Coût des prestations', 'la Disponibilité des produits', "l'Environnement de séjour", "l'Intensité des services"]
+    };
+    var DLC = {   /* « pour ce qui concerne … » */
+      personnel: ['les conditions de travail', 'les motivations au travail', 'les informations au sein de l’hôpital', 'les compétences des collègues', 'la gestion de l’hôpital'],
+      communaute: ['l’accueil au sein de l’hôpital', 'l’information au sein de l’hôpital', 'la prise en charge au sein de l’hôpital', 'le respect de l’intimité', 'l’efficacité des services au sein de l’hôpital', 'le coût des services de santé', 'la disponibilité des produits prescrits', 'l’environnement de séjour', 'la rapidité des services']
+    };
+    var WHO = { usagers: 'des usagers en cours de séjour', personnel: 'des usagers professionnels', communaute: 'des usagers exéatés' };
+    function okNames(k) { var t = ci[k]; return t && t.cats && t.cats.length === DT[k].length; }
+    function dtitle(k, i, cn) { return okNames(k) ? DT[k][i] : cn; }
+    function dart(k, i, cn) { return okNames(k) ? DART[k][i] : cn; }
+    function lowItems(items, n, thr) { return items.filter(function (x) { return isNum(x.s) && x.s < thr; }).sort(function (x, z) { return x.s - z.s; }).slice(0, n); }
+    function leadSentence(k, i, cn, sc, h, a, items, sp) {
+      var S = b(pc(sc)), H = pc(h), A = pc(a);
+      if (k === 'usagers' && sp && okNames(k)) {
+        var T2 = [
+          "La satisfaction de l'accueil à l'" + HZ + ' était de ' + S + ' (avec ' + H + ' chez les hospitalisés contre ' + A + ' chez les ambulatoires). Le tableau ci-dessous présente la répartition de cette satisfaction par niveau d’appréciation.',
+          'Parmi les enquêtés, ' + H + ' hospitalisés contre ' + A + ' en ambulatoire étaient satisfaits quant à la communication sur les soins. Ainsi la satisfaction des informations reçues sur les soins reçus était de ' + S + '.',
+          'Quant à la prise en charge, les perceptions sont présentées dans le tableau suivant et le taux de satisfaction de la prise en charge est de ' + S + '.',
+          "L'assurance de l'intimité était satisfaite chez " + S + ' des patients (' + H + ' chez les hospitalisés contre ' + A + ' chez les ambulatoires). Le tableau ci-dessous présente les données.',
+          "De façon générale, l'efficacité des services de santé reçus était satisfaite à " + S + ' pour ' + H + ' chez les hospitalisés contre ' + A + ' chez les ambulatoires. Le tableau ci-dessous présente les données.',
+          'En général, la disponibilité des produits de santé prescrits était de ' + S + ' avec ' + H + ' chez les hospitalisés contre ' + A + ' chez les ambulatoires. Le tableau ci-dessous présente les données.',
+          'La satisfaction globale du coût des soins était de ' + S + ' pour ' + H + ' chez les Hospitalisés contre ' + A + ' chez les ambulatoires. Le tableau suivant présente les données.',
+          "La satisfaction globale de l'environnement de séjour était de " + S + ' pour ' + H + ' chez les Hospitalisés contre ' + A + ' chez les ambulatoires. Le tableau suivant présente les données.',
+          "La satisfaction globale de l'intensité des services était de " + S + ' avec ' + H + ' chez les Hospitalisés contre ' + A + ' chez les ambulatoires. Le tableau suivant présente les données.'
+        ];
+        return T2[i];
+      }
+      if (k === 'usagers') return 'La satisfaction sur « ' + cn + ' » à l’' + HZ + ' était de ' + S + (sp ? ' (' + H + ' chez les hospitalisés contre ' + A + ' chez les ambulatoires)' : '') + '. Le tableau ci-dessous présente les données.';
+      var lc = okNames(k) ? DLC[k][i] : 'le domaine « ' + cn + ' »', low = lowItems(items, k === 'personnel' ? 2 : 1, 70), tail = '';
+      if (items.length > 1 && low.length) tail = k === 'personnel' ? ' Les points les moins bien évalués sont ' + B.listFr(low.map(function (x) { return '« ' + x.t + ' » (' + pc(x.s) + ')'; })) + '.' : ' Le point le moins bien évalué est « ' + low[0].t + ' » (' + pc(low[0].s) + ').';
+      if (k === 'personnel') return 'Pour ce qui concerne ' + lc + ', ' + S + ' des usagers professionnels enquêtés étaient satisfaits.' + tail;
+      return 'Pour ce qui concerne ' + lc + ', les usagers exéatés s’estimaient satisfaits à ' + S + '.' + tail;
+    }
+    function deC(s) { return /^le /.test(s) ? s.replace(/^le /, 'du ') : /^les /.test(s) ? s.replace(/^les /, 'des ') : 'de ' + s; }
+    function globalSentence(k, t, dn) {
+      var nm = dn.map(function (x) { return dart(k, x.i, x.n) + ' (' + pc(x.s) + ')'; }), nmD = nm.length ? [deC(nm[0])].concat(nm.slice(1)) : nm;
+      if (k === 'usagers') return 'Au total ' + nw(t.cats.length) + ' domaines de satisfaction ont été évalués chez les patients. A l’issu de cette évaluation, il se révèle un taux global de satisfaction de ' + b(pc(t.all.o)) + ' chez les usagers en cours de séjour avec ' + nw(dn.length) + ' domaine(s) non satisfait(s)' + (dn.length ? '. Il s’agit ' + B.listFr(nmD) + '.' : '.') + ' Le diagramme ci-dessous présente la répartition de ces différents domaines évalués.';
+      if (k === 'personnel') return 'Au total ' + nw(t.cats.length) + ' domaines de satisfaction ont été évalués chez les personnels. A l’issu de cette évaluation, il se révèle un taux global de satisfaction de ' + b(pc(t.all.o)) + ' avec ' + nw(dn.length) + ' domaine(s) non satisfait(s)' + (dn.length ? '. Il s’agit ' + B.listFr(nmD) + '.' : '.') + ' Le diagramme ci-dessous présente la répartition de ces différents domaines évalués.';
+      return 'Sur ' + nw(t.cats.length) + ' domaines appréciés, ' + nw(dn.length) + ' domaine(s) sont restés non satisfaits pour un taux global de ' + b(pc(t.all.o)) + '.' + (dn.length ? ' Les domaines non satisfaits étaient ' + B.listFr(nm) + '.' : '') + ' Le diagramme ci-dessous fait le point des domaines évalués.';
+    }
+    var secH = { usagers: 'Mesure de la satisfaction des usagers en cours de séjour', personnel: 'Mesure de la satisfaction chez les usagers professionnels', communaute: 'Mesure de la satisfaction des usagers exéatés' };
+    var glH = { usagers: 'Evaluation globale de la satisfaction des usagers en cours de séjour', personnel: 'Evaluation globale de la satisfaction des usagers professionnels', communaute: 'Mesure globale de la satisfaction des usagers exéatés' };
+    var figCap = { usagers: 'Niveau global de satisfaction des usagers en cours de séjour par domaine, ' + HZ + ' en ' + Y + '.', personnel: 'Niveau global de satisfaction des usagers professionnels par domaine, ' + HZ + ' en ' + Y, communaute: 'Présentation des domaines de satisfaction chez les usagers exéatés de l’hôpital de zone de ' + c.nm + ' en ' + Y + '.' };
+    var nonSat = {};
+    ['usagers', 'personnel', 'communaute'].forEach(function (k) {
       var t = ci[k]; if (!t || !t.n) return;
-      M.h(3, sectName[k]);
+      M.h(3, secH[k]);
       var sp = k === 'usagers' && split;
-      t.cats.forEach(function (cn) {
+      t.cats.forEach(function (cn, i) {
         var items = (t.all.items[cn] || []), ih = sp ? (t.hospitalise.items[cn] || []) : [], ia = sp ? (t.ambulatoire.items[cn] || []) : [], sc = t.all.cats[cn];
-        M.h(4, cn);
-        M.p('La satisfaction sur « ' + cn + ' » ' + (k === 'usagers' ? 'à l’' + HZ + ' ' : '') + 'était de ' + b(pc(sc)) + (sp ? ' (' + pc(t.hospitalise.cats[cn]) + ' chez les hospitalisés contre ' + pc(t.ambulatoire.cats[cn]) + ' chez les ambulatoires)' : '') + '. Le tableau ci-dessous présente la répartition de cette satisfaction par niveau d’appréciation.');
-        var ok = items.filter(function (x) { return isNum(x.s); });
-        if (ok.length > 1) { var so = B.sortDesc(ok.map(function (x) { return { name: lab(x.c), score: x.s }; }), 'score'); M.p('Le point le mieux noté est « ' + so[0].name + ' » (' + b(pc(so[0].score)) + ') ; le moins bien noté est « ' + so[so.length - 1].name + ' » (' + b(pc(so[so.length - 1].score)) + ').'); }
-        var na = function (v) { return isNum(v) ? f1(v) : 'NA'; };
-        var rows = items.map(function (it, j) { var line = [lab(it.c)]; if (sp) line.push(na(ih[j] ? ih[j].s : null), na(ia[j] ? ia[j].s : null)); line.push(f1(it.s)); return line; });
-        rows.push([cn].concat(sp ? [na(t.hospitalise.cats[cn]), na(t.ambulatoire.cats[cn])] : [], [f1(sc)]));
-        M.table('Répartition ' + CAPW[k] + ' selon leur satisfaction sur « ' + cn + ' », ' + HZ + ' en ' + Y, [k === 'usagers' ? 'Client' : k === 'personnel' ? 'Personnel' : 'Communauté'].concat(sp ? ['Hospitalisés', 'Ambulatoires'] : [], ['Moyenne']), rows, { lastBold: true, note: sp ? 'NA : Données non prises en compte' : '' });
+        M.p(b(dtitle(k, i, cn)));
+        M.p(leadSentence(k, i, cn, sc, sp ? t.hospitalise.cats[cn] : null, sp ? t.ambulatoire.cats[cn] : null, items, sp));
+        if (items.length > 1) {
+          var rows = items.map(function (it, j) { var line = [it.t || lab(it.c)]; if (sp) line.push(NA(ih[j] ? ih[j].s : null), NA(ia[j] ? ia[j].s : null)); line.push(f1(it.s)); return line; });
+          rows.push([cn].concat(sp ? [NA(t.hospitalise.cats[cn]), NA(t.ambulatoire.cats[cn])] : [], [f1(sc)]));
+          var cap1 = okNames(k) ? DCAP[k][i] : 'sur « ' + cn + ' »';
+          M.table('Répartition ' + WHO[k] + ' selon leur satisfaction ' + cap1 + ', ' + HZ + ' en ' + Y, [k === 'usagers' ? 'Client' : k === 'personnel' ? 'Personnel' : 'Usagers exéatés'].concat(sp ? ['Hospitalisés', 'Ambulatoire'] : [], ['Moyenne']), rows, { lastBold: true, note: sp ? 'NA : Donnée non prise en compte' : '' });
+        }
         if (k === 'usagers' && root.RapportVerb) {
           var dTx = []; Object.keys(t.texts || {}).forEach(function (col) { if (!/^I5$|recommand|am_lior|suggest|propos/i.test(col)) dTx = dTx.concat(t.texts[col] || []); });
           var dTh = root.RapportVerb.inDomain(root.RapportVerb.analyse(dTx, 'neg', { max: 40 }), cn).slice(0, 6);
-          if (dTh.length) { M.p(b('Ce qu’ils n’ont pas aimé vis-à-vis de ' + cn.toLowerCase())); M.table('Motifs d’insatisfaction : ' + cn.toLowerCase() + ', ' + HZ + ' en ' + Y, root.RapportVerb.HEAD, root.RapportVerb.rows(dTh), {}); }
+          if (dTh.length) { M.p(b('Ce qu’ils n’ont pas aimé vis-à-vis de ' + dtitle(k, i, cn).toLowerCase().replace(/^l’|^le |^la /, ''))); M.table('Motifs d’insatisfaction : ' + cn.toLowerCase() + ', ' + HZ + ' en ' + Y, root.RapportVerb.HEAD, root.RapportVerb.rows(dTh), {}); }
+        }
+        if (k === 'usagers' && i === 0 && u.tenues && Object.keys(u.tenues).length) {
+          var svcs = Object.keys(u.tenues), tset = {}; svcs.forEach(function (sv) { Object.keys(u.tenues[sv]).forEach(function (tn) { tset[tn] = (tset[tn] || 0) + u.tenues[sv][tn]; }); });
+          var tn = Object.keys(tset).sort(function (x, z) { return tset[z] - tset[x]; }), ntot = svcs.reduce(function (s, sv) { return s + sumVals(u.tenues[sv]); }, 0);
+          svcs.sort(function (x, z) { return sumVals(u.tenues[z]) - sumVals(u.tenues[x]); });
+          M.p('Une répartition selon la tenue des agents qui auraient irrité les patients par leurs propos ou manières nous permet d’avoir les informations ci-dessous. Seuls ' + ntot + ' patients ont précisé le service et la tenue de l’agent. De son analyse, il ressort que le service le plus concerné est « ' + svcs[0] + ' ».');
+          var tr = svcs.map(function (sv) { return [sv].concat(tn.map(function (x) { return u.tenues[sv][x] ? String(u.tenues[sv][x]) : '-'; }), [String(sumVals(u.tenues[sv]))]); });
+          tr.push(['Total'].concat(tn.map(function (x) { return String(tset[x]); }), [String(ntot)]));
+          M.table('Répartition des usagers en cours de séjour selon les catégories de personnel qui ont irrité par les propos ou manières, ' + HZ + ' en ' + Y, ['Services/Unité'].concat(tn, ['Total']), tr, { lastBold: true });
         }
       });
-      (function () {
-        var tx = t.texts || {}, V = root.RapportVerb, who = { usagers: 'les patients', personnel: 'le personnel', communaute: 'les communautés' }[k];
-        var dislike = [], reco = [];
-        Object.keys(tx).forEach(function (col) {
-          var arr = (tx[col] || []).filter(function (v) { return V ? V.keep(v) : v; });
-          if (/^I5$|recommand|am_lior|suggest|propos/i.test(col)) reco = reco.concat(arr); else dislike = dislike.concat(arr);
-        });
-        if (!V) return;
-        var neg = V.analyse(dislike, 'neg'), sug = V.analyse(reco, 'sug');
-        var tN = k === 'personnel' ? 'Ce qui frustre le personnel' : 'Ce que ' + who + ' n’ont pas aimé', tS = k === 'personnel' ? 'Ce que propose le personnel pour améliorer la satisfaction' : 'Ce que ' + (k === 'usagers' ? 'suggèrent les patients' : 'proposent les communautés') + ' pour améliorer la satisfaction';
-        if (neg.length) {
-          M.h(4, tN);
-          M.p('Les réponses libres (' + neg.total + ' propos exploitables) ont été regroupées par thème. Pour chaque motif sont indiqués l’effectif, un verbatim représentatif et les services concernés.');
-          M.table(tN + ', ' + HZ + ' en ' + Y, V.HEAD, V.rows(neg), {});
-        }
-        if (sug.length) {
-          M.h(4, tS);
-          M.table(tS + ', ' + HZ + ' en ' + Y, ['Thématique prioritaire', 'Effectif', 'Verbatim représentatif', 'Services concernés'], V.rows(sug), {});
-        }
-      })();
-      var sc = t.cats.map(function (n) { return t.all.cats[n]; }), avg = t.all.o, up = [], dn = [];
-      t.cats.forEach(function (n, i) { if (!isNum(sc[i])) return; (sc[i] >= avg ? up : dn).push(n + ' (' + pc(sc[i]) + ')'); });
-      M.h(3, globName[k]);
-      M.p('Au total ' + nw(t.cats.length) + ' domaines de satisfaction ont été évalués ' + TGT[k] + '. A l’issue de cette évaluation, il se révèle un taux global de satisfaction de ' + b(pc(avg)) + ' ' + TGT[k].replace('chez les', 'chez les').replace('chez le ', 'chez le ') + ' enquêté(e)s avec ' + nw(dn.length) + ' domaine(s) non satisfait(s)' + (dn.length ? '. Il s’agit de : ' + dn.join(', ') + '.' : '.'));
-      M.chart('Niveau global de satisfaction ' + CAPW[k] + ' par domaine, ' + HZ + ' en ' + Y, { kind: 'bar', labels: t.cats, values: sc, mean: avg, meanLabel: 'moyenne', name: 'Score (%)' });
+      var dn = [], up = [];
+      t.cats.forEach(function (n, i) { var s = t.all.cats[n]; if (!isNum(s)) return; (s >= t.all.o ? up : dn).push({ n: n, i: i, s: s }); });
+      nonSat[k] = dn;
+      M.h(3, glH[k]);
+      M.p(globalSentence(k, t, dn));
+      M.chart(figCap[k], { kind: 'bar', labels: t.cats.map(function (n, i) { return dtitle(k, i, n); }), values: t.cats.map(function (n) { return t.all.cats[n]; }), mean: t.all.o, meanLabel: 'moyenne', name: 'Score (%)' });
     });
+    /* --- comparaison usagers en cours de séjour / exéatés (test t de Welch par domaine) --- */
+    var U1 = ci.usagers, C1 = ci.communaute;
+    if (U1 && U1.n && C1 && C1.n && okNames('usagers') && okNames('communaute')) {
+      M.h(3, 'Comparaison des domaines évalués entre usagers en cours de séjour et usagers exéatés');
+      var cmpR = U1.cats.map(function (n, i) {
+        var cn = C1.cats[i], su = U1.all.cats[n], sc2 = C1.all.cats[cn], du = (U1.all.dom || {})[n], dc2 = (C1.all.dom || {})[cn];
+        var p = du && dc2 ? welchP(du.n, du.m, du.v, dc2.n, dc2.m, dc2.v) : null;
+        return { i: i, a: DART.usagers[i].replace(/^l'(.)/, function (m0, x) { return "l'" + x.toLowerCase(); }).replace(/^(la|le) (.)/, function (m0, y, x) { return y + ' ' + x.toLowerCase(); }), su: su, sc: sc2, p: p, sig: p !== null ? p < 0.05 : (isNum(su) && isNum(sc2) && Math.abs(su - sc2) >= 5) };
+      }).filter(function (x) { return isNum(x.su) && isNum(x.sc); });
+      var hu = cmpR.filter(function (x) { return x.sig && x.su > x.sc; }), hc = cmpR.filter(function (x) { return x.sig && x.sc > x.su; }), ns = cmpR.filter(function (x) { return !x.sig; });
+      var fm = function (x, pu) { return x.a + ' (' + pc(pu ? x.su : x.sc) + ' contre ' + pc(pu ? x.sc : x.su) + ')'; };
+      M.p('L’analyse des niveaux de satisfaction entre les usagers en cours de séjour et ceux exéatés révèle des variations parfois marquées selon les domaines évalués. ' + (hu.length ? 'Les usagers en cours de séjour se montrent plus satisfaits en matière de ' + B.listFr(hu.map(function (x) { return fm(x, true); })) : '') + (hu.length && hc.length ? ', tandis que les exéatés expriment une meilleure perception de ' : (hc.length ? 'Les exéatés expriment une meilleure perception de ' : '')) + (hc.length ? B.listFr(hc.map(function (x) { return fm(x, false); })) : '') + (hu.length || hc.length ? '. ' : '') + (ns.length ? 'En revanche, les niveaux de satisfaction concernant ' + B.listFr(ns.map(function (x) { return x.a; })) + ' sont proches entre les deux groupes.' : ''));
+      var sg = cmpR.filter(function (x) { return x.sig; }), hasP = cmpR.some(function (x) { return x.p !== null; });
+      var pf = function (p) { return p === null ? '' : (p < 0.001 ? 'p < 0,001' : 'p = ' + f1(Math.round(p * 100) / 100).replace(/^(\d+),0$/, '$1,00').replace(/^(\d),(\d)$/, '$1,$2' + '0')); };
+      M.p('Les tests statistiques (test t de Student pour échantillons indépendants à variances inégales) réalisés sur les ' + nw(cmpR.length) + ' domaines ont révélé ' + (sg.length ? 'une différence significative entre les deux groupes pour ' + nw(sg.length) + ' domaine' + (sg.length > 1 ? 's' : '') + ' (' + B.listFr(sg.map(function (x) { return x.a; })) + ' ; p < 0,05)' : 'aucune différence significative entre les deux groupes') + '. ' + (ns.length ? 'Aucune différence significative n’a été observée pour ' + B.listFr(ns.map(function (x) { return x.a + (x.p !== null ? ' (' + pf(x.p) + ')' : ''); })) + '. ' : '') + (hasP ? '' : '(Test non calculable : effectifs insuffisants ; écart de 5 points retenu comme repère.) ') + 'Les écarts significatifs traduisent des expériences différenciées selon le moment du parcours.');
+      if (root.RapportVerb) {
+        var allTx = []; ['usagers', 'communaute'].forEach(function (kk) { var tx = (ci[kk] && ci[kk].texts) || {}; Object.keys(tx).forEach(function (col) { if (!/^I5$|recommand|am_lior|suggest|propos/i.test(col)) allTx = allTx.concat(tx[col] || []); }); });
+        var thm = root.RapportVerb.analyse(allTx, 'neg', { max: 40 }).filter(function (x) { return x.motif && !/^Autres/.test(x.motif); }).slice(0, 4);
+        if (thm.length) M.p('Par ailleurs, l’analyse qualitative des verbatims confirme que certains domaines méritent une attention particulière, notamment : ' + B.listFr(thm.map(function (x) { return x.motif.toLowerCase(); })) + '. Ces signaux sont opérationnellement pertinents et doivent être pris en compte dans les actions d’amélioration continue.');
+      }
+      M.chart('Comparaison des domaines de satisfaction entre patients actuels et communautés environnants l’hôpital de zone ' + c.nm + ' en ' + Y, { kind: 'cluster', labels: U1.cats.map(function (n, i) { return DT.communaute[i] === 'Intimité' ? "Respect de l'intimité" : DT.communaute[i]; }), series: [{ name: 'Usagers en cours de séjour', values: U1.cats.map(function (n) { return U1.all.cats[n]; }) }, { name: 'Usagers exéatés', values: C1.cats.map(function (n) { return C1.all.cats[n]; }) }], unit: ' %', max: 100 });
+    }
     /* --- global tous usagers --- */
     var cib = HK.filter(function (k) { return ci[k] && ci[k].n; }).map(function (k) { return { k: k, s: ci[k].all.o }; });
-    M.h(3, 'Evaluation globale de la satisfaction des usagers (patients, communautés et personnels) en ' + Y);
-    M.p('Le niveau global de satisfaction des usagers de l’' + HZ + ' en ' + Y + ' est de ' + b(pc(data.combined)) + ' (' + b(B.qual(data.combined)) + '), moyenne des taux de satisfaction des cibles enquêtées : ' + B.listFr(cib.map(function (x) { return HDE[x.k] + ' (' + b(pc(x.s)) + ')'; })) + '.');
-    M.table('Satisfaction globale des usagers selon la cible, ' + HZ + ' en ' + Y, ['Cible', 'Effectif', 'Moyenne (%)'], cib.map(function (x) { return [HL[x.k], String(c.n[x.k]), f1(x.s)]; }).concat([['Satisfaction globale', String(c.total), f1(data.combined)]]), { lastBold: true });
-    M.chart('Satisfaction globale des usagers de l’' + HZ + ' en ' + Y, { kind: 'bar', labels: cib.map(function (x) { return HL[x.k]; }).concat(['Satisfaction globale']), values: cib.map(function (x) { return x.s; }).concat([data.combined]), mean: data.combined, meanLabel: 'satisfaction globale' });
+    var sU = ci.usagers ? ci.usagers.all.o : null, sP = ci.personnel ? ci.personnel.all.o : null, sC = ci.communaute ? ci.communaute.all.o : null, sExt = B.mean([sU, sC]);
+    M.h(3, 'Evaluation globale de la satisfaction des usagers en ' + Y);
+    var seg = [];
+    if (ci.usagers && ci.usagers.n) seg.push(nw(nonSat.usagers.length) + ' domaine(s) non satisfait(s) sur ' + nw(ci.usagers.cats.length) + ' chez les usagers en cours de séjour avec un taux de satisfaction de ' + b(pc(sU)));
+    if (ci.personnel && ci.personnel.n) seg.push(nw(nonSat.personnel.length) + ' domaine(s) sur ' + nw(ci.personnel.cats.length) + ' chez les usagers professionnels avec un taux de ' + b(pc(sP)));
+    if (ci.communaute && ci.communaute.n) seg.push(nw(nonSat.communaute.length) + ' domaine(s) non satisfait(s) sur ' + nw(ci.communaute.cats.length) + ' avec un taux de ' + b(pc(sC)) + ' chez les usagers exéatés');
+    M.p('L’évaluation de la satisfaction des usagers du ' + HZ + ' faite en ' + Y + ' a révélé ' + B.listFr(seg) + '. Le niveau global de satisfaction est de ' + b(pc(data.combined)) + ' (' + b(B.qual(data.combined)) + ')' + (isNum(sExt) && ci.usagers && ci.communaute ? ', tandis que la moyenne de satisfaction chez l’ensemble des patients s’établit à ' + b(pc(sExt)) : '') + '.' + (isNum(sP) && isNum(data.combined) ? ' L’analyse montre que les usagers internes affichent un niveau de satisfaction ' + (sP >= data.combined ? 'supérieur' : 'inférieur') + ' à la moyenne' + (isNum(sExt) ? ', tandis que les usagers externes se situent ' + (sExt >= data.combined ? 'au-dessus' : 'légèrement en dessous') : '') + '.' : ''));
+    var gl = [], gv = [];
+    if (ci.usagers && ci.usagers.n) { gl.push('Usagers en cours de séjour'); gv.push(sU); }
+    if (ci.communaute && ci.communaute.n) { gl.push('Usagers exéatés'); gv.push(sC); }
+    if (ci.personnel && ci.personnel.n) { gl.push('Usagers professionnels'); gv.push(sP); }
+    M.chart('Satisfaction globale des usagers de l’' + HZ + ' en ' + Y + '.', { kind: 'bar', labels: gl, values: gv, mean: data.combined, meanLabel: 'satisfaction globale', name: 'Score (%)' });
     /* --- évolution --- */
     var cols = [];
     (data.manual || []).forEach(function (x) { cols.push({ label: x.label, d: x }); });
     if (cmp && !cmp._fromManual) cols.push({ label: cmp.labels.join(' + '), d: cmp });
     bp.forEach(function (p) { cols.push({ label: p.label, d: p }); });
     var lastLab = bp.length ? bp[bp.length - 1].label : Y;
-    M.h(3, 'Évolution de la satisfaction des usagers du ' + HZ + (cols.length ? ' : progression entre ' + cols[0].label + ' et ' + lastLab : ''));
-    if (!cols.length) M.p('Aucune période de référence n’a été sélectionnée pour ce rapport : sélectionnez une période de comparaison (ex. l’année précédente) ou plusieurs périodes pour obtenir l’évolution de la satisfaction.');
+    M.h(3, 'Comparaison du niveau de satisfaction des usagers' + (cols.length ? ' entre ' + cols[0].label + ' et ' + lastLab : ' dans le temps'));
+    if (!cols.length) M.p('Aucune période de référence n’a été sélectionnée pour ce rapport : sélectionnez une période de comparaison (ex. l’année précédente) ou saisissez les années antérieures pour obtenir l’évolution de la satisfaction.');
     else {
-      var cur = bp.length ? 'Ensemble' : Y, dz = isNum(data.combined) && isNum(cols[0].d.combined) ? data.combined - cols[0].d.combined : null;
-      if (isNum(dz)) M.p('Le niveau global de satisfaction passe de ' + b(pc(cols[0].d.combined)) + ' (' + cols[0].label + ') à ' + b(pc(data.combined)) + ' (' + lastLab + '), soit une ' + (dz >= 0 ? 'progression' : 'baisse') + ' de ' + b(f1(Math.abs(dz)) + ' points') + '.');
-      var heads = cols.map(function (x) { return x.label + ' (%)'; });
-      var rows = HK.filter(function (k) { return ci[k] && ci[k].n; }).map(function (k) { var line = [HL[k]]; cols.forEach(function (x) { line.push(f1(x.d.cibles[k] ? x.d.cibles[k].o : null)); }); line.push(f1(ci[k].all.o)); line.push(delta(ci[k].all.o, cols[0].d.cibles[k] ? cols[0].d.cibles[k].o : null)); return line; });
-      rows.push(['Satisfaction globale'].concat(cols.map(function (x) { return f1(x.d.combined); }), [f1(data.combined), delta(data.combined, cols[0].d.combined)]));
-      M.table('Evolution de la satisfaction par cible, ' + HZ, ['Cible'].concat(heads, [cur + ' (%)', 'Évolution (points)']), rows, { lastBold: true });
-      HK.forEach(function (k) {
-        var t = ci[k]; if (!t || !t.n || !cols[0].d.cibles[k] || !cols[0].d.cibles[k].cats) return;
-        var r2 = t.cats.map(function (n) { var line = [n]; cols.forEach(function (x) { line.push(f1(x.d.cibles[k] && x.d.cibles[k].cats ? x.d.cibles[k].cats[n] : null)); }); line.push(f1(t.all.cats[n])); line.push(delta(t.all.cats[n], cols[0].d.cibles[k].cats[n])); return line; });
-        M.table('Evolution de la satisfaction ' + CAPW[k] + ' par domaine, ' + HZ, ['Domaine'].concat(heads, [cur + ' (%)', 'Évolution (points)']), r2, {});
-      });
-      M.chart('Evolution du niveau de satisfaction global entre ' + cols[0].label + ' et ' + lastLab + ' à l’hôpital de zone de ' + c.nm + '.', { kind: 'cluster', labels: rows.map(function (r) { return r[0]; }), series: cols.map(function (x, ix) { return { name: x.label, values: rows.map(function (r) { var v = parseFloat(String(r[ix + 1]).replace(',', '.')); return isNum(v) ? v : null; }) }; }).concat([{ name: cur, values: rows.map(function (r) { var v = parseFloat(String(r[cols.length + 1]).replace(',', '.')); return isNum(v) ? v : null; }) }]), unit: ' %', max: 100 });
+      var ex = function (d) { var cb = d.cibles || {}; return B.mean([cb.usagers ? cb.usagers.o : null, cb.communaute ? cb.communaute.o : null]); };
+      var inn = function (d) { var cb = d.cibles || {}; return cb.personnel ? cb.personnel.o : null; };
+      var allC = cols.map(function (x) { return { label: x.label, ext: ex(x.d), int: inn(x.d), g: x.d.combined }; }).concat([{ label: bp.length ? 'Ensemble' : Y, ext: sExt, int: sP, g: data.combined }]);
+      var fi = allC[0], la = allC[allC.length - 1], dz = isNum(la.g) && isNum(fi.g) ? la.g - fi.g : null;
+      M.p('Le niveau global de satisfaction passe de ' + b(pc(fi.g)) + ' (' + fi.label + ') à ' + b(pc(la.g)) + ' (' + la.label + '), soit une ' + (isNum(dz) && dz < 0 ? 'baisse' : 'progression') + ' de ' + b(f1(Math.abs(isNum(dz) ? dz : 0)) + ' points') + '. ' + (isNum(la.ext) ? 'La satisfaction des usagers externes est de ' + b(pc(la.ext)) + (isNum(fi.ext) ? ' (contre ' + pc(fi.ext) + ' en ' + fi.label + ')' : '') + ' et celle des usagers internes de ' + b(pc(la.int)) + (isNum(fi.int) ? ' (contre ' + pc(fi.int) + ')' : '') + '.' : ''));
+      var evR = [['Usagers internes (personnel)'].concat(allC.map(function (x) { return f1(x.int); }), [delta(la.int, fi.int)]), ['Usagers externes (patients et exéatés)'].concat(allC.map(function (x) { return f1(x.ext); }), [delta(la.ext, fi.ext)]), ['Score global'].concat(allC.map(function (x) { return f1(x.g); }), [delta(la.g, fi.g)])];
+      M.table('Evolution des niveaux de satisfaction des usagers internes et externes, ' + HZ, ['Indicateur'].concat(allC.map(function (x) { return x.label + ' (%)'; }), ['Évolution (points)']), evR, { lastBold: true });
+      M.chart('Evolution des niveaux de satisfactions des usagers internes et externes entre ' + fi.label + ' et ' + la.label + '.', { kind: 'cluster', labels: allC.map(function (x) { return x.label; }), series: [{ name: 'Usagers internes', values: allC.map(function (x) { return x.int; }) }, { name: 'Usagers externes', values: allC.map(function (x) { return x.ext; }) }, { name: 'Score global', values: allC.map(function (x) { return x.g; }) }], unit: ' %', max: 100 });
     }
+    /* --- verbatims (ce qui n'a pas plu / propositions) --- */
+    (function () {
+      var V = root.RapportVerb; if (!V) return;
+      var NAMES = { usagers: ['Ce que les patients n’ont pas aimé', 'Recommandations pour améliorer les services de l’hôpital'], personnel: ['Ce qui frustre le personnel', 'Ce que propose le personnel pour améliorer la satisfaction des usagers'], communaute: ['Perceptions critiques des usagers exéatés sur la gestion hospitalière', 'Ce que proposent les communautés pour améliorer la satisfaction'] };
+      ['usagers', 'personnel', 'communaute'].forEach(function (k) {
+        var t = ci[k]; if (!t || !t.n) return;
+        var tx = t.texts || {}, dislike = [], reco = [];
+        Object.keys(tx).forEach(function (col) { var arr = (tx[col] || []).filter(function (v) { return V.keep(v); }); if (/^I5$|recommand|am_lior|suggest|propos/i.test(col)) reco = reco.concat(arr); else dislike = dislike.concat(arr); });
+        var neg = V.analyse(dislike, 'neg'), sug = V.analyse(reco, 'sug');
+        if (neg.length) { M.p(b(NAMES[k][0])); M.table(NAMES[k][0] + ', ' + HZ + ' en ' + Y, V.HEAD, V.rows(neg), {}); }
+        if (sug.length) { M.p(b(NAMES[k][1])); M.table(NAMES[k][1] + ', ' + HZ + ' en ' + Y, ['Thématique prioritaire', 'Effectif', 'Verbatim représentatif', 'Services concernés'], V.rows(sug), {}); }
+      });
+    })();
     /* --- autres paramètres --- */
     M.h(2, 'Autres paramètres');
     if (u && u.n && u.autres) {
-      var AA = u.autres, tot = u.n;
+      var AA = u.autres;
       M.h(3, 'Les pratiques parallèles');
-      var prow = ['AA1', 'AA2', 'AA3'].map(function (n) { var o = AA[n] || {}, oui = cnt(o, 'Oui'), tt = sumVals(o); return [lab(n), String(oui), f1(B.pctOf(oui, tt)), String(tt)]; });
-      var just = AA.AA4 || {}, jn = cnt(just, 'Non'), jt = sumVals(just);
-      var any = prow.filter(function (r) { return Number(r[1]) > 0; });
-      M.p('Les pratiques parallèles (propositions de vente de médicaments ou de soins contre de l’argent, prestations hors de l’hôpital, sollicitations de cadeaux) ont été signalées par ' + (any.length ? any.map(function (r) { return b(r[2] + ' %') + ' des répondants (« ' + r[0].replace(/^\d+\.\s*/, '').slice(0, 90) + ' »)'; }).join(' ; ') : 'aucun répondant') + '.' + (jt ? ' Un justificatif n’a pas été délivré après paiement pour ' + b(pc(B.pctOf(jn, jt))) + ' des répondants concernés.' : ''));
-      M.table('Répartition des usagers victimes des pratiques parallèles, ' + HZ + ' en ' + Y, ['Pratique signalée', 'Oui (n)', '%', 'Répondants'], prow.concat(jt ? [[lab('AA4') + ' (non)', String(jn), f1(B.pctOf(jn, jt)), String(jt)]] : []), {});
+      M.p('Pour ce qui concerne les pratiques parallèles de vente illicite de produits, détournement de malades, sollicitation de cadeaux, les résultats sont présentés dans les tableaux ci-dessous.');
+      var PR = [['AA1', 'Patient ayant subi la pratique de vente illicite de médicament', 'Vente illicite de médicament'], ['AA2', 'Détournement des malades', 'Détournement des malades'], ['AA3', 'Sollicitation de cadeaux', 'Sollicitation de cadeaux']], prr = [], prb = [];
+      PR.forEach(function (x) {
+        var o = AA[x[0]] || {}, t0 = sumVals(o); if (!t0) return;
+        prb.push(prr.length); prr.push([x[1], '', '']);
+        ['Non', 'Oui', 'Ne sait pas'].forEach(function (lv) { var n0 = 0; Object.keys(o).forEach(function (kk) { if (kk.toLowerCase() === lv.toLowerCase()) n0 += o[kk]; }); if (n0 || lv !== 'Ne sait pas') prr.push([lv, String(n0), f1(B.pctOf(n0, t0))]); });
+      });
+      var j4 = AA.AA4 || {}, j4t = sumVals(j4);
+      if (j4t) { prb.push(prr.length); prr.push(['Prestation non justifiée', '', '']); prr.push(['Oui', String(cnt(j4, 'Non')), f1(B.pctOf(cnt(j4, 'Non'), j4t))]); prr.push(['Non', String(cnt(j4, 'Oui')), f1(B.pctOf(cnt(j4, 'Oui'), j4t))]); }
+      if (prr.length) M.table('Répartition des usagers victimes des pratiques parallèles, ' + HZ + ' en ' + Y, ['', 'Effectif', 'Proportion (%)'], prr, { boldRows: prb });
+      var PS = u.pratSvc || {}, svSet = {};
+      ['AA1', 'AA2', 'AA3', 'AA4'].forEach(function (kk) { Object.keys(PS[kk] || {}).forEach(function (sv) { svSet[sv] = 1; }); });
+      var svL = Object.keys(svSet);
+      if (svL.length) {
+        var svR = svL.map(function (sv) { var pv = ['AA1', 'AA2', 'AA3', 'AA4'].map(function (kk) { var tt = sumVals(PS[kk] || {}); return tt ? 100 * cnt(PS[kk] || {}, sv) / tt : 0; }); return { sv: sv, pv: pv, tot: pv.reduce(function (a, z) { return a + z; }, 0) }; }).sort(function (x, z) { return z.tot - x.tot; });
+        var rk = 0, prev = null; svR.forEach(function (r, ix) { if (prev === null || r.tot !== prev) rk = ix + 1; r.rk = rk; prev = r.tot; });
+        M.p('La répartition de ces pratiques dans les différents services identifiés permet de confirmer que les services les plus concernés sont : ' + B.listFr(svR.filter(function (r) { return r.rk === 1; }).map(function (r) { return r.sv; })) + '.');
+        M.table('Répartition des Services/Unités selon des pratiques parallèles, ' + HZ + ' en ' + Y, ['Services/Unité', 'Vente illicite de médicament', 'Détournement des malades', 'Sollicitation de cadeaux', 'Prestation non justifiée', 'Rang'], svR.map(function (r) { return [r.sv].concat(r.pv.map(function (x) { return f1(x); }), [String(r.rk)]); }), {});
+      }
       M.h(3, "Adoption de l'hôpital pour les soins");
-      var i1 = AA.I1 || {}, i2 = AA.I2 || {}, r1 = cnt(i1, 'Oui'), r2n = cnt(i2, 'Oui');
-      M.p('Parmi les usagers enquêtés, ' + b(pc(B.pctOf(r1, sumVals(i1)))) + ' reviendraient dans l’hôpital pour un éventuel problème de santé et ' + b(pc(B.pctOf(r2n, sumVals(i2)))) + ' le recommanderaient à d’autres personnes.');
-      M.table("Adoption de l'hôpital par les usagers, " + HZ + ' en ' + Y, ['Question', 'Oui (n)', '%', 'Répondants'], [[lab('I1'), String(r1), f1(B.pctOf(r1, sumVals(i1))), String(sumVals(i1))], [lab('I2'), String(r2n), f1(B.pctOf(r2n, sumVals(i2))), String(sumVals(i2))]], {});
-    }
-    var RS = (u && u.raisons) || (ci.communaute && ci.communaute.raisons) || null;
-    if (RS && sumVals(RS)) {
+      var i1 = AA.I1 || {}, i2 = AA.I2 || {}, t1 = sumVals(i1), t2 = sumVals(i2);
+      var cmR = ci.communaute && ci.communaute.raisons, cmN = ci.communaute ? ci.communaute.n : 0, autre = cmR ? cnt(cmR, 'J\'ai déjà choisi un autre centre') : 0;
+      var ps = pc(B.pctOf(cnt(i1, 'Oui'), t1)), rs2 = pc(B.pctOf(cnt(i2, 'Oui'), t2));
+      M.p('Chez les usagers en séjour, ' + b(ps) + ' déclarent vouloir adopter le centre pour leurs soins, et ' + b(rs2) + ' sont prêts à le recommander à d’autres.' + (cnt(i1, 'Ne sait pas') || cnt(i2, 'Ne sait pas') ? ' Toutefois, les taux d’indécision restent élevés : ' + pc(B.pctOf(cnt(i1, 'Ne sait pas'), t1)) + ' ne savent pas s’ils adopteront le centre, et ' + pc(B.pctOf(cnt(i2, 'Ne sait pas'), t2)) + ' hésitent à le recommander, face aux refus explicites (' + pc(B.pctOf(cnt(i1, 'Non'), t1)) + ' et ' + pc(B.pctOf(cnt(i2, 'Non'), t2)) + ').' : ''));
+      if (cmN) M.p('Chez les usagers exéatés, l’adoption est de ' + b(pc(100 - B.pctOf(autre, cmN))) + ' de réponses positives contre ' + pc(B.pctOf(autre, cmN)) + ' de personnes ayant déjà choisi un autre centre.');
       M.h(3, "Raisons du choix de l'hôpital");
-      var rk = Object.keys(RS).sort(function (x, z) { return RS[z] - RS[x]; }), base = (u && u.n) || 1;
-      M.p('Les raisons les plus citées pour le choix de l’hôpital sont « ' + rk[0] + ' » (' + b(pc(B.pctOf(RS[rk[0]], base))) + ' des répondants)' + (rk[1] ? ', « ' + rk[1] + ' » (' + pc(B.pctOf(RS[rk[1]], base)) + ')' : '') + '.');
-      M.table("Raisons du choix de l'hôpital, " + HZ + ' en ' + Y, ['Raison', 'Effectif', '% des répondants'], rk.map(function (k) { return [k, String(RS[k]), f1(B.pctOf(RS[k], base))]; }), {});
+      var RS = u.raisons || {}, rkU = Object.keys(RS).sort(function (x, z) { return RS[z] - RS[x]; }), nU = u.n || 1, RC2 = cmR || {}, rkC = Object.keys(RC2).sort(function (x, z) { return RC2[z] - RC2[x]; });
+      if (sumVals(RS)) M.p('Chez les usagers en séjour, les raisons les plus citées pour le choix de l’hôpital sont « ' + rkU[0] + ' » (' + b(pc(B.pctOf(RS[rkU[0]], nU))) + ')' + (rkU[1] ? ', « ' + rkU[1] + ' » (' + pc(B.pctOf(RS[rkU[1]], nU)) + ')' : '') + '.' + (sumVals(RC2) ? ' Chez les usagers exéatés, qui s’expriment sur les raisons pour lesquelles ils reviendraient, ce sont « ' + rkC[0] + ' » (' + b(pc(B.pctOf(RC2[rkC[0]], cmN))) + ')' + (rkC[1] ? ' et « ' + rkC[1] + ' » (' + pc(B.pctOf(RC2[rkC[1]], cmN)) + ')' : '') + ' qui dominent.' : ''));
+      var rr = [], rb = [];
+      if (sumVals(RS)) { rb.push(rr.length); rr.push(['Raisons du choix du centre chez les usagers en séjour', '', '']); ['Réputation', 'Proximité', 'Coût / Tarifs pratiqués', 'Recommandation/Relation', 'Cas référé'].forEach(function (kk) { rr.push([kk, String(RS[kk] || 0), f1(B.pctOf(RS[kk] || 0, nU))]); }); }
+      if (sumVals(RC2)) { rb.push(rr.length); rr.push(['Raisons de retour éventuel chez les usagers exéatés (% des usagers exéatés)', '', '']); ['Qualité des prestations', 'Proximité', 'Coût / Tarifs pratiqués', 'Cas référé', 'J\'ai déjà choisi un autre centre'].forEach(function (kk) { rr.push([kk, String(RC2[kk] || 0), f1(B.pctOf(RC2[kk] || 0, cmN))]); }); }
+      if (rr.length) M.table("Répartition des usagers en fonction des raisons du choix ou d'adoption de l'Hôpital", ['', 'Effectif', 'Proportion (%)'], rr, { boldRows: rb });
     }
     /* --- recommandations, conclusion, annexes --- */
     B.extraFigs(M, P, 'resultats');
@@ -724,7 +861,7 @@
     M.p('Critères de validation : domaines de satisfaction et questions de l’enquête.');
     HK.forEach(function (k) {
       var t = ci[k]; if (!t || !t.cats) return;
-      var rows = []; t.cats.forEach(function (cn) { (t.all.items[cn] || []).forEach(function (it, j) { rows.push([j === 0 ? cn : '', lab(it.c)]); }); });
+      var rows = []; t.cats.forEach(function (cn) { (t.all.items[cn] || []).forEach(function (it, j) { rows.push([j === 0 ? cn : '', it.t || lab(it.c)]); }); });
       if (rows.length) M.table('Critères de validation des domaines de satisfaction ' + CAPW[k] + ', ' + HZ + ' en ' + Y, ['Domaine', 'Question'], rows, {});
     });
     var resume = hospResume(c, cib, cmp);
@@ -758,7 +895,7 @@
     out.push('Reconduire l’évaluation régulièrement pour suivre l’évolution de la satisfaction.');
     return out;
   }
-  root.RapportHosp = { build: buildHosp, ctx: ctx, recoList: function (data, P) { return hospRecos(ctx(data, P)); }, HK: HK, HL: HL };
+  root.RapportHosp = { welchP: welchP, build: buildHosp, ctx: ctx, recoList: function (data, P) { return hospRecos(ctx(data, P)); }, HK: HK, HL: HL };
 })(typeof window !== 'undefined' ? window : globalThis);
 /* ===== Graphiques (canvas), aperçu HTML et export Word ===== */
 (function (root) {
@@ -1249,7 +1386,7 @@
         divider(CIBN[k]);
         t.cats.forEach(function (cn, di) {
           var items = t.all.items[cn] || [], ih = sp ? t.hospitalise.items[cn] || [] : [], ia = sp ? t.ambulatoire.items[cn] || [] : [], na = function (v) { return isNum(v) ? f1(v) : 'NA'; };
-          var rows = items.map(function (it, j) { var l = [shortT(labH(it.c), 95)]; if (sp) l.push(na(ih[j] ? ih[j].s : null), na(ia[j] ? ia[j].s : null)); l.push(f1(it.s)); return l; });
+          var rows = items.map(function (it, j) { var l = [shortT(it.t || labH(it.c), 95)]; if (sp) l.push(na(ih[j] ? ih[j].s : null), na(ia[j] ? ia[j].s : null)); l.push(f1(it.s)); return l; });
           rows.push([cn].concat(sp ? [na(t.hospitalise.cats[cn]), na(t.ambulatoire.cats[cn])] : [], [f1(t.all.cats[cn])]));
           var head = [k === 'usagers' ? 'Client' : CIBN[k]].concat(sp ? ['Hospitalisés', 'Ambulatoires'] : [], ['Moyenne']), per = 9, ch = Math.ceil(rows.length / per);
           for (var q = 0; q < ch; q++) {

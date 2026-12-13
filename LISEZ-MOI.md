@@ -1,3 +1,9 @@
+## Rapport hôpital aligné sur le modèle Word « Djidja 2026 » (v93)
+- **Domaines** : usagers en cours de séjour **9**, usagers professionnels (personnel) **5**, usagers exéatés (communauté) **9**, avec les questions et libellés du modèle (tableaux IV à XXV). Le tableau de bord garde sa configuration (`HOSP_CFG`) ; seul le rapport utilise `HOSP_RCFG`.
+- **Calcul** : score d'une question = moyenne des réponses cotées 0–1 ; domaine = moyenne de ses questions (poids égal) ; usagers « Moyenne » = moyenne hospitalisés / ambulatoires (colonne vide = NA) ; cible = moyenne de ses domaines ; global = moyenne des 3 cibles ; domaine non satisfait = inférieur à la moyenne de sa cible.
+- **Structure Word** : ordre usagers → professionnels → exéatés, figures par cible, comparaison usagers/exéatés avec test t de Welch par domaine, évaluation globale, évolution (internes / externes / global), verbatims, pratiques parallèles par service, adoption, raisons du choix et du retour.
+- Mise à jour : `Code.gs` (nouvelle version du déploiement), `rapport.js`, `hz_textes.js`, `sw.js` (cache `sat-v93`).
+
 ## Exports Excel par activité et par cible (v84)
 - Nouvelle page **📥 Exports Excel** (`AdminExport.html`), réservée au compte **administrateur** (lien dans le menu latéral et dans Administration).
 - Pour chaque activité : le nombre d'enregistrements par cible (Usagers, COGECS ou Communauté selon le niveau, et Personnel) avec un bouton **⬇️ Excel** par cible, et **⬇️ Classeur complet** (une feuille « Résumé » puis une feuille par cible).
