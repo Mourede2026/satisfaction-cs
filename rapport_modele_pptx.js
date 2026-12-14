@@ -1,4 +1,4 @@
-/* rapport_modele_pptx.js (v94) — PowerPoint « hôpital » généré À PARTIR DU CANEVAS (modele/modele_hopital.pptx, rapport HZ-Kandi 2026).
+/* rapport_modele_pptx.js (v95) — PowerPoint « hôpital » généré À PARTIR DU CANEVAS (modele/modele_hopital.pptx, rapport HZ-Kandi 2026).
  * On ne reconstruit pas les slides : on ouvre le fichier modèle (zip) et on remplace uniquement les données :
  * textes, cellules des tableaux, valeurs et couleurs des graphiques. Polices, images, positions, encadrés = ceux du canevas.
  * Les slides sans données (ex. pas de personnel, pas de comparaison, pas de verbatims) sont supprimées. */
@@ -87,6 +87,65 @@
     });
     if (dom) { var tcs = kids(domRow, NA, 'tc'); dom.forEach(function (v, j) { if (j === 0 && keepLabels) return; if (tcs[j]) setCell(tcs[j], v); }); }
   }
+
+  /** Ajuste le nombre de colonnes d'un tableau (clone la colonne 1) et répartit la largeur. */
+  function setCols(gf, n, totOver) {
+    var tbl = all(gf, NA, 'tbl')[0], grid = kids(tbl, NA, 'tblGrid')[0], gc = kids(grid, NA, 'gridCol'), tot = totOver || gc.reduce(function (a, g) { return a + Number(g.getAttribute('w')); }, 0);
+    while (gc.length < n) {
+      var cl = gc[1].cloneNode(true); kids(cl, NA, 'extLst').forEach(function (x) { cl.removeChild(x); }); grid.insertBefore(cl, gc[gc.length - 1]); gc = kids(grid, NA, 'gridCol');
+      kids(tbl, NA, 'tr').forEach(function (tr) { var tcs = kids(tr, NA, 'tc'); tr.insertBefore(tcs[1].cloneNode(true), tcs[tcs.length - 1]); });
+    }
+    while (gc.length > n && gc.length > 2) {
+      grid.removeChild(gc[gc.length - 2]); gc = kids(grid, NA, 'gridCol');
+      kids(tbl, NA, 'tr').forEach(function (tr) { var tcs = kids(tr, NA, 'tc'); tr.removeChild(tcs[tcs.length - 2]); });
+    }
+    var first = Math.round(tot * 0.19), last = Math.round(tot * 0.08), mid = Math.floor((tot - first - last) / (n - 2));
+    gc.forEach(function (g, i) { g.setAttribute('w', String(i === 0 ? first : i === n - 1 ? last : mid)); });
+  }
+  var TENUES = [['1', 'Tenue blanche manche courte'], ['2', 'Tenue blanche avec col vert'], ['3', 'Tenue blanche avec manche longue'], ['4', 'Tenue rose'], ['5', 'Tenue bleue'], ['6', 'Tenue verte'], ['couleur_cendre_kaki_chocolat', 'Couleur cendre/kaki/chocolat'], ['7', 'Tenue personnelle']];
+  /* ---------- tableaux croisés (PowerPoint et Word) ---------- */
+  var SERVICES = { '1': 'Urgences et Tri/Urgences', '2': 'Médecine', '3': 'Pédiatrie', '4': 'Maternité', '5': 'Ophtalmologie', '6': 'Nutrition', '7': 'Chirurgie', '8': 'Recouvrement', '9': 'Caisse/Pharmacie', '10': 'Contrôle et Poursuite', '11': 'Réanimation', '12': 'Stomatologie', '13': 'Kinésithérapie', '14': 'ORL', '15': 'Imagerie médicale', '16': 'Laboratoire', 'unit__de_tuberculose': 'Unité de Tuberculose', 'unit__de_dent': 'Unité de dent', 'unit__de_dents': 'Unité de dent', 'n_onatologie': 'Néonatologie', 'alafia': 'Alafia', 'gu_rite': 'Guérite', 'gu_rite_1': 'Guérite' };
+  function total(o) { return Object.keys(o).reduce(function (a, k) { return a + o[k]; }, 0); }
+  function plusGrand(o) { return function (a, b) { return total(o[b]) - total(o[a]) || a.localeCompare(b, 'fr'); }; }
+  /** Tenues en lignes, services en colonnes. Seules les tenues et les services réellement cités apparaissent. */
+  function croiseTenues(tv) {
+    var parSvc = {}, parTenue = {}, norm = {}; TENUES.forEach(function (t) { norm[t[0]] = t[1]; });
+    Object.keys(tv || {}).forEach(function (s0) {
+      var s = SERVICES[s0] || s0;
+      Object.keys(tv[s0]).forEach(function (t0) {
+        var t = norm[t0] || t0, n = tv[s0][t0]; if (!n) return;
+        (parSvc[s] = parSvc[s] || {})[t] = (parSvc[s][t] || 0) + n;
+        (parTenue[t] = parTenue[t] || {})[s] = (parTenue[t][s] || 0) + n;
+      });
+    });
+    var svs = Object.keys(parSvc).sort(plusGrand(parSvc)), tns = Object.keys(parTenue).sort(plusGrand(parTenue)); if (!svs.length) return null;
+    var tot = svs.reduce(function (a, s) { return a + total(parSvc[s]); }, 0);
+    return {
+      services: svs, tenues: tns, n: tot, head: ['Tenue / Service'].concat(svs, ['Total']),
+      rows: tns.map(function (t) { return [t].concat(svs.map(function (s) { return String(parTenue[t][s] || 0); }), [String(total(parTenue[t]))]); }),
+      total: ['Total'].concat(svs.map(function (s) { return String(total(parSvc[s])); }), [String(tot)])
+    };
+  }
+  /** Services en lignes, types de pratiques en colonnes (% en colonne). Lignes et colonnes entièrement nulles retirées.
+   *  Rang 1 = service le plus cité (nombre total de cas, ex æquo au même rang), lignes en ordre croissant de rang. */
+  function croisePratiques(PS) {
+    var NOMS = [['AA1', 'Vente illicite de médicament'], ['AA2', 'Détournement des malades'], ['AA3', 'Sollicitation de cadeaux'], ['AA4', 'Prestation non justifiée']], cas = {}, col = {};
+    NOMS.forEach(function (p) {
+      var o = (PS || {})[p[0]] || {};
+      Object.keys(o).forEach(function (s0) { var s = SERVICES[s0] || s0; if (!o[s0]) return; (cas[s] = cas[s] || {})[p[0]] = (cas[s][p[0]] || 0) + o[s0]; col[p[0]] = (col[p[0]] || 0) + o[s0]; });
+    });
+    var svs = Object.keys(cas).sort(plusGrand(cas)); if (!svs.length) return null;
+    var cols = NOMS.filter(function (p) { return col[p[0]]; }), rang = 0, prec = null;
+    return {
+      head: ['Services/Unité'].concat(cols.map(function (p) { return p[1]; }), ['Rang']),
+      rows: svs.map(function (s, i) {
+        var n = total(cas[s]); if (n !== prec) { rang = i + 1; prec = n; }
+        return [s].concat(cols.map(function (p) { return f1(100 * (cas[s][p[0]] || 0) / col[p[0]]); }), [String(rang)]);
+      }),
+      tetes: svs.filter(function (s) { return total(cas[s]) === total(cas[svs[0]]); })
+    };
+  }
+  root.CroisesHop = { tenues: croiseTenues, pratiques: croisePratiques };
 
   /* ---------- graphiques ---------- */
   function setCache(parent, vals, isStr) {
@@ -209,19 +268,29 @@
         fillTable(shape(d, 2), 2, rows, dom, true);
       });
     });
-    E(24, function (d) {
-      var tv = U && U.tenues, svs = tv ? Object.keys(tv) : [];
-      if (!svs.length) { del[24] = true; return; }
-      function sv(o) { return Object.keys(o || {}).reduce(function (a, k) { return a + o[k]; }, 0); }
-      svs.sort(function (a, b) { return sv(tv[b]) - sv(tv[a]); });
-      var ts = {}; svs.forEach(function (s) { Object.keys(tv[s]).forEach(function (k) { ts[k] = (ts[k] || 0) + tv[s][k]; }); });
-      var tn = Object.keys(ts).sort(function (a, b) { return ts[b] - ts[a]; }).slice(0, 2); while (tn.length < 2) tn.push(''); var tot = svs.reduce(function (a, s) { return a + sv(tv[s]); }, 0);
-      var rows = svs.map(function (s) { return [s].concat(tn.map(function (k) { return k && tv[s][k] ? String(tv[s][k]) : '-'; }), [String(sv(tv[s]))]); });
-      var gf = shape(d, 2), tbl = all(gf, NA, 'tbl')[0], hr = kids(tbl, NA, 'tr')[0], tcs = kids(hr, NA, 'tc');
-      tn.forEach(function (k, j) { setCell(tcs[1 + j], k); });
-      fillTable(gf, 1, rows, ['Total'].concat(tn.map(function (k) { return k ? String(ts[k]) : '-'; }), [String(tot)]), false);
+    /* tableau plein écran (canevas de la slide 24) : titre, largeur, hauteur des lignes et police adaptées au nombre de colonnes et de lignes */
+    function tableauLarge(d, titre, head, rows, dom) {
+      var gf = shape(d, 2), FW = 11643360, FH = 4500000, xf = all(gf, NP, 'xfrm')[0];
+      if (xf) { var of = kids(xf, NA, 'off')[0], ex = kids(xf, NA, 'ext')[0]; if (of) of.setAttribute('x', '274320'); if (ex) ex.setAttribute('cx', String(FW)); }
+      setCols(gf, head.length, FW);
+      var tbl = all(gf, NA, 'tbl')[0], trs = kids(tbl, NA, 'tr');
+      if (!dom) tbl.removeChild(trs[trs.length - 1]);
+      var tcs = kids(trs[0], NA, 'tc'); head.forEach(function (k, j) { setCell(tcs[j], k); });
+      fillTable(gf, 1, rows, dom, false);
+      var lignes = kids(tbl, NA, 'tr'), h = Math.min(457200, Math.floor(FH / lignes.length));
+      var sz = head.length > 12 || lignes.length > 16 ? 1000 : head.length > 9 || lignes.length > 12 ? 1200 : head.length > 6 || lignes.length > 9 ? 1400 : 1800;
+      var szTete = head.length > 12 ? 800 : head.length > 9 ? 1000 : head.length > 6 ? 1200 : 1600;
+      lignes.forEach(function (tr, ri) { tr.setAttribute('h', String(h)); all(tr, NA, 'rPr').concat(all(tr, NA, 'endParaRPr')).forEach(function (x) { x.setAttribute('sz', String(ri === 0 ? szTete : sz)); }); });
+      all(tbl, NA, 'tcPr').forEach(function (p) { p.setAttribute('anchor', 'ctr'); if (head.length > 9) { p.setAttribute('marL', '18000'); p.setAttribute('marR', '18000'); } });
       var el = shape(d, 5); if (el) el.parentNode.removeChild(el);
-    });
+      all(d.documentElement, NP, 'timing').forEach(function (t) { t.parentNode.removeChild(t); });
+      var titreForme = shape(d, 9); if (titreForme) setParas(titreForme, [titre]);
+    }
+    var TT = U && croiseTenues(U.tenues);
+    if (!TT) del[24] = true;
+    else E(24, function (d) { tableauLarge(d, 'Tenue des agents qui parlent mal des patients', TT.head, TT.rows, TT.total); });
+    var TP = U && U.autres && croisePratiques(U.pratSvc);
+    if (TP) E(71, function (d) { tableauLarge(d, 'Pratiques parallèles par service', TP.head, TP.rows, null); });
     /* --- tableaux communautés / personnel --- */
     function simple(t, slides, id) {
       slides.forEach(function (x, i) {
@@ -253,14 +322,20 @@
     if (U && U.autres) {
       var AA = U.autres, nU = U.n || 1, q = function (o, v) { var s = 0; Object.keys(o || {}).forEach(function (k) { if (k.toLowerCase() === v) s += o[k]; }); return s; };
       var yes = [q(AA.AA1, 'oui'), q(AA.AA2, 'oui'), q(AA.AA3, 'oui'), q(AA.AA4, 'non')], dk = [q(AA.AA1, 'ne sait pas'), q(AA.AA2, 'ne sait pas'), q(AA.AA3, 'ne sait pas'), 0];
-      chartJobs.push({ n: 37, spec: [{ series: [null, yes.map(function (x) { return 100 * x / nU; })] }, { series: [null, dk.map(function (x) { return 100 * x / nU; })] }] });
+      chartJobs.push({ n: 37, spec: [{ series: [null, yes.map(function (x) { return 100 * x / nU; })] }] });
       E(37, function (d) {
+        /* le second graphique (« ne sait pas », sans titre) est retiré : ce nombre reste dit dans le texte */
+        var g1 = shape(d, 5), g2 = shape(d, 9), trait = shape(d, 3), retrait = Promise.resolve();
+        if (trait) trait.parentNode.removeChild(trait);
+        if (g2) { var rid = all(g2, NC, 'chart')[0].getAttributeNS(NR, 'id'); g2.parentNode.removeChild(g2); retrait = retirerGraphique(pkg, 37, rid); }
+        if (g1) { var xf = all(g1, NP, 'xfrm')[0]; kids(xf, NA, 'off')[0].setAttribute('x', '1615440'); kids(xf, NA, 'ext')[0].setAttribute('cx', '9685834'); }
         var NMS = ['vente illicite de médicaments', 'détournement de malades', 'sollicitation de cadeaux', 'prestation non justifiée'], pr = [];
         yes.forEach(function (x, i) { if (x) pr.push(x + ' ' + NMS[i]); });
         var tot = yes.reduce(function (a, b) { return a + b; }, 0), nsp = dk.reduce(function (a, b) { return a + b; }, 0), txt;
         if (!tot && !nsp) txt = 'Aucun patient n’a déclaré avoir été victime de pratique parallèle (vente illicite de médicaments, détournement de malades, sollicitation de cadeaux ou prestation non justifiée).';
         else txt = (tot ? 'Seuls ' + tot + ' patients (' + pct(100 * tot / nU) + ') ont déclaré avoir été victimes de pratiques parallèles : ' + pr.join(', ') + '.' : 'Aucun patient n’a déclaré avoir été victime de pratique parallèle.') + (nsp ? ' ' + nsp + ' autres ne savaient pas.' : '');
         var s = shape(d, 10); if (s) setParas(s, [txt]);
+        return retrait;
       });
     } else drop(36, 37);
     /* --- comparaison --- */
@@ -310,10 +385,12 @@
     /* --- exécution --- */
     var keys = {}; edits.forEach(function (e) { keys[e.n] = 1; });
     var tasks = [];
-    edits.forEach(function (e) { if (del[e.n]) return; tasks.push(S(e.n).then(function (d) { return Promise.resolve(e.fn(d, e.n)).then(function () { pkg.touch(slidePath(e.n)); }); })); });
-    return Promise.all(tasks).then(function () {
+    return (TP && !del[71] ? dupliquerDiapo(pkg, 24, 71, 37) : Promise.resolve()).then(function () {
+      edits.forEach(function (e) { if (del[e.n]) return; tasks.push(S(e.n).then(function (d) { return Promise.resolve(e.fn(d, e.n)).then(function () { pkg.touch(slidePath(e.n)); }); })); });
+      return Promise.all(tasks);
+    }).then(function () {
       /* remplacements globaux (nom de l'hôpital, année) */
-      var rest = []; for (var n = 1; n <= 70; n++) (function (n) { if (del[n]) return; rest.push(S(n).then(function (d) { if (!d) return; replaceDoc(d, 'KANDI', NAME); replaceDoc(d, 'Kandi', nm); if (Y !== '2026') replaceDoc(d, /2026/, Y); pkg.touch(slidePath(n)); })); })(n);
+      var rest = []; for (var n = 1; n <= 71; n++) (function (n) { if (del[n]) return; rest.push(S(n).then(function (d) { if (!d) return; replaceDoc(d, 'KANDI', NAME); replaceDoc(d, 'Kandi', nm); if (Y !== '2026') replaceDoc(d, /2026/, Y); pkg.touch(slidePath(n)); })); })(n);
       return Promise.all(rest);
     }).then(function () {
       var cj = chartJobs.filter(function (j) { return !del[j.n]; });
@@ -323,6 +400,7 @@
       var ps = []; zip.forEach(function (p) { if (/^ppt\/charts\/_rels\/chart\d+\.xml\.rels$/.test(p)) ps.push(p); });
       return Promise.all(ps.map(function (p) { return pkg.load(p).then(function (rd) { all(rd.documentElement, NREL, 'Relationship').forEach(function (r) { if (r.getAttribute('TargetMode') === 'External') r.parentNode.removeChild(r); }); pkg.touch(p); }); }));
     }).then(function () { return removeSlides(pkg, zip, Object.keys(del).map(Number)); })
+      .then(function () { return retirerImagesOrphelines(zip, pkg); })
       .then(function () { return renumber(pkg); })
       .then(function () { pkg.flush(); return zip.generateAsync({ type: opt.out || 'blob', mimeType: 'application/vnd.openxmlformats-officedocument.presentationml.presentation', compression: 'DEFLATE' }); });
   }
@@ -336,6 +414,36 @@
       return pkg.load('[Content_Types].xml').then(function (ct) {
         var ex = ext === 'png' ? 'png' : 'jpg', has = all(ct.documentElement, NCT, 'Default').some(function (x) { return x.getAttribute('Extension') === ex; });
         if (!has) { var df = mk(ct, NCT, 'Default'); df.setAttribute('Extension', ex); df.setAttribute('ContentType', ex === 'png' ? 'image/png' : 'image/jpeg'); ct.documentElement.insertBefore(df, ct.documentElement.firstChild); }
+        pkg.touch('[Content_Types].xml');
+      });
+    });
+  }
+
+  /** Crée la slide `neuf` à partir du canevas d'origine de la slide `src` et l'insère après la slide `apres`. */
+  function dupliquerDiapo(pkg, src, neuf, apres) {
+    return Promise.all([pkg.text(slidePath(src)), pkg.text(relsPath(slidePath(src))), pkg.load('ppt/presentation.xml'), pkg.load('ppt/_rels/presentation.xml.rels'), pkg.load('[Content_Types].xml')]).then(function (a) {
+      var pres = a[2], rels = a[3], ct = a[4], rid = 'rIdPP' + neuf;
+      pkg.zip.file(slidePath(neuf), a[0]); pkg.zip.file(relsPath(slidePath(neuf)), a[1]);
+      var rel = mk(rels, NREL, 'Relationship'); rel.setAttribute('Id', rid); rel.setAttribute('Type', NR + '/slide'); rel.setAttribute('Target', 'slides/slide' + neuf + '.xml'); rels.documentElement.appendChild(rel);
+      var ov = mk(ct, NCT, 'Override'); ov.setAttribute('PartName', '/' + slidePath(neuf)); ov.setAttribute('ContentType', 'application/vnd.openxmlformats-officedocument.presentationml.slide+xml'); ct.documentElement.appendChild(ov);
+      var ridApres = all(rels.documentElement, NREL, 'Relationship').filter(function (r) { return r.getAttribute('Target') === 'slides/slide' + apres + '.xml'; })[0].getAttribute('Id');
+      var ids = all(pres.documentElement, NP, 'sldId'), ref = ids.filter(function (s) { return s.getAttributeNS(NR, 'id') === ridApres; })[0];
+      var id = Math.max.apply(null, ids.map(function (s) { return Number(s.getAttribute('id')); })) + 1;
+      var el = mk(pres, NP, 'p:sldId'); el.setAttribute('id', String(id)); el.setAttributeNS(NR, 'r:id', rid); ref.parentNode.insertBefore(el, ref.nextSibling);
+      pkg.touch('ppt/presentation.xml'); pkg.touch('ppt/_rels/presentation.xml.rels'); pkg.touch('[Content_Types].xml');
+    });
+  }
+
+  /** Retire un graphique d'une slide (relation, fichier, déclaration). */
+  function retirerGraphique(pkg, n, rid) {
+    return Promise.all([pkg.load(relsPath(slidePath(n))), pkg.load('[Content_Types].xml')]).then(function (a) {
+      var rel = all(a[0].documentElement, NREL, 'Relationship').filter(function (r) { return r.getAttribute('Id') === rid; })[0]; if (!rel) return;
+      var cp = resolve(slidePath(n), rel.getAttribute('Target')); rel.parentNode.removeChild(rel); pkg.touch(relsPath(slidePath(n)));
+      return pkg.load(relsPath(cp)).then(function (cr) {
+        var parts = [cp, relsPath(cp)];
+        if (cr) all(cr.documentElement, NREL, 'Relationship').forEach(function (r) { if (r.getAttribute('TargetMode') !== 'External') parts.push(resolve(cp, r.getAttribute('Target'))); });
+        parts.forEach(function (p) { pkg.zip.remove(p); delete pkg.docs[p]; delete pkg.dirty[p]; });
+        all(a[1].documentElement, NCT, 'Override').forEach(function (o) { if (parts.indexOf(o.getAttribute('PartName').replace(/^\//, '')) >= 0) o.parentNode.removeChild(o); });
         pkg.touch('[Content_Types].xml');
       });
     });
@@ -361,6 +469,16 @@
         });
       });
       return Promise.all(jobs).then(function () { pkg.touch('ppt/presentation.xml'); pkg.touch('ppt/_rels/presentation.xml.rels'); pkg.touch('[Content_Types].xml'); });
+    });
+  }
+  /** Retire les images qui ne sont plus utilisées par aucune slide conservée. */
+  function retirerImagesOrphelines(zip, pkg) {
+    pkg.flush();
+    var rels = [], utiles = {};
+    zip.forEach(function (p) { if (/\.rels$/.test(p)) rels.push(p); });
+    return Promise.all(rels.map(function (p) { return zip.file(p).async('string').then(function (t) { (t.match(/Target="[^"]*media\/[^"]+"/g) || []).forEach(function (m) { utiles[m.slice(0, -1).split('/').pop()] = true; }); }); })).then(function () {
+      var orphelines = []; zip.forEach(function (p, f) { if (!f.dir && p.indexOf('ppt/media/') === 0 && !utiles[p.split('/').pop()]) orphelines.push(p); });
+      orphelines.forEach(function (p) { zip.remove(p); });
     });
   }
   /** Met à jour les numéros de page (champs) selon l'ordre final. */

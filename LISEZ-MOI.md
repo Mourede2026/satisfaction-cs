@@ -1,3 +1,9 @@
+## Tenues et pratiques parallèles (v95)
+- **Tenue des agents** : tenues en lignes, services en colonnes, total par ligne et par colonne. Seuls les tenues et services réellement cités apparaissent (tous les services, pas seulement ceux de l'exemple).
+- **Pratiques parallèles** : un seul graphique (le second, « ne sait pas », est retiré), puis une nouvelle slide avec le tableau croisé services × types de pratiques (% en colonne) et le rang de chaque service (1 = le plus de cas), en ordre croissant. Lignes et colonnes entièrement à 0 retirées.
+- Mêmes tableaux dans le rapport Word.
+- Mise à jour sur GitHub : `rapport_modele_pptx.js`, `rapport.js`, `sw.js` (cache `sat-v95`). Rien à changer dans `Code.gs`.
+
 ## PowerPoint hôpital généré à partir du canevas Kandi 2026 (v94)
 - Le PowerPoint hôpital n'est plus reconstruit : l'application ouvre le canevas `modele/modele_hopital.pptx` (rapport HZ-Kandi 2026) et ne remplace que les **données** — textes, chiffres des tableaux, valeurs et couleurs des graphiques (rouge = domaine non satisfait, vert = satisfait, ligne = moyenne). Polices, images, encadrés, positions : ceux du canevas.
 - Les slides sans données sont supprimées (pas de personnel, pas de comparaison, pas de verbatims, pas de tenue d'agents…).

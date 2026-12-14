@@ -727,14 +727,10 @@
           var dTh = root.RapportVerb.inDomain(root.RapportVerb.analyse(dTx, 'neg', { max: 40 }), cn).slice(0, 6);
           if (dTh.length) { M.p(b('Ce qu’ils n’ont pas aimé vis-à-vis de ' + dtitle(k, i, cn).toLowerCase().replace(/^l’|^le |^la /, ''))); M.table('Motifs d’insatisfaction : ' + cn.toLowerCase() + ', ' + HZ + ' en ' + Y, root.RapportVerb.HEAD, root.RapportVerb.rows(dTh), {}); }
         }
-        if (k === 'usagers' && i === 0 && u.tenues && Object.keys(u.tenues).length) {
-          var svcs = Object.keys(u.tenues), tset = {}; svcs.forEach(function (sv) { Object.keys(u.tenues[sv]).forEach(function (tn) { tset[tn] = (tset[tn] || 0) + u.tenues[sv][tn]; }); });
-          var tn = Object.keys(tset).sort(function (x, z) { return tset[z] - tset[x]; }), ntot = svcs.reduce(function (s, sv) { return s + sumVals(u.tenues[sv]); }, 0);
-          svcs.sort(function (x, z) { return sumVals(u.tenues[z]) - sumVals(u.tenues[x]); });
-          M.p('Une répartition selon la tenue des agents qui auraient irrité les patients par leurs propos ou manières nous permet d’avoir les informations ci-dessous. Seuls ' + ntot + ' patients ont précisé le service et la tenue de l’agent. De son analyse, il ressort que le service le plus concerné est « ' + svcs[0] + ' ».');
-          var tr = svcs.map(function (sv) { return [sv].concat(tn.map(function (x) { return u.tenues[sv][x] ? String(u.tenues[sv][x]) : '-'; }), [String(sumVals(u.tenues[sv]))]); });
-          tr.push(['Total'].concat(tn.map(function (x) { return String(tset[x]); }), [String(ntot)]));
-          M.table('Répartition des usagers en cours de séjour selon les catégories de personnel qui ont irrité par les propos ou manières, ' + HZ + ' en ' + Y, ['Services/Unité'].concat(tn, ['Total']), tr, { lastBold: true });
+        var TT = k === 'usagers' && i === 0 && root.CroisesHop && root.CroisesHop.tenues(u.tenues);
+        if (TT) {
+          M.p('Une répartition selon la tenue des agents qui auraient irrité les patients par leurs propos ou manières et selon leur service nous permet d’avoir les informations ci-dessous. Au total, ' + TT.n + ' tenues ont été citées. Le service le plus concerné est « ' + TT.services[0] + ' ».');
+          M.table('Répartition des tenues des agents qui ont irrité par les propos ou manières selon le service, ' + HZ + ' en ' + Y, TT.head, TT.rows.concat([TT.total]), { lastBold: true });
         }
       });
       var dn = [], up = [];
@@ -826,14 +822,10 @@
       var j4 = AA.AA4 || {}, j4t = sumVals(j4);
       if (j4t) { prb.push(prr.length); prr.push(['Prestation non justifiée', '', '']); prr.push(['Oui', String(cnt(j4, 'Non')), f1(B.pctOf(cnt(j4, 'Non'), j4t))]); prr.push(['Non', String(cnt(j4, 'Oui')), f1(B.pctOf(cnt(j4, 'Oui'), j4t))]); }
       if (prr.length) M.table('Répartition des usagers victimes des pratiques parallèles, ' + HZ + ' en ' + Y, ['', 'Effectif', 'Proportion (%)'], prr, { boldRows: prb });
-      var PS = u.pratSvc || {}, svSet = {};
-      ['AA1', 'AA2', 'AA3', 'AA4'].forEach(function (kk) { Object.keys(PS[kk] || {}).forEach(function (sv) { svSet[sv] = 1; }); });
-      var svL = Object.keys(svSet);
-      if (svL.length) {
-        var svR = svL.map(function (sv) { var pv = ['AA1', 'AA2', 'AA3', 'AA4'].map(function (kk) { var tt = sumVals(PS[kk] || {}); return tt ? 100 * cnt(PS[kk] || {}, sv) / tt : 0; }); return { sv: sv, pv: pv, tot: pv.reduce(function (a, z) { return a + z; }, 0) }; }).sort(function (x, z) { return z.tot - x.tot; });
-        var rk = 0, prev = null; svR.forEach(function (r, ix) { if (prev === null || r.tot !== prev) rk = ix + 1; r.rk = rk; prev = r.tot; });
-        M.p('La répartition de ces pratiques dans les différents services identifiés permet de confirmer que les services les plus concernés sont : ' + B.listFr(svR.filter(function (r) { return r.rk === 1; }).map(function (r) { return r.sv; })) + '.');
-        M.table('Répartition des Services/Unités selon des pratiques parallèles, ' + HZ + ' en ' + Y, ['Services/Unité', 'Vente illicite de médicament', 'Détournement des malades', 'Sollicitation de cadeaux', 'Prestation non justifiée', 'Rang'], svR.map(function (r) { return [r.sv].concat(r.pv.map(function (x) { return f1(x); }), [String(r.rk)]); }), {});
+      var TP = root.CroisesHop && root.CroisesHop.pratiques(u.pratSvc);
+      if (TP) {
+        M.p('La répartition de ces pratiques dans les différents services identifiés permet de confirmer que les services les plus concernés sont : ' + B.listFr(TP.tetes) + '.');
+        M.table('Répartition des Services/Unités selon des pratiques parallèles, ' + HZ + ' en ' + Y, TP.head, TP.rows, {});
       }
       M.h(3, "Adoption de l'hôpital pour les soins");
       var i1 = AA.I1 || {}, i2 = AA.I2 || {}, t1 = sumVals(i1), t2 = sumVals(i2);
@@ -1409,12 +1401,8 @@
             part.forEach(function (r, i) { var last = q === ch - 1 && i === part.length - 1; data2.push(r.map(function (x, j) { return { text: String(x), options: { bold: last, align: j ? 'center' : 'left', valign: 'middle', fill: { color: last ? 'D9E2F3' : 'FFFFFF' } } }; })); });
             s.addTable(data2, { x: 0.6, y: 1.95, w: colW.reduce(function (a, z) { return a + z; }, 0), colW: colW, fontFace: AR, fontSize: 11, border: { type: 'solid', pt: 0.75, color: '000000' }, rowH: 0.4, autoPage: false });
           }
-          if (k === 'usagers' && di === 0 && t.tenues && Object.keys(t.tenues).length) {
-            var tv = t.tenues, svs = Object.keys(tv).sort(function (x, z) { return sumV(tv[z]) - sumV(tv[x]); }), ts = {}; svs.forEach(function (sv) { Object.keys(tv[sv]).forEach(function (n2) { ts[n2] = (ts[n2] || 0) + tv[sv][n2]; }); });
-            var tn = Object.keys(ts).sort(function (x, z) { return ts[z] - ts[x]; }), trw = svs.map(function (sv) { return [sv].concat(tn.map(function (x) { return tv[sv][x] ? String(tv[sv][x]) : '-'; }), [String(sumV(tv[sv]))]); });
-            trw.push(['Total'].concat(tn.map(function (x) { return String(ts[x]); }), [String(svs.reduce(function (a, sv) { return a + sumV(tv[sv]); }, 0))]));
-            tableSlide('Tenue des agents qui parlent mal des patients', ['Services/Unité'].concat(tn, ['Total']), trw, true);
-          }
+          var TT = k === 'usagers' && di === 0 && root.CroisesHop && root.CroisesHop.tenues(t.tenues);
+          if (TT) tableSlide('Tenue des agents qui parlent mal des patients', TT.head, TT.rows.concat([TT.total]), true);
         });
         divider('Evaluation de la satisfaction globale ' + ({ usagers: 'des patients', personnel: 'des personnels', communaute: 'des communautés' })[k]);
         var sc = t.cats.map(function (n) { return t.all.cats[n]; });
@@ -1428,6 +1416,8 @@
           var prr = [['Vente illicite de médicament', String(vi), f1(B.pctOf(vi, nU))], ['Détournement des malades', String(dt), f1(B.pctOf(dt, nU))], ['Sollicitation de cadeaux', String(sc2), f1(B.pctOf(sc2, nU))], ['Prestation non justifiée', String(nj), f1(B.pctOf(nj, nU))]];
           var pd = [['Pratique signalée', 'Oui (n)', '%'].map(function (h) { return { text: h, options: { bold: true, fill: { color: '2E75B6' }, align: 'center' } }; })]; prr.forEach(function (x) { pd.push(x.map(function (v, j2) { return { text: v, options: { align: j2 ? 'center' : 'left' } }; })); });
           ps2.addTable(pd, { x: 1.6, y: 4.0, w: W - 3.2, colW: [(W - 3.2) - 4.4, 2.2, 2.2], fontFace: AR, fontSize: 14, border: { type: 'solid', pt: 0.75, color: '000000' }, rowH: 0.4 });
+          var TP = root.CroisesHop && root.CroisesHop.pratiques(ci.usagers.pratSvc);
+          if (TP) tableSlide('Pratiques parallèles par service', TP.head, TP.rows);
         }
       }
       domSlides('usagers'); domSlides('communaute'); domSlides('personnel');
