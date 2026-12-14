@@ -3166,6 +3166,9 @@ function repSummarizeHosp_(key, rows, f) {
     out.pratSvc = { AA1: svc(sel.filter(function (r) { return strip_(r.oth.AA1) === 'oui'; }), 'D1_Precise'), AA2: svc(sel.filter(function (r) { return strip_(r.oth.AA2) === 'oui'; }), 'D2_Precise'), AA3: svc(sel.filter(function (r) { return strip_(r.oth.AA3) === 'oui'; }), 'D3_Precise'), AA4: svc(sel.filter(function (r) { return strip_(r.oth.AA4) === 'non'; }), 'D4_Precise') };
     var tn = {}; sel.forEach(function (r) { var sv = String(r.oth.D2_Precise_001 || '').trim(), tt = String(r.oth.couleur_tenue || '').trim(); if (!sv || !tt) return; tt.split(/\s*,\s*/).forEach(function (t) { if (!t) return; tn[sv] = tn[sv] || {}; tn[sv][t] = (tn[sv][t] || 0) + 1; }); });
     out.tenues = tn;
+    // patients comptés une seule fois, même victimes de plusieurs pratiques
+    var vict = function (r) { return ['AA1', 'AA2', 'AA3'].some(function (n) { return strip_(r.oth[n]) === 'oui'; }) || strip_(r.oth.AA4) === 'non'; };
+    out.pratNb = { victimes: sel.filter(vict).length, nsp: sel.filter(function (r) { return ['AA1', 'AA2', 'AA3'].some(function (n) { return strip_(r.oth[n]) === 'ne sait pas'; }); }).length };
   }
   var tx = {}; sel.forEach(function (r) { r.tx.forEach(function (x) { (tx[x[0]] = tx[x[0]] || []).push(x[1].slice(0, 200)); }); });
   Object.keys(tx).forEach(function (k) { tx[k] = tx[k].slice(0, 400); });

@@ -1,3 +1,8 @@
+## Slide des pratiques parallèles : commentaire concordant avec le graphique (v96)
+- Graphique en %, commentaire avec effectif et % pour chacune des 4 pratiques, à partir des mêmes données.
+- Le total des victimes compte chaque patient une seule fois (nouveau champ `pratNb` dans `Code.gs`).
+- Mise à jour : **`Code.gs` (Apps Script : Gérer les déploiements → Modifier → Nouvelle version)**, puis sur GitHub `rapport_modele_pptx.js` et `sw.js` (cache `sat-v96`).
+
 ## Tenues et pratiques parallèles (v95)
 - **Tenue des agents** : tenues en lignes, services en colonnes, total par ligne et par colonne. Seuls les tenues et services réellement cités apparaissent (tous les services, pas seulement ceux de l'exemple).
 - **Pratiques parallèles** : un seul graphique (le second, « ne sait pas », est retiré), puis une nouvelle slide avec le tableau croisé services × types de pratiques (% en colonne) et le rang de chaque service (1 = le plus de cas), en ordre croissant. Lignes et colonnes entièrement à 0 retirées.

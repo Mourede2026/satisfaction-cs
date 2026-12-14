@@ -1,4 +1,4 @@
-/* rapport_modele_pptx.js (v95) — PowerPoint « hôpital » généré À PARTIR DU CANEVAS (modele/modele_hopital.pptx, rapport HZ-Kandi 2026).
+/* rapport_modele_pptx.js (v96) — PowerPoint « hôpital » généré À PARTIR DU CANEVAS (modele/modele_hopital.pptx, rapport HZ-Kandi 2026).
  * On ne reconstruit pas les slides : on ouvre le fichier modèle (zip) et on remplace uniquement les données :
  * textes, cellules des tableaux, valeurs et couleurs des graphiques. Polices, images, positions, encadrés = ceux du canevas.
  * Les slides sans données (ex. pas de personnel, pas de comparaison, pas de verbatims) sont supprimées. */
@@ -173,6 +173,11 @@
         var d = doc.importNode(parse(xml).documentElement, true); s0.insertBefore(d, ref);
       });
     }
+    if (spec.fmt) all(doc.documentElement, NC, 'dLbls').forEach(function (l) {
+      var n = kids(l, NC, 'numFmt')[0];
+      if (!n) { n = mk(doc, NC, 'c:numFmt'); var ref = null; ['spPr', 'txPr', 'dLblPos', 'showLegendKey', 'showVal'].some(function (k) { ref = kids(l, NC, k)[0] || null; return !!ref; }); l.insertBefore(n, ref); }
+      n.setAttribute('formatCode', spec.fmt); n.setAttribute('sourceLinked', '0');
+    });
     all(doc.documentElement, NC, 'externalData').forEach(function (n) { n.parentNode.removeChild(n); });
   }
 
@@ -321,20 +326,25 @@
     /* --- pratiques parallèles --- */
     if (U && U.autres) {
       var AA = U.autres, nU = U.n || 1, q = function (o, v) { var s = 0; Object.keys(o || {}).forEach(function (k) { if (k.toLowerCase() === v) s += o[k]; }); return s; };
-      var yes = [q(AA.AA1, 'oui'), q(AA.AA2, 'oui'), q(AA.AA3, 'oui'), q(AA.AA4, 'non')], dk = [q(AA.AA1, 'ne sait pas'), q(AA.AA2, 'ne sait pas'), q(AA.AA3, 'ne sait pas'), 0];
-      chartJobs.push({ n: 37, spec: [{ series: [null, yes.map(function (x) { return 100 * x / nU; })] }] });
+      /* le graphique et le commentaire utilisent les mêmes effectifs */
+      var yes = [q(AA.AA1, 'oui'), q(AA.AA2, 'oui'), q(AA.AA3, 'oui'), q(AA.AA4, 'non')];
+      chartJobs.push({ n: 37, spec: [{ series: [null, yes.map(function (x) { return 100 * x / nU; })], fmt: '0.0"%"' }] });
       E(37, function (d) {
-        /* le second graphique (« ne sait pas », sans titre) est retiré : ce nombre reste dit dans le texte */
+        /* le second graphique (« ne sait pas », sans titre) est retiré */
         var g1 = shape(d, 5), g2 = shape(d, 9), trait = shape(d, 3), retrait = Promise.resolve();
         if (trait) trait.parentNode.removeChild(trait);
         if (g2) { var rid = all(g2, NC, 'chart')[0].getAttributeNS(NR, 'id'); g2.parentNode.removeChild(g2); retrait = retirerGraphique(pkg, 37, rid); }
         if (g1) { var xf = all(g1, NP, 'xfrm')[0]; kids(xf, NA, 'off')[0].setAttribute('x', '1615440'); kids(xf, NA, 'ext')[0].setAttribute('cx', '9685834'); }
-        var NMS = ['vente illicite de médicaments', 'détournement de malades', 'sollicitation de cadeaux', 'prestation non justifiée'], pr = [];
-        yes.forEach(function (x, i) { if (x) pr.push(x + ' ' + NMS[i]); });
-        var tot = yes.reduce(function (a, b) { return a + b; }, 0), nsp = dk.reduce(function (a, b) { return a + b; }, 0), txt;
-        if (!tot && !nsp) txt = 'Aucun patient n’a déclaré avoir été victime de pratique parallèle (vente illicite de médicaments, détournement de malades, sollicitation de cadeaux ou prestation non justifiée).';
-        else txt = (tot ? 'Seuls ' + tot + ' patients (' + pct(100 * tot / nU) + ') ont déclaré avoir été victimes de pratiques parallèles : ' + pr.join(', ') + '.' : 'Aucun patient n’a déclaré avoir été victime de pratique parallèle.') + (nsp ? ' ' + nsp + ' autres ne savaient pas.' : '');
-        var s = shape(d, 10); if (s) setParas(s, [txt]);
+        var NMS = ['vente illicite de médicaments', 'détournement de malades', 'sollicitation de cadeaux', 'prestation non justifiée'];
+        var detail = yes.map(function (x, i) { return NMS[i] + ' : ' + x + ' (' + pct(100 * x / nU) + ')'; }).join(' ; ') + '.';
+        /* nombre de patients distincts : fourni par Code.gs ; on n'additionne jamais les pratiques entre elles */
+        var nb = U.pratNb, intro;
+        if (!yes.some(function (x) { return x; })) intro = 'Aucun des ' + U.n + ' patients enquêtés n’a déclaré avoir été victime de pratique parallèle.';
+        else if (nb) intro = 'Sur ' + U.n + ' patients enquêtés, ' + nb.victimes + ' (' + pct(100 * nb.victimes / nU) + ') déclarent avoir été victimes d’au moins une pratique parallèle.';
+        else intro = 'Répartition des pratiques parallèles déclarées par les ' + U.n + ' patients enquêtés :';
+        var lignes = [intro, 'Par pratique, ' + detail];
+        if (nb && nb.nsp) lignes.push('Réponse « ne sait pas » à au moins une question : ' + nb.nsp + ' (' + pct(100 * nb.nsp / nU) + ').');
+        var s = shape(d, 10); if (s) { setParas(s, lignes); all(s, NA, 'rPr').concat(all(s, NA, 'endParaRPr')).forEach(function (x) { x.setAttribute('sz', '1800'); }); all(s, NA, 'lnSpc').forEach(function (x) { x.parentNode.removeChild(x); }); }
         return retrait;
       });
     } else drop(36, 37);
