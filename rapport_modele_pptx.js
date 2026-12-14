@@ -1,4 +1,4 @@
-/* rapport_modele_pptx.js (v96) — PowerPoint « hôpital » généré À PARTIR DU CANEVAS (modele/modele_hopital.pptx, rapport HZ-Kandi 2026).
+/* rapport_modele_pptx.js (v98) — PowerPoint « hôpital » généré À PARTIR DU CANEVAS (modele/modele_hopital.pptx, rapport HZ-Kandi 2026).
  * On ne reconstruit pas les slides : on ouvre le fichier modèle (zip) et on remplace uniquement les données :
  * textes, cellules des tableaux, valeurs et couleurs des graphiques. Polices, images, positions, encadrés = ceux du canevas.
  * Les slides sans données (ex. pas de personnel, pas de comparaison, pas de verbatims) sont supprimées. */
@@ -86,6 +86,22 @@
       d.forEach(function (v, j) { if (j === 0 && same) return; if (tcs[j]) setCell(tcs[j], v); });
     });
     if (dom) { var tcs = kids(domRow, NA, 'tc'); dom.forEach(function (v, j) { if (j === 0 && keepLabels) return; if (tcs[j]) setCell(tcs[j], v); }); }
+  }
+
+  /** Petit tableau placé sous le graphique de la slide 37. */
+  function tableauXml(head, rows) {
+    var X = function (t) { return String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); };
+    var W = 10972800, H = 320040, c1 = Math.round(W * 0.22), cr = Math.round(W * 0.08), mid = Math.floor((W - c1 - cr) / (head.length - 2));
+    var larg = head.map(function (h, j) { return j === 0 ? c1 : j === head.length - 1 ? cr : mid; });
+    var bord = ['L', 'R', 'T', 'B'].map(function (k) { return '<a:ln' + k + ' w="9525"><a:solidFill><a:srgbClr val="000000"/></a:solidFill></a:ln' + k + '>'; }).join('');
+    function ligne(cells, tete) {
+      return '<a:tr h="' + H + '">' + cells.map(function (v, j) {
+        return '<a:tc><a:txBody><a:bodyPr/><a:lstStyle/><a:p><a:pPr algn="' + (j ? 'ctr' : 'l') + '"/><a:r><a:rPr lang="fr-FR" sz="1400" b="' + (tete || !j ? 1 : 0) + '"><a:solidFill><a:srgbClr val="000000"/></a:solidFill></a:rPr><a:t>' + X(v) + '</a:t></a:r></a:p></a:txBody><a:tcPr anchor="ctr">' + bord + '<a:solidFill><a:srgbClr val="' + (tete ? 'DEEBF7' : 'FFFFFF') + '"/></a:solidFill></a:tcPr></a:tc>';
+      }).join('') + '</a:tr>';
+    }
+    return '<p:graphicFrame xmlns:p="' + NP + '" xmlns:a="' + NA + '"><p:nvGraphicFramePr><p:cNvPr id="20" name="Tableau des pratiques par service"/><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr>' +
+      '<p:xfrm><a:off x="609600" y="4937760"/><a:ext cx="' + W + '" cy="' + H * (rows.length + 1) + '"/></p:xfrm><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/table"><a:tbl><a:tblPr firstRow="1"/><a:tblGrid>' +
+      larg.map(function (w) { return '<a:gridCol w="' + w + '"/>'; }).join('') + '</a:tblGrid>' + ligne(head, true) + rows.map(function (r) { return ligne(r, false); }).join('') + '</a:tbl></a:graphicData></a:graphic></p:graphicFrame>';
   }
 
   /** Ajuste le nombre de colonnes d'un tableau (clone la colonne 1) et répartit la largeur. */
@@ -263,7 +279,8 @@
     if (U) chartJobs.push({ n: 17, spec: [{ series: [[sp ? U.ambulatoire.n : 0, sp ? U.hospitalise.n : U.n, CO ? CO.n : 0, PE ? PE.n : 0]] }] });
     [[18, U], [19, CO], [20, PE]].forEach(function (x) { if (!x[1]) return; var dp = demoPct(x[1]); chartJobs.push({ n: x[0], spec: [{ series: [dp.age] }, { series: [dp.sexe] }] }); });
     /* --- tableaux patients --- */
-    var PAT = [[23, 0, 0, 8, true], [25, 1, 0, 99, true], [26, 2, 0, 99, true], [27, 3, 0, 99, true], [28, 4, 0, 99, true], [29, 5, 0, 99, true], [30, 6, 0, 99, true], [31, 7, 0, 8, false], [32, 7, 8, 99, true], [33, 8, 0, 99, true]];
+    var PAT = [[23, 0, 0, 8, true], [25, 1, 0, 99, true], [26, 2, 0, 99, true], [27, 3, 0, 99, true], [28, 4, 0, 99, true], [29, 5, 0, 99, true], [30, 6, 0, 99, true], [32, 7, 0, 99, true], [33, 8, 0, 99, true]];
+    if (U) { del[31] = true; }
     if (U) PAT.forEach(function (x) {
       E(x[0], function (d) {
         var cn = U.cats[x[1]]; if (!cn) return;
@@ -295,6 +312,8 @@
     if (!TT) del[24] = true;
     else E(24, function (d) { tableauLarge(d, 'Tenue des agents qui parlent mal des patients', TT.head, TT.rows, TT.total); });
     var TP = U && U.autres && croisePratiques(U.pratSvc);
+    /* moins de 4 services : pas de slide séparée, le tableau remplace le commentaire de la slide 37 */
+    var TP37 = TP && TP.rows.length < 4 ? TP : null; if (TP37) TP = null;
     if (TP) E(71, function (d) { tableauLarge(d, 'Pratiques parallèles par service', TP.head, TP.rows, null); });
     /* --- tableaux communautés / personnel --- */
     function simple(t, slides, id) {
@@ -345,6 +364,7 @@
         var lignes = [intro, 'Par pratique, ' + detail];
         if (nb && nb.nsp) lignes.push('Réponse « ne sait pas » à au moins une question : ' + nb.nsp + ' (' + pct(100 * nb.nsp / nU) + ').');
         var s = shape(d, 10); if (s) { setParas(s, lignes); all(s, NA, 'rPr').concat(all(s, NA, 'endParaRPr')).forEach(function (x) { x.setAttribute('sz', '1800'); }); all(s, NA, 'lnSpc').forEach(function (x) { x.parentNode.removeChild(x); }); }
+        if (TP37 && s) { s.parentNode.replaceChild(d.importNode(parse(tableauXml(TP37.head, TP37.rows)).documentElement, true), s); }
         return retrait;
       });
     } else drop(36, 37);
@@ -394,13 +414,18 @@
 
     /* --- exécution --- */
     var keys = {}; edits.forEach(function (e) { keys[e.n] = 1; });
-    var tasks = [];
+    var tasks = [], suites = [];
     return (TP && !del[71] ? dupliquerDiapo(pkg, 24, 71, 37) : Promise.resolve()).then(function () {
       edits.forEach(function (e) { if (del[e.n]) return; tasks.push(S(e.n).then(function (d) { return Promise.resolve(e.fn(d, e.n)).then(function () { pkg.touch(slidePath(e.n)); }); })); });
       return Promise.all(tasks);
     }).then(function () {
+      /* tableaux de domaine trop hauts : suite sur une ou plusieurs slides, l'une après l'autre */
+      var tables = PAT.map(function (x) { return [x[0], 2]; }).concat([39, 40, 41, 42, 43, 44, 45, 46, 47].map(function (n) { return [n, 1]; }), [51, 52, 53, 54, 55].map(function (n) { return [n, 1]; }));
+      return tables.reduce(function (p, t) { return p.then(function () { return del[t[0]] ? null : decouper(pkg, t[0], t[1], suites); }); }, Promise.resolve());
+    }).then(function () {
       /* remplacements globaux (nom de l'hôpital, année) */
       var rest = []; for (var n = 1; n <= 71; n++) (function (n) { if (del[n]) return; rest.push(S(n).then(function (d) { if (!d) return; replaceDoc(d, 'KANDI', NAME); replaceDoc(d, 'Kandi', nm); if (Y !== '2026') replaceDoc(d, /2026/, Y); pkg.touch(slidePath(n)); })); })(n);
+      suites.forEach(function (n) { rest.push(S(n).then(function (d) { replaceDoc(d, 'KANDI', NAME); replaceDoc(d, 'Kandi', nm); if (Y !== '2026') replaceDoc(d, /2026/, Y); pkg.touch(slidePath(n)); })); });
       return Promise.all(rest);
     }).then(function () {
       var cj = chartJobs.filter(function (j) { return !del[j.n]; });
@@ -441,6 +466,65 @@
       var id = Math.max.apply(null, ids.map(function (s) { return Number(s.getAttribute('id')); })) + 1;
       var el = mk(pres, NP, 'p:sldId'); el.setAttribute('id', String(id)); el.setAttributeNS(NR, 'r:id', rid); ref.parentNode.insertBefore(el, ref.nextSibling);
       pkg.touch('ppt/presentation.xml'); pkg.touch('ppt/_rels/presentation.xml.rels'); pkg.touch('[Content_Types].xml');
+    });
+  }
+
+  /** Hauteur probable (EMU) d'une ligne de tableau : texte le plus long rapporté à la largeur de sa colonne. */
+  function hauteurLigne(tr, cols) {
+    var h = 0;
+    kids(tr, NA, 'tc').forEach(function (tc, j) {
+      if (tc.getAttribute('hMerge') || tc.getAttribute('vMerge')) return;
+      var span = Number(tc.getAttribute('gridSpan') || 1), w = 0; for (var k = j; k < j + span; k++) w += cols[k] || 0;
+      var haut = 0;
+      all(tc, NA, 'p').forEach(function (p) {
+        var rp = all(p, NA, 'rPr')[0], pt = rp && rp.getAttribute('sz') ? Number(rp.getAttribute('sz')) / 100 : 18, txt = all(p, NA, 't').map(function (t) { return t.textContent; }).join('');
+        var parLigne = Math.max(1, Math.floor((w / 12700 - 8) / (pt * 0.45)));
+        haut += Math.max(1, Math.ceil(txt.length / parLigne)) * pt * 1.2 * 12700;
+      });
+      if (haut + 64770 > h) h = haut + 64770;
+    });
+    return Math.round(h);
+  }
+  /** Répartit les questions d'un domaine sur plusieurs slides si le tableau dépasse la page. La ligne du score (dernière)
+   *  reste sur la dernière slide, accompagnée d'au moins 2 questions. */
+  function decouper(pkg, n, tetes, suites) {
+    return pkg.load(slidePath(n)).then(function (d) {
+      var gf = all(d.documentElement, NP, 'graphicFrame')[0]; if (!gf) return;
+      var tbl = all(gf, NA, 'tbl')[0], cols = kids(kids(tbl, NA, 'tblGrid')[0], NA, 'gridCol').map(function (g) { return Number(g.getAttribute('w')); });
+      var trs = kids(tbl, NA, 'tr'), hs = trs.map(function (tr) { return hauteurLigne(tr, cols); });
+      var y = Number(kids(all(gf, NP, 'xfrm')[0], NA, 'off')[0].getAttribute('y'));
+      var place = 6320000 - y - hs.slice(0, tetes).reduce(function (a, b) { return a + b; }, 0);
+      var items = hs.slice(tetes, -1), dom = hs[hs.length - 1], total = function (a, b) { var t = 0; for (var i = a; i < b; i++) t += items[i]; return t; };
+      var N = items.length;
+      if (total(0, N) + dom <= place || N < 3) return;
+      /* découpes possibles en k pages d'au moins 2 questions : on garde la plus équilibrée, avec le moins de pages */
+      function chercher(debut, k) {
+        if (k === 1) { var h = total(debut, N) + dom; return N - debut >= 2 ? { max: h, fins: [N] } : null; }
+        var best = null;
+        for (var f = debut + 2; f <= N - 2 * (k - 1); f++) {
+          var r = chercher(f, k - 1); if (!r) continue;
+          var m = Math.max(total(debut, f), r.max); if (!best || m < best.max) best = { max: m, fins: [f].concat(r.fins) };
+        }
+        return best;
+      }
+      var plan = null;
+      for (var k = 2; k <= Math.floor(N / 2); k++) { var c = chercher(0, k); if (!c) break; plan = c; if (c.max <= place) break; }
+      if (!plan) return;
+      var complet = ser(d), numeros = [n];
+      for (var i = 1; i < plan.fins.length; i++) numeros.push(100 + suites.length + i - 1);
+      var chaine = Promise.resolve();
+      numeros.slice(1).forEach(function (num, i) { chaine = chaine.then(function () { suites.push(num); return dupliquerDiapo(pkg, n, num, numeros[i]); }); });
+      return chaine.then(function () {
+        numeros.forEach(function (num, p) {
+          var doc = parse(complet), t = all(doc.documentElement, NA, 'tbl')[0], lignes = kids(t, NA, 'tr');
+          var debut = p ? plan.fins[p - 1] : 0, fin = plan.fins[p], derniere = p === numeros.length - 1;
+          lignes.forEach(function (tr, r) {
+            var i = r - tetes, garder = r < tetes || (r === lignes.length - 1 ? derniere : i >= debut && i < fin);
+            if (!garder) t.removeChild(tr); else tr.setAttribute('h', String(hs[r]));
+          });
+          pkg.docs[slidePath(num)] = doc; pkg.touch(slidePath(num));
+        });
+      });
     });
   }
 

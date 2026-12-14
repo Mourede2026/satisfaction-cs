@@ -1,3 +1,11 @@
+## Tableaux de domaine sur plusieurs slides (v98)
+- Un tableau qui dépasse la page continue sur la slide suivante (nombre de slides variable). La ligne du score du domaine reste toujours affichée, avec au moins 2 questions.
+- Mise à jour : `rapport_modele_pptx.js`, `sw.js` (cache `sat-v98`).
+
+## Pratiques parallèles : moins de 4 services (v97)
+- Moins de 4 services cités : la slide du tableau n'est pas créée ; le tableau (services × pratiques, rang) remplace le commentaire sous le graphique.
+- 4 services ou plus : inchangé. Mise à jour : `rapport_modele_pptx.js`, `sw.js` (cache `sat-v97`).
+
 ## Slide des pratiques parallèles : commentaire concordant avec le graphique (v96)
 - Graphique en %, commentaire avec effectif et % pour chacune des 4 pratiques, à partir des mêmes données.
 - Le total des victimes compte chaque patient une seule fois (nouveau champ `pratNb` dans `Code.gs`).
