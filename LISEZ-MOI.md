@@ -1,3 +1,9 @@
+## PowerPoint hôpital généré à partir du canevas Kandi 2026 (v94)
+- Le PowerPoint hôpital n'est plus reconstruit : l'application ouvre le canevas `modele/modele_hopital.pptx` (rapport HZ-Kandi 2026) et ne remplace que les **données** — textes, chiffres des tableaux, valeurs et couleurs des graphiques (rouge = domaine non satisfait, vert = satisfait, ligne = moyenne). Polices, images, encadrés, positions : ceux du canevas.
+- Les slides sans données sont supprimées (pas de personnel, pas de comparaison, pas de verbatims, pas de tenue d'agents…).
+- Nouveau fichier `rapport_modele_pptx.js` (chargé par `AdminRapport.html` et `AdminSuivi.html`). Si le canevas est introuvable, l'ancienne génération reste en repli.
+- Pour changer l'apparence : modifier `modele/modele_hopital.pptx` (garder l'ordre et le nombre de slides, les tableaux et graphiques).
+
 ## Rapport hôpital aligné sur le modèle Word « Djidja 2026 » (v93)
 - **Domaines** : usagers en cours de séjour **9**, usagers professionnels (personnel) **5**, usagers exéatés (communauté) **9**, avec les questions et libellés du modèle (tableaux IV à XXV). Le tableau de bord garde sa configuration (`HOSP_CFG`) ; seul le rapport utilise `HOSP_RCFG`.
 - **Calcul** : score d'une question = moyenne des réponses cotées 0–1 ; domaine = moyenne de ses questions (poids égal) ; usagers « Moyenne » = moyenne hospitalisés / ambulatoires (colonne vide = NA) ; cible = moyenne de ses domaines ; global = moyenne des 3 cibles ; domaine non satisfait = inférieur à la moyenne de sa cible.

@@ -1257,6 +1257,10 @@
     return c + ' — Domaine « ' + mm[2] + ' » — ' + mm[3].charAt(0).toUpperCase() + mm[3].slice(1);
   }
   function toPptx(res) {
+    /* Hôpital : on remplit le canevas PowerPoint (modele/modele_hopital.pptx) ; repli sur la génération classique si le canevas est indisponible. */
+    if (res.meta && res.meta.scope === 'hopital' && root.RapportModelePpt) {
+      return root.RapportModelePpt.build(res).catch(function (e) { if (root.console) console.warn('Canevas PowerPoint indisponible, génération classique :', e); return loadCabinet().then(function (cab) { return build(res, cab); }); });
+    }
     return loadCabinet().then(function (cab) { return build(res, cab); });
   }
   function build(res, cab) {
