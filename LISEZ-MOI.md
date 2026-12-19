@@ -1,3 +1,10 @@
+## Analyse par service et reprise d'un ancien rapport (v99)
+- **Analyse par service (hôpitaux)** : dans *Administration → Rapports*, onglet 1, cocher « Analyse par service ». Le niveau de satisfaction des usagers en cours de séjour est alors présenté service par service (service consulté = question A1a), avec la même présentation pour chaque service : tableaux de domaine (hospitalisés / ambulatoires), verbatims par domaine, graphique des domaines, plus un tableau et un graphique comparant les services. Personnel, communautés, pratiques parallèles, verbatims, recommandations et conclusion restent faits pour l'ensemble de l'hôpital. Un service ayant moins d'usagers que l'« effectif minimum » (10 par défaut) n'est pas présenté à part ; ses réponses restent dans le global.
+- **Reprise d'un ancien fichier** : même onglet, « Reprendre la forme d'un ancien rapport ».
+  - Word (.docx) : le nouveau rapport reprend les sections de l'ancien dans le même ordre (une section absente de l'ancien est retirée ; un titre de l'ancien que l'application ne sait pas produire est signalé et ignoré). Si l'ancien fichier porte les styles du canevas, ses styles, listes et pied de page sont réutilisés. La couverture et les graphiques sont regénérés.
+  - PowerPoint (.pptx, hôpital) : l'ancienne présentation sert de canevas (doit suivre le canevas HZ ; l'application le vérifie). Mise en page et images conservées, chiffres/tableaux/graphiques remplacés.
+- **À faire** : remplacer `Code.gs` dans Apps Script puis *Déployer → nouvelle version* (nouveau calcul `parService`). Mise à jour : `Code.gs`, `rapport.js`, `rapport_modele_pptx.js`, `rapport_import.js` (nouveau), `AdminRapport.html`, `sw.js` (cache `sat-v99`).
+
 ## Tableaux de domaine sur plusieurs slides (v98)
 - Un tableau qui dépasse la page continue sur la slide suivante (nombre de slides variable). La ligne du score du domaine reste toujours affichée, avec au moins 2 questions.
 - Mise à jour : `rapport_modele_pptx.js`, `sw.js` (cache `sat-v98`).

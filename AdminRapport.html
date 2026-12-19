@@ -54,6 +54,8 @@
  .pcard .alerte{background:#fdecea;border-left:4px solid #c0392b;border-radius:8px;padding:8px 10px;font-size:.85rem;margin-top:8px;color:#7a1f16}.pcard .okbox{background:#e6f6ee;border-left:4px solid #2e9e5b;border-radius:8px;padding:8px 10px;font-size:.85rem;margin-top:8px;color:#1a5c38}
  .pcard table.pg{table-layout:fixed;font-size:.72rem}.pcard table.pg th,.pcard table.pg td{padding:5px 3px;word-break:break-word}.pcard table.pg th{word-break:normal;font-size:.66rem}.pcard table.pg th:nth-child(1){width:27%}.pcard table.pg th:nth-child(2){width:17%}.pcard table.pg th:nth-child(3){width:17%}.pcard table.pg th:nth-child(4){width:15%}.pcard table.pg th:nth-child(5){width:24%}.pcard .stat div{padding:6px 9px;font-size:.74rem}.pcard .stat b{font-size:1.05rem}
  .pcard small.mq{display:block;font-weight:400;font-size:.7rem;opacity:.9}
+ .opt{border:1px solid #dfe4ea;border-radius:12px;padding:12px;margin-top:12px;background:#fafcff}.opt label.ck{display:flex;gap:8px;align-items:flex-start;font-size:.92rem;font-weight:600;cursor:pointer}.opt label.ck input{width:auto;margin:3px 0 0}
+ .imp{margin-top:8px;font-size:.85rem;padding:8px 10px;border-radius:8px;background:#eef3f8;color:#1f2937}.imp.ok{background:#e6f6ee;color:#1a5c38}.imp.ko{background:#fdecea;color:#7a1f16}.imp ul{margin:4px 0 0 18px;padding:0}
 </style>
 </head><body>
 <header><h1>📑 Rapports et présentations</h1>
@@ -111,6 +113,18 @@
     <p class="hint" style="margin:6px 0 0">Les valeurs saisies (en %) servent aux tableaux, aux graphiques et au texte de comparaison du rapport Word et de la présentation PowerPoint.</p>
     <div id="histBox"></div>
     <div class="grid g3"><div><label class="l" for="f-quota">Objectif d'usagers par centre (suivi de collecte)</label><input id="f-quota" inputmode="numeric" placeholder="60"></div></div>
+    <div class="opt" id="svcBox" style="display:none">
+     <label class="ck"><input type="checkbox" id="f-svc" onchange="onSvc()"><span>Analyse par service (hôpital)<small style="display:block;font-weight:400;color:#6b7280">Le niveau de satisfaction des usagers est présenté service par service, avec la même présentation pour chaque service (domaines, questions, hospitalisés / ambulatoires). Le personnel, les communautés, les pratiques parallèles, les verbatims, les recommandations et la conclusion restent faits pour l'ensemble de l'hôpital. Le service est celui que l'usager a déclaré consulter.</small></span></label>
+     <div class="grid g3" id="svcMin" style="display:none"><div><label class="l" for="f-svcmin">Effectif minimum par service</label><input id="f-svcmin" inputmode="numeric" placeholder="10"><p class="hint" style="margin:4px 0 0">Un service qui a moins d'usagers enquêtés n'est pas présenté à part (ses réponses restent comptées dans l'analyse globale).</p></div></div>
+    </div>
+    <div class="opt" id="impBox">
+     <h3 style="margin:0 0 2px">Reprendre la forme d'un ancien rapport</h3>
+     <p class="hint" style="margin:0 0 6px">Importez le rapport Word ou la présentation PowerPoint de la période précédente : le nouveau fichier garde sa structure, et seules les données changent (elles viennent de la collecte actuelle). Les fichiers importés ne sont pas enregistrés sur le serveur : réimportez-les à chaque nouvelle session.</p>
+     <div class="row" style="margin-top:4px"><label class="fb">📄 Ancien rapport (Word .docx)<input id="imp-docx" type="file" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" style="display:none" onchange="impWord(this)"></label><button class="dng" id="imp-docx-x" style="display:none" onclick="impClear('word')">Retirer</button></div>
+     <div id="imp-docx-msg"></div>
+     <div class="row" id="imp-ppt-row" style="margin-top:8px"><label class="fb">📊 Ancienne présentation (PowerPoint .pptx)<input id="imp-pptx" type="file" accept=".pptx,application/vnd.openxmlformats-officedocument.presentationml.presentation" style="display:none" onchange="impPpt(this)"></label><button class="dng" id="imp-pptx-x" style="display:none" onclick="impClear('ppt')">Retirer</button></div>
+     <div id="imp-pptx-msg"></div>
+    </div>
    </div>
 
    <div class="box tp" id="t-str" style="display:none">
@@ -193,8 +207,10 @@
 <script src="cadres_structures.js"></script>
 <script src="verbatims.js"></script><script src="rapport.js"></script>
 <script src="rapport_modele_pptx.js"></script>
+<script src="rapport_import.js"></script>
 <script>
  var tok='', opts=null, list=[], R=null, DATA=null, busy=false;
+ var IMP={word:null,wordBuf:null,parts:null,ppt:null,pptBuf:null,rep:null};
  var SEC={cadre:"Cadre d'étude",methodes:'Méthodes',resultats:'Résultats',annexes:'Annexes'};
  function $(i){return document.getElementById(i);}
  function err(t){$('err').textContent=t||'';}
@@ -255,6 +271,8 @@
   updDens();renderImgs();$('state').textContent='';
   $('f-edition').onchange=drawHist;drawHist();
   $('pv').innerHTML='<p class="hint">Cliquez sur « Actualiser les données » pour afficher l\'aperçu.</p>';$('prog').innerHTML='';
+  $('f-svc').checked=!!p.parService;$('f-svcmin').value=p.minService||'';onSvc();
+  IMP={word:p.structureWord?{kind:'docx',titles:p.structureWord.titles||[],nom:p.structureWord.nom||'ancien rapport',saved:true}:null,wordBuf:null,parts:null,ppt:null,pptBuf:null,rep:null};impDraw();
   tab('rap');
  }
 
@@ -299,7 +317,7 @@
  function onStruct(){if(R&&!R.id){importFiche(false);}drawHist();}
  function onNiveau(keep){
   var n=$('niveau').value,sel=$('structure');
-  $('lbStruct').textContent=n==='hopital'?'Hôpital':'Zone sanitaire';$('zoneOnly').style.display=n==='hopital'?'none':'grid';$('zsOnly').style.display=n==='hopital'?'block':'none';$('hospTxt').style.display=n==='hopital'?'block':'none';$('covOnly').style.display=n==='hopital'?'none':'block';
+  $('lbStruct').textContent=n==='hopital'?'Hôpital':'Zone sanitaire';$('zoneOnly').style.display=n==='hopital'?'none':'grid';$('zsOnly').style.display=n==='hopital'?'block':'none';$('hospTxt').style.display=n==='hopital'?'block':'none';$('covOnly').style.display=n==='hopital'?'none':'block';$('svcBox').style.display=n==='hopital'?'block':'none';$('imp-ppt-row').style.display=n==='hopital'?'flex':'none';if(n!=='hopital'&&IMP.ppt)impClear('ppt');
   var items=n==='hopital'?opts.hospitals:opts.zones.map(function(z){return z.name;});
   sel.innerHTML=(items.length?'':'<option value="">Aucune structure trouvée</option>')+items.map(function(x){return '<option value="'+esc(x)+'">'+esc(x)+'</option>';}).join('');
   if(keep&&R&&R.structure&&items.indexOf(R.structure)>=0)sel.value=R.structure;else if(!keep&&R&&!R.id)importFiche(false);
@@ -345,6 +363,8 @@
   var p={};Object.keys(FM).forEach(function(k){p[FM[k]]=g(k);});
   var oh=R.params||{};p.histoAnnees=(oh.histoAnnees||[]).slice();p.histo=oh.histo||{};
   p.recos=$('f-reco').value.split(/\n+/).map(function(x){return x.trim();}).filter(Boolean);
+  p.parService=R.niveau==='hopital'&&$('f-svc').checked;p.minService=p.parService?String(Math.max(1,parseInt($('f-svcmin').value,10)||10)):'';
+  if(oh.structureWord)p.structureWord=oh.structureWord;
   R.params=p;
  }
  function saveReport(quiet){
@@ -358,7 +378,7 @@
  function dataParams(){
   readForm();
   var p={level:R.niveau,periods:R.periodes,acts:R.activites,compare:R.comparaison};
-  if(R.niveau==='hopital')p.structure=R.structure;else p.zone=R.structure;
+  if(R.niveau==='hopital'){p.structure=R.structure;if(R.params.parService){p.parService=true;p.minService=Number(R.params.minService)||10;}}else p.zone=R.structure;
   return p;
  }
  function buildParams(){
@@ -371,7 +391,10 @@
  }
  function buildResult(){
   if(!DATA)return null;
-  return R.niveau==='hopital'?RapportHosp.build(DATA,buildParams()):RapportZone.build(DATA,buildParams());
+  var r=R.niveau==='hopital'?RapportHosp.build(DATA,buildParams()):RapportZone.build(DATA,buildParams());
+  IMP.rep=null;
+  if(IMP.word&&IMP.word.titles&&IMP.word.titles.length){IMP.rep=RapportImport.applyStructure(r,IMP.word);impDraw();}
+  return r;
  }
  function refresh(manual){
   if(busy)return Promise.resolve();
@@ -446,6 +469,8 @@
    });
   }else{
    h+='<div class="stat">'+['usagers','personnel','communaute'].map(function(k){return '<div><b>'+(d.cibles[k]?d.cibles[k].n:0)+'</b>'+({usagers:'usagers',personnel:'personnel',communaute:'communauté'})[k]+'</div>';}).join('')+'<div><b>'+RapportBase.f1(d.combined)+' %</b>score global provisoire</div></div>';
+   var ps=d.cibles.usagers&&d.cibles.usagers.parService;
+   if(ps){h+='<h3>Usagers par service consulté</h3><table class="pg"><tr><th>Service</th><th>Usagers</th><th>Taux global</th><th>Dans le rapport</th></tr>'+ps.services.map(function(x){return '<tr><td>'+esc(x.nom)+'</td><td>'+x.n+'</td><td>'+RapportBase.f1(x.t.all.o)+' %</td><td class="full">✅ à part</td></tr>';}).join('')+ps.exclus.map(function(x){return '<tr><td>'+esc(x.nom)+'</td><td>'+x.n+'</td><td>—</td><td class="part">🟠 moins de '+ps.min+' (global seulement)</td></tr>';}).join('')+'</table>'+(ps.sansService?'<p class="hint">'+ps.sansService+' usager(s) sans service renseigné (comptés dans le global).</p>':'');}
    if(!(d.cibles.usagers.n+d.cibles.personnel.n+d.cibles.communaute.n))h='<p class="hint">Aucune réponse trouvée pour cet hôpital sur ce périmètre.</p>';
   }
   $('prog').innerHTML=h;
@@ -480,6 +505,51 @@
   updDens();renderImgs();
   toast('Informations reprises du rapport « '+prev.titre+' ».');
  }
+
+ /* ---------- Analyse par service + reprise d'un ancien fichier (v99) ---------- */
+ function onSvc(){var on=$('f-svc').checked;$('svcMin').style.display=on?'grid':'none';if(R){R.params=R.params||{};R.params.parService=on;}}
+ function readBuf(f){return new Promise(function(ok,ko){var fr=new FileReader();fr.onload=function(){ok(fr.result);};fr.onerror=function(){ko(new Error('Lecture du fichier impossible.'));};fr.readAsArrayBuffer(f);});}
+ function impBox(cls,html){return '<div class="imp '+cls+'">'+html+'</div>';}
+ function impDraw(koWord,koPpt){
+  var w='',x='',W=IMP.word,P=IMP.ppt;
+  if(koWord)w=impBox('ko','❌ '+esc(koWord));
+  else if(W){
+   var st=IMP.parts&&Object.keys(IMP.parts).length?'Styles, listes et pied de page de l\'ancien rapport réutilisés.':(W.saved&&!IMP.wordBuf?'Structure enregistrée avec le rapport. Réimportez le fichier pour reprendre aussi ses styles.':'Styles du canevas non retrouvés dans ce fichier : mise en forme standard.');
+   w=impBox('ok','✅ <b>'+esc(W.nom||'ancien rapport')+'</b> — '+W.titles.length+' titre(s) lu(s). '+esc(st)+(IMP.rep?'<br>'+esc(IMP.rep.message):'<br><span style="color:#6b7280">Cliquez sur « Actualiser les données » pour appliquer cette structure.</span>')+
+    (IMP.rep&&IMP.rep.ok&&(IMP.rep.retirees.length||IMP.rep.inconnues.length)?'<ul>'+(IMP.rep.retirees.length?'<li>Retirées (absentes de l\'ancien rapport) : '+esc(IMP.rep.retirees.slice(0,12).join(' ; '))+(IMP.rep.retirees.length>12?'…':'')+'</li>':'')+(IMP.rep.inconnues.length?'<li>Ignorées (non produites par l\'application) : '+esc(IMP.rep.inconnues.slice(0,12).join(' ; '))+(IMP.rep.inconnues.length>12?'…':'')+'</li>':'')+'</ul>':''));
+  }
+  if(koPpt)x=impBox('ko','❌ '+esc(koPpt));
+  else if(P)x=impBox('ok','✅ <b>'+esc(P.nom||'ancienne présentation')+'</b> — hôpital « '+esc(P.nm)+' »'+(P.year?', édition '+esc(P.year):'')+', '+P.nbSlides+' diapositive(s).'+(P.manquantes.length?'<br>Diapositives du canevas absentes de ce fichier (non générées) : '+P.manquantes.join(', ')+'.':'')+'<br>Cette présentation servira de modèle : mise en page, images et textes fixes sont conservés ; les chiffres, tableaux et graphiques sont remplacés par ceux de la collecte actuelle.');
+  $('imp-docx-msg').innerHTML=w;$('imp-pptx-msg').innerHTML=x;
+  $('imp-docx-x').style.display=W?'inline-block':'none';$('imp-pptx-x').style.display=P?'inline-block':'none';
+ }
+ function impWord(inp){
+  var f=inp.files&&inp.files[0];inp.value='';if(!f)return;
+  if(!/\.docx$/i.test(f.name)){impDraw('Choisissez un fichier Word au format .docx (enregistrez un .doc en .docx avant de l\'importer).');return;}
+  readBuf(f).then(function(buf){return RapportImport.readDocx(buf).then(function(pr){
+   if(!pr.ok){IMP.word=null;IMP.wordBuf=null;IMP.parts=null;impDraw('Structure non reconnue : '+pr.raison+'.');return;}
+   pr.nom=f.name;
+   return RapportImport.templateParts(buf,pr).then(function(parts){
+    IMP.word=pr;IMP.wordBuf=buf;IMP.parts=parts;IMP.rep=null;
+    R.params=R.params||{};R.params.structureWord={nom:f.name,titles:pr.titles.slice(0,200)};
+    impDraw();toast('Ancien rapport lu : cliquez sur « Actualiser les données » pour l\'appliquer.',3500);
+    if(DATA)drawPreview();
+   });
+  });}).catch(function(e){impDraw(e.message||'Lecture impossible.');});
+ }
+ function impPpt(inp){
+  var f=inp.files&&inp.files[0];inp.value='';if(!f)return;
+  if(!/\.pptx$/i.test(f.name)){impDraw(null,'Choisissez un fichier PowerPoint au format .pptx.');return;}
+  if(!window.JSZip||!window.RapportModelePpt){impDraw(null,'Bibliothèques non chargées : vérifiez la connexion Internet puis rechargez.');return;}
+  readBuf(f).then(function(buf){return RapportModelePpt.inspect(buf).then(function(info){
+   if(!info.ok){IMP.ppt=null;IMP.pptBuf=null;impDraw(null,'Ce fichier ne suit pas le canevas de présentation hôpital : '+info.raison+'. Utilisez une présentation produite par cette application (ou le canevas HZ 2026), ou retirez l\'import pour utiliser le modèle standard.');return;}
+   info.nom=f.name;IMP.ppt=info;IMP.pptBuf=buf;impDraw();toast('Ancienne présentation lue.');
+  });}).catch(function(e){impDraw(null,e.message||'Lecture impossible.');});
+ }
+ function impClear(which){
+  if(which==='word'){IMP.word=null;IMP.wordBuf=null;IMP.parts=null;IMP.rep=null;if(R&&R.params)delete R.params.structureWord;}else{IMP.ppt=null;IMP.pptBuf=null;}
+  impDraw();if(DATA&&which==='word')drawPreview();
+ }
  function download(kind){
   if(busy)return;
   if(kind==='docx'&&!window.JSZip){toast('Bibliothèque Word non chargée : vérifiez la connexion Internet puis rechargez.',5000);return;}
@@ -487,8 +557,12 @@
   var b=$(kind==='docx'?'bDoc':'bPpt'),old=b.textContent;b.disabled=true;b.textContent='Préparation…';
   saveReport(true).catch(function(){}).then(function(){return refresh(false);}).then(function(){
    var r=buildResult();if(!r)throw new Error('Aucune donnée à exporter.');
+   var notes=[];
+   if(kind==='docx')r.templateParts=(IMP.parts&&Object.keys(IMP.parts).length)?IMP.parts:null;
+   if(kind==='pptx'&&R.niveau==='hopital'&&IMP.pptBuf)r.pptOpt={template:IMP.pptBuf,imported:true,notes:notes};
    return (kind==='docx'?RapportDoc.toDocx(r):RapportPpt.toPptx(r)).then(function(blob){
-    saveBlob(blob,(kind==='docx'?'Rapport_':'Presentation_')+slug(R.titre||R.structure)+(R.statut==='final'?'':'_provisoire')+'.'+kind);toast('Fichier généré.');
+    saveBlob(blob,(kind==='docx'?'Rapport_':'Presentation_')+slug(R.titre||R.structure)+(R.statut==='final'?'':'_provisoire')+'.'+kind);
+    if(notes.length){$('imp-pptx-msg').innerHTML=impBox('ko','⚠️ '+esc(notes.join(' ')));toast('Fichier généré, avec des remarques (onglet 1, zone d\'import).',6000);}else toast('Fichier généré.');
    });
   }).catch(function(e){toast(e.message||'Échec de la génération.',5000);}).then(function(){b.disabled=false;b.textContent=old;});
  }

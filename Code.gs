@@ -3175,9 +3175,35 @@ function repSummarizeHosp_(key, rows, f) {
   out.texts = tx;
   return out;
 }
+/* ---------- Analyse par service (usagers de l'hôpital, v99) ----------
+ * Question A1a « Quel service de l'hôpital consultez-vous ». Le formulaire enregistre le code de la liste (URGENCES, MATERNITE…) ;
+ * on accepte aussi le libellé. Un service reçoit sa propre synthèse (mêmes domaines, mêmes questions, hospitalisés / ambulatoires)
+ * seulement s'il a au moins `minN` usagers enquêtés : en dessous, ses réponses restent dans l'analyse globale et le service est listé à part. */
+var SVC_A1A_ = { 'URGENCES': 'Urgences et Tri/Urgences', 'MEDECINE': 'Médecine', 'PEDIATRIE': 'Pédiatrie', 'CHIRURGIE': 'Chirurgie', 'MATERNITE': 'Maternité', 'OPHTALMOLOGIE': 'Ophtalmologie', 'NUTRITION': 'Nutrition', 'EANIMATIONR': 'Réanimation', 'REANIMATION': 'Réanimation', 'ORL': 'ORL', 'STOMATOLOGIE': 'Stomatologie', 'REEDUCATION': 'Rééducation fonctionnelle', 'UNITE_DE_TUBERCULOSE': 'Unité de Tuberculose', 'UNITE_DE_DENT': 'Unité de dent', 'NEONATOLOGIE': 'Néonatologie', 'ALAFIA': 'Alafia', 'DIALYSE': 'Dialyse', 'ENDOCRINOLOGIE': 'Endocrinologie' };
+function svcLabel_(raw) {
+  var t = String(raw == null ? '' : raw).trim(); if (!t) return '';
+  var k = t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9]+/g, '_').replace(/^_|_$/g, '');
+  if (SVC_A1A_[k]) return SVC_A1A_[k];
+  var byLabel = Object.keys(SVC_A1A_).filter(function (c) { return SVC_A1A_[c].normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9]+/g, '_').replace(/^_|_$/g, '') === k; })[0];
+  return byLabel ? SVC_A1A_[byLabel] : t;
+}
+function repParService_(rows, f, minN) {
+  var sel = rows.filter(function (r) { return repKeep_(f, r.day, r.act, false); }), by = {}, noSvc = 0;
+  sel.forEach(function (r) { var s = svcLabel_(r.oth.A1a); if (!s) { noSvc++; return; } (by[s] = by[s] || []).push(r); });
+  var services = [], exclus = [];
+  Object.keys(by).sort(function (a, b) { return by[b].length - by[a].length || (a < b ? -1 : a > b ? 1 : 0); }).forEach(function (s) {
+    if (by[s].length < minN) { exclus.push({ nom: s, n: by[s].length }); return; }
+    var t = repSummarizeHosp_('usagers', by[s], f);
+    t.cats = HOSP_RCFG.usagers.cats.map(function (c) { return c.n; });
+    ['autres', 'pratSvc', 'tenues', 'pratNb', 'raisons', 'demoHosp', 'demoAmb'].forEach(function (k) { delete t[k]; });
+    services.push({ nom: s, n: by[s].length, t: t });
+  });
+  return { min: minN, total: sel.length, sansService: noSvc, services: services, exclus: exclus };
+}
 function repHospital_(p) {
   var f = repFilter_(p.periods, p.acts), res = { level: 'hopital', hopital: p.structure || '', cibles: {}, byPeriod: [], compare: null }, all = {};
   HOSP_KEYS.forEach(function (k) { all[k] = repLoadHosp_(k, p.structure || ''); res.cibles[k] = repSummarizeHosp_(k, all[k].rows, f); res.cibles[k].cats = HOSP_RCFG[k].cats.map(function (c) { return c.n; }); });
+  if (p.parService) res.cibles.usagers.parService = repParService_(all.usagers.rows, f, Math.max(1, Number(p.minService) || 10));
   var kk = HOSP_KEYS;
   function combined(s) { return repRound1_(repMean_(kk.map(function (k) { return s[k] && s[k].all ? s[k].all.o : null; }))); }
   res.combined = combined(res.cibles);
