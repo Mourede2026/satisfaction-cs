@@ -188,5 +188,134 @@
     });
   }
 
-  root.RapportImport = { extractInfo: extractInfo, readDocx: readDocx, applyStructure: applyStructure, templateParts: templateParts, sim: sim, norm: norm };
+  /* ---------- parties FIXES d'un ancien rapport (v102) ----------
+   * On ne reprend PAS la structure de l'ancien fichier (le nouveau canevas fait foi). On reprend seulement :
+   *  - la couverture (lignes d'adresse) ;
+   *  - le contenu, tel quel, des chapitres : Introduction, Généralités, Cadre conceptuel, Cadre d'étude, Annexes.
+   * Tout le reste du rapport est généré avec le nouveau canevas. */
+  var ADR = /\bB\.?P\.?\b|\bT[ée]l\b|@|www\.|\bAdresse\b|\bFax\b/i;
+  var FIXKEYS = [['introduction', /^introduction$/], ['generalites', /^generalites?\b/], ['conceptuel', /^cadre conceptuel/], ['cadre', /^cadre d etudes?$/], ['annexes', /^annexes?$/]];
+  function fixKey(t) { var n = norm(t), i; for (i = 0; i < FIXKEYS.length; i++) if (FIXKEYS[i][1].test(n)) return FIXKEYS[i][0]; return ''; }
+  function richText(p) {
+    var rs = p.getElementsByTagNameNS(NW, 'r'), seg = [], i, j;
+    for (i = 0; i < rs.length; i++) {
+      var t = '', ts = rs[i].childNodes;
+      for (j = 0; j < ts.length; j++) { var n = ts[j]; if (n.nodeType === 1 && n.localName === 't') t += n.textContent; else if (n.nodeType === 1 && n.localName === 'tab') t += ' '; }
+      if (!t) continue;
+      var rp = kids(rs[i], 'rPr')[0], bo = rp && kids(rp, 'b')[0], bold = !!bo && !/^(0|false)$/i.test(attr(bo, 'val'));
+      if (seg.length && seg[seg.length - 1].b === bold) seg[seg.length - 1].t += t; else seg.push({ t: t, b: bold });
+    }
+    var all = seg.every(function (x) { return x.b; });
+    return seg.map(function (x) { return x.b && !all && x.t.trim() ? '**' + x.t.trim() + '** ' : x.t; }).join('').replace(/\s+/g, ' ').trim();
+  }
+  function tableBlock(tbl, caption) {
+    var rows = kids(tbl, 'tr').map(function (tr) { return kids(tr, 'tc').map(function (tc) { return textOf(tc); }); }).filter(function (r) { return r.length; });
+    if (rows.length < 2) return null;
+    var w = rows[0].length, body = rows.slice(1).map(function (r) { var o = r.slice(0, w); while (o.length < w) o.push(''); return o; });
+    return { t: 'table', caption: caption || '', head: rows[0], rows: body, lastBold: false, boldRows: [], note: '', first: 'left' };
+  }
+  /** Lit un .docx et en tire ce qui ne doit plus changer : adresses de la couverture et contenu des chapitres fixes. */
+  function extractFixed(buf) {
+    var JS = root.JSZip; if (!JS) return Promise.reject(new Error('JSZip indisponible'));
+    return JS.loadAsync(buf).then(function (zip) {
+      var fd = zip.file('word/document.xml'); if (!fd) return {};
+      return Promise.all([fd.async('string'), zip.file('word/styles.xml') ? zip.file('word/styles.xml').async('string') : Promise.resolve('')]).then(function (a) {
+        var SL = styleLevels(a[1]), body = parse(a[0]).getElementsByTagNameNS(NW, 'body')[0], ch = [], n, i;
+        for (n = body.firstChild; n; n = n.nextSibling) if (n.nodeType === 1 && (n.localName === 'p' || n.localName === 'tbl')) ch.push(n);
+        /* couverture : paragraphes avant « RESUME » (hors tableaux) */
+        var texts = [], iRes = -1;
+        for (i = 0; i < ch.length && iRes < 0; i++) {
+          if (ch[i].localName === 'tbl') { var fp = ch[i].getElementsByTagNameNS(NW, 'p')[0], q = fp ? textOf(fp) : ''; if (/^(resume|abstract)$/.test(noAcc(q))) iRes = i; continue; }
+          var tx = textOf(ch[i]); if (tx && /^(resume|abstract)$/.test(noAcc(tx))) iRes = i; else if (tx) texts.push(tx);
+        }
+        var out = {};
+        if (iRes > 0) {
+          var adr = texts.filter(function (t) { return t.length < 140 && ADR.test(t); }); if (adr.length) out.adresse = adr.slice(-4);
+          out.cover = texts.slice(0, 14);
+          var rl = [];
+          if (ch[iRes].localName === 'tbl') { var pp = ch[iRes].getElementsByTagNameNS(NW, 'p'); for (i = 0; i < pp.length; i++) { var q2 = textOf(pp[i]); if (q2) rl.push(q2); } rl = rl.slice(1); }
+          else { for (i = iRes + 1; i < ch.length && ch[i].localName === 'p'; i++) { var q3 = textOf(ch[i]); if (q3) rl.push(q3); if (/^mots?\s*cles?/.test(noAcc(q3))) break; } }
+          var items = [];
+          rl.forEach(function (t) { if (/^mots?\s*cles?/.test(noAcc(t))) return; var m = /^([A-Za-zÀ-ÿ’' ]{3,40}?)\s*:\s*([\s\S]+)$/.exec(t); if (m) items.push({ label: m[1].trim(), text: m[2].trim() }); else if (items.length) items[items.length - 1].text += ' ' + t; });
+          if (items.length >= 2) out.resume = items;
+        }
+        /* chapitres fixes */
+        var secs = {}, cur = null, skipped = 0, lastCap = '';
+        for (i = 0; i < ch.length; i++) {
+          var el = ch[i];
+          if (el.localName === 'tbl') {
+            if (cur) { var tb = tableBlock(el, lastCap); if (tb) cur.blocks.push(tb); lastCap = ''; }
+            continue;
+          }
+          var ppr = kids(el, 'pPr')[0], sid = attr(ppr && kids(ppr, 'pStyle')[0], 'val'), ol = ppr && kids(ppr, 'outlineLvl')[0], lvl = SL.levels[sid] || (ol ? Number(attr(ol, 'val')) + 1 : 0);
+          if (/^(TM\d|TOC|Tabledesillustrations|TableofFigures|Sommaire|En-t)/i.test(sid)) continue;
+          var tx2 = textOf(el), has = el.getElementsByTagNameNS(NW, 'instrText').length;
+          if (el.getElementsByTagNameNS('http://schemas.openxmlformats.org/drawingml/2006/main', 'blip').length && cur) skipped++;
+          if (!tx2) continue;
+          if (lvl && lvl <= 3 && tx2.length < 160 && !IGNORE.test(noAcc(tx2))) {
+            var title = tx2.replace(/^\s*(\d+\.)+\s*/, '').replace(/^\s*\d+\s+(?=\D)/, '');
+            if (lvl === 1) { var k = fixKey(title); cur = k && !secs[k] ? (secs[k] = { key: k, title: title, blocks: [] }) : null; lastCap = ''; continue; }
+            if (cur) cur.blocks.push({ t: 'h' + lvl, text: title });
+            continue;
+          }
+          if (!cur) continue;
+          if (/^(tableau|figure)\s+[ivxlc\d]+\s*:/i.test(tx2)) { lastCap = tx2.replace(/^(tableau|figure)\s+[ivxlc\d]+\s*:\s*/i, ''); continue; }
+          var rt = richText(el); if (!rt) continue;
+          var isLi = ppr && kids(ppr, 'numPr')[0];
+          if (isLi) { var lb = cur.blocks[cur.blocks.length - 1]; if (lb && lb.t === 'ul') lb.items.push(rt); else cur.blocks.push({ t: 'ul', items: [rt] }); } else cur.blocks.push({ t: 'p', text: rt });
+        }
+        var list = Object.keys(secs).map(function (k) { return secs[k]; }).filter(function (x) { return x.blocks.length; });
+        if (list.length) out.sections = list;
+        if (skipped) out.images = skipped;
+        return out;
+      });
+    });
+  }
+  /** Applique les parties fixes au rapport généré : adresses de couverture + contenu des chapitres fixes (les titres et tout le reste suivent le nouveau canevas). */
+  function applyFixed(res, fx) {
+    var rep = { adresse: false, repris: [], absents: [], images: (fx && fx.images) || 0, message: '' };
+    if (!fx || !res) return rep;
+    if (fx.adresse && fx.adresse.length && res.meta && res.meta.cover) { res.meta.cover.adresse = fx.adresse.slice(); rep.adresse = true; }
+    /* page de garde : lignes reprises telles quelles, sauf la date de réalisation (période actuelle) */
+    if (fx.cover && fx.cover.length && res.meta && res.meta.cover) {
+      var cv = res.meta.cover, hop = !!cv.hopital, nb = 0;
+      fx.cover.forEach(function (t) {
+        var n = noAcc(t), k = '';
+        if (/^(realisation|date|edition)\b|^(janvier|fevrier|mars|avril|mai|juin|juillet|aout|septembre|octobre|novembre|decembre)\b/.test(n)) return;
+        if (ADR.test(t) && t.length < 140) return;
+        if (/^realisee par/.test(n)) k = 'realisePar'; else if (/^commanditee par/.test(n)) k = 'commanditePar';
+        else if (/^direction/.test(n)) k = 'direction';
+        else if (/^zone sanitaire/.test(n)) k = hop ? 'ligne1' : 'ligne2';
+        else if (/^hopital de zone de/.test(n)) k = 'ligne2';
+        else if (/^(rapport|enquete|evaluation)/.test(n)) k = 'titre';
+        if (k && (k in cv)) { cv[k] = t; nb++; }
+      });
+      rep.couverture = nb;
+    }
+    if (fx.resume && fx.resume.length >= 2 && res.resume && res.resume.length) {
+      res.resume.forEach(function (n) {
+        var lab = noAcc(n.label);
+        if (/^(resultats?|conclusion|methodes?)\b/.test(lab)) return;
+        var o = fx.resume.filter(function (x) { return noAcc(x.label) === lab; })[0];
+        if (o && !/[\d%]/.test(o.text) && !/[\d%]/.test(n.text)) { n.text = o.text; rep.resume = (rep.resume || 0) + 1; }
+      });
+    }
+    if (fx.sections && fx.sections.length && res.model && res.model.blocks) {
+      var NAMES = { introduction: 'Introduction', generalites: 'Généralités', conceptuel: 'Cadre conceptuel', cadre: 'Cadre d’étude', annexes: 'Annexes' };
+      fx.sections.forEach(function (sec) {
+        var bl = res.model.blocks, i0 = -1, i1 = bl.length, i;
+        for (i = 0; i < bl.length; i++) if (bl[i].t === 'h1' && fixKey(bl[i].text) === sec.key) { i0 = i; break; }
+        if (i0 < 0) { rep.absents.push(NAMES[sec.key]); return; }
+        for (i = i0 + 1; i < bl.length; i++) if (bl[i].t === 'h1') { i1 = i; break; }
+        var add = sec.blocks.map(function (b) { return JSON.parse(JSON.stringify(b)); });
+        res.model.blocks = bl.slice(0, i0 + 1).concat(add, bl.slice(i1));
+        rep.repris.push(NAMES[sec.key]);
+      });
+      renumber(res);
+    }
+    rep.message = (rep.couverture ? 'Page de garde reprise (hors date). ' : (rep.adresse ? 'Adresses de la couverture reprises. ' : '')) + (rep.resume ? 'Résumé : ' + rep.resume + ' paragraphe(s) fixe(s) repris, les paragraphes à chiffres sont recalculés. ' : '') + (rep.repris.length ? 'Chapitres repris tels quels de l’ancien rapport : ' + rep.repris.join(', ') + '. ' : '') + (rep.absents.length ? 'Absents du nouveau canevas (non repris) : ' + rep.absents.join(', ') + '. ' : '') + (rep.images ? rep.images + ' image(s) de ces chapitres non reprise(s) : ajoutez-les dans l’onglet Images. ' : '') + 'Méthodes, résultats et le reste suivent le nouveau canevas.';
+    return rep;
+  }
+
+  root.RapportImport = { extractFixed: extractFixed, applyFixed: applyFixed, extractInfo: extractInfo, readDocx: readDocx, applyStructure: applyStructure, templateParts: templateParts, sim: sim, norm: norm };
 })(typeof window !== 'undefined' ? window : globalThis);

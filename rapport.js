@@ -1209,7 +1209,8 @@
         para(m.cover.direction, { b: true, sz: 26, sp: 40, jc: 'center', before: 1700, after: 120, line: 276 }) +
         para(m.cover.ligne2, { b: true, sz: 26, sp: 40, jc: 'center', after: 120, line: 276 }) +
         para(m.cover.titre, { b: true, sz: 28, jc: 'center', before: 1500, after: 0, line: 360, border: { color: 'C00000', sz: 12, space: 10 }, fill: 'D9E2F3', ind: { left: 500, right: 500 } }) +
-        para(m.cover.date, { b: true, sz: 22, jc: 'right', before: 4200, after: 0 });
+        para(m.cover.date, { b: true, sz: 22, jc: 'right', before: 4200, after: 0 }) +
+        (m.cover.adresse || []).map(function (t, i) { return para(t, { sz: 18, jc: 'center', before: i === 0 ? 900 : 0, after: 0, line: 240, color: '44546A' }); }).join('');   /* v101 : adresses reprises d'un ancien rapport */
       cover = cover;
       var pgb = '<w:pgBorders w:display="firstPage" w:offsetFrom="page">' + ['top', 'left', 'bottom', 'right'].map(function (k) { return '<w:' + k + ' w:val="twistedLines2" w:sz="18" w:space="24" w:color="2F5496"/>'; }).join('') + '</w:pgBorders>';
       var sect1 = '<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1135" w:right="1841" w:bottom="1135" w:left="1417" w:header="708" w:footer="708" w:gutter="0"/>' + pgb + '<w:cols w:space="708"/></w:sectPr>';

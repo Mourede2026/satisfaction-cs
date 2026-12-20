@@ -119,7 +119,8 @@
     </div>
     <div class="opt" id="impBox">
      <h3 style="margin:0 0 2px">Reprendre la forme d'un ancien rapport</h3>
-     <p class="hint" style="margin:0 0 6px">Importez le rapport Word ou la présentation PowerPoint de la période précédente : le nouveau fichier garde sa structure et reprend les informations générales (population, superficie, consultant, présentation…) dans les champs encore vides ; les chiffres viennent toujours de la collecte actuelle, et ce que vous avez saisi dans le formulaire prime sur l'ancien fichier. Les fichiers importés ne sont pas enregistrés sur le serveur : réimportez-les à chaque nouvelle session.</p>
+     <p class="hint" style="margin:0 0 6px">Importez le rapport Word ou la présentation PowerPoint de la période précédente : le nouveau fichier garde sa structure et reprend les informations générales (population, superficie, consultant, présentation…) dans les champs encore vides ; les chiffres viennent toujours de la collecte actuelle. La structure de l'ancien fichier n'est pas reprise : le nouveau canevas fait foi. Sont repris de l'ancien fichier : la page de garde (adresses comprises, sauf la date), le résumé (les paragraphes qui portent des chiffres sont recalculés), et les chapitres Introduction, Généralités, Cadre conceptuel, Cadre d'étude et Annexes. Méthodes, résultats et le reste suivent le canevas actuel.</p>
+     <label class="ck" style="margin:0 0 6px"><input type="checkbox" id="imp-lock" checked onchange="impLock()"><span>Reprendre tels quels ces chapitres de l'ancien fichier <small style="display:block;font-weight:400;color:#6b7280">Décochez pour que ce que vous avez saisi dans le formulaire prime : l'ancien fichier ne remplit alors que les champs vides.</small></span></label>
      <div class="row" style="margin-top:4px"><label class="fb">📄 Ancien rapport (Word .docx)<input id="imp-docx" type="file" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" style="display:none" onchange="impWord(this)"></label><button class="dng" id="imp-docx-x" style="display:none" onclick="impClear('word')">Retirer</button></div>
      <div id="imp-docx-msg"></div>
      <div class="row" id="imp-ppt-row" style="margin-top:8px;display:flex"><label class="fb">📊 Ancienne présentation (PowerPoint .pptx)<input id="imp-pptx" type="file" accept=".pptx,application/vnd.openxmlformats-officedocument.presentationml.presentation" style="display:none" onchange="impPpt(this)"></label><button class="dng" id="imp-pptx-x" style="display:none" onclick="impClear('ppt')">Retirer</button></div>
@@ -271,8 +272,9 @@
   updDens();renderImgs();$('state').textContent='';
   $('f-edition').onchange=drawHist;drawHist();
   $('pv').innerHTML='<p class="hint">Cliquez sur « Actualiser les données » pour afficher l\'aperçu.</p>';$('prog').innerHTML='';
+  if($('imp-lock'))$('imp-lock').checked=!(p.fixes&&p.fixes.lock===false);
   $('f-svc').checked=!!p.parService;$('f-svcmin').value=p.minService||'';onSvc();
-  IMP={word:p.structureWord?{kind:'docx',titles:p.structureWord.titles||[],nom:p.structureWord.nom||'ancien rapport',saved:true}:null,wordBuf:null,parts:null,ppt:null,pptBuf:null,rep:null};impDraw();
+  IMP={word:null,wordBuf:null,parts:null,ppt:null,pptBuf:null,rep:null};impDraw();
   tab('rap');
  }
 
@@ -364,7 +366,7 @@
   var oh=R.params||{};p.histoAnnees=(oh.histoAnnees||[]).slice();p.histo=oh.histo||{};
   p.recos=$('f-reco').value.split(/\n+/).map(function(x){return x.trim();}).filter(Boolean);
   p.parService=R.niveau==='hopital'&&$('f-svc').checked;p.minService=p.parService?String(Math.max(1,parseInt($('f-svcmin').value,10)||10)):'';
-  if(oh.structureWord)p.structureWord=oh.structureWord;
+    if(oh.fixes){p.fixes=oh.fixes;p.fixes.lock=lockOn();}
   R.params=p;
  }
  function saveReport(quiet){
@@ -393,7 +395,10 @@
   if(!DATA)return null;
   var r=R.niveau==='hopital'?RapportHosp.build(DATA,buildParams()):RapportZone.build(DATA,buildParams());
   IMP.rep=null;
-  if(IMP.word&&IMP.word.titles&&IMP.word.titles.length){IMP.rep=RapportImport.applyStructure(r,IMP.word);impDraw();}
+  IMP.fix=null;
+  var fx=IMP.fixes||(R.params&&R.params.fixes);
+  if(fx&&fx.lock!==false)IMP.fix=RapportImport.applyFixed(r,fx);
+  if(IMP.word||IMP.fix)impDraw();
   return r;
  }
  function refresh(manual){
@@ -502,15 +507,19 @@
   var p=prev.params||{},keys=['f-nom','f-pop','f-popc','f-sup','f-dep','f-quota','f-pub','f-priv','f-cons','f-cmd','f-pres','f-zs','f-cov','f-pz','f-ph'];
   keys.forEach(function(k){if(manual||!$(k).value)$(k).value=p[FM[k]]||$(k).value;});
   ['logo','carte','photo'].forEach(function(w){if(prev[w]&&(manual||!R[w]))R[w]=prev[w];});
-  updDens();renderImgs();
+  R.params=R.params||{};
+  if(p.fixes&&(manual||!R.params.fixes)){R.params.fixes=JSON.parse(JSON.stringify(p.fixes));if($('imp-lock'))$('imp-lock').checked=p.fixes.lock!==false;}
+  updDens();renderImgs();impDraw();
   toast('Informations reprises du rapport « '+prev.titre+' ».');
  }
 
  /* ---------- Analyse par service + reprise d'un ancien fichier (v99) ---------- */
  function onSvc(){var on=$('f-svc').checked;$('svcMin').style.display=on?'grid':'none';if(R){R.params=R.params||{};R.params.parService=on;}}
+ var FORCE={presZone:1,presHopital:1,cadreTexte:1,consultant:1,commanditaire:1,presentateur:1,departement:1};
+ function lockOn(){var c=$('imp-lock');return !c||c.checked;}
  function applyInfo(info){
-  var done=[],lab={population:'population',superficie:'superficie',nbFsPub:'FS publiques',nbFsPriv:'FS privées',departement:'département',consultant:'consultant',commanditaire:'commanditaire',presentateur:'présentateur',presZone:'présentation de la zone',presHopital:'présentation de l\'hôpital',cadreTexte:'cadre d\'étude'};
-  Object.keys(info.fields||{}).forEach(function(k){var id=Object.keys(FM).filter(function(i){return FM[i]===k;})[0],el=id&&$(id);if(el&&!el.value.trim()){el.value=info.fields[k];done.push(lab[k]||k);}});
+  var lk=lockOn(),done=[],lab={population:'population',superficie:'superficie',nbFsPub:'FS publiques',nbFsPriv:'FS privées',departement:'département',consultant:'consultant',commanditaire:'commanditaire',presentateur:'présentateur',presZone:'présentation de la zone',presHopital:'présentation de l\'hôpital',cadreTexte:'cadre d\'étude'};
+  Object.keys(info.fields||{}).forEach(function(k){var id=Object.keys(FM).filter(function(i){return FM[i]===k;})[0],el=id&&$(id);if(el&&(!el.value.trim()||(lk&&FORCE[k]&&el.value.trim()!==String(info.fields[k]).trim()))){el.value=info.fields[k];done.push(lab[k]||k);}});
   updDens();return done;
  }
  function readBuf(f){return new Promise(function(ok,ko){var fr=new FileReader();fr.onload=function(){ok(fr.result);};fr.onerror=function(){ko(new Error('Lecture du fichier impossible.'));};fr.readAsArrayBuffer(f);});}
@@ -520,7 +529,7 @@
   if(koWord)w=impBox('ko','❌ '+esc(koWord));
   else if(W){
    var st=IMP.parts&&Object.keys(IMP.parts).length?'Styles, listes et pied de page de l\'ancien rapport réutilisés.':(W.saved&&!IMP.wordBuf?'Structure enregistrée avec le rapport. Réimportez le fichier pour reprendre aussi ses styles.':'Styles du canevas non retrouvés dans ce fichier : mise en forme standard.');
-   w=impBox('ok','✅ <b>'+esc(W.nom||'ancien rapport')+'</b> — '+W.titles.length+' titre(s) lu(s). '+esc(st)+(IMP.infoWord&&IMP.infoWord.length?'<br>Informations reprises (champs qui étaient vides) : '+esc(IMP.infoWord.join(', '))+'.':'')+(IMP.rep?'<br>'+esc(IMP.rep.message):'<br><span style="color:#6b7280">Cliquez sur « Actualiser les données » pour appliquer cette structure.</span>')+
+   w=impBox('ok','✅ <b>'+esc(W.nom||'ancien rapport')+'</b> — '+esc(st)+(IMP.fixTooBig?' <b>Chapitres repris trop volumineux pour être enregistrés avec le rapport : réimportez le fichier à chaque nouvelle session.</b>':'')+(IMP.infoWord&&IMP.infoWord.length?'<br>Informations reprises (champs qui étaient vides) : '+esc(IMP.infoWord.join(', '))+'.':'')+(IMP.fix&&IMP.fix.message?'<br>'+esc(IMP.fix.message):'')+(IMP.rep?'<br>'+esc(IMP.rep.message):'<br><span style="color:#6b7280">Cliquez sur « Actualiser les données » pour appliquer cette structure.</span>')+
     (IMP.rep&&IMP.rep.ok&&(IMP.rep.retirees.length||IMP.rep.inconnues.length)?'<ul>'+(IMP.rep.retirees.length?'<li>Retirées (absentes de l\'ancien rapport) : '+esc(IMP.rep.retirees.slice(0,12).join(' ; '))+(IMP.rep.retirees.length>12?'…':'')+'</li>':'')+(IMP.rep.inconnues.length?'<li>Ignorées (non produites par l\'application) : '+esc(IMP.rep.inconnues.slice(0,12).join(' ; '))+(IMP.rep.inconnues.length>12?'…':'')+'</li>':'')+'</ul>':''));
   }
   if(koPpt)x=impBox('ko','❌ '+esc(koPpt));
@@ -536,8 +545,11 @@
    pr.nom=f.name;
    return RapportImport.templateParts(buf,pr).then(function(parts){
     IMP.word=pr;IMP.wordBuf=buf;IMP.parts=parts;IMP.rep=null;
-    R.params=R.params||{};R.params.structureWord={nom:f.name,titles:pr.titles.slice(0,200)};
-    return RapportImport.extractInfo(buf).then(function(inf){IMP.infoWord=applyInfo(inf);},function(){IMP.infoWord=[];}).then(function(){
+    R.params=R.params||{};
+    return RapportImport.extractFixed(buf).catch(function(){return {};}).then(function(fx){
+     IMP.fixes={nom:f.name,lock:lockOn(),adresse:fx.adresse||[],cover:fx.cover||[],resume:fx.resume||[],sections:fx.sections||[],images:fx.images||0};delete R.params.fixes;
+     if(JSON.stringify(IMP.fixes).length<=30000)R.params.fixes=JSON.parse(JSON.stringify(IMP.fixes));else IMP.fixTooBig=true;
+     return RapportImport.extractInfo(buf);}).then(function(inf){IMP.infoWord=applyInfo(inf);},function(){IMP.infoWord=[];}).then(function(){
      impDraw();toast('Ancien rapport lu : cliquez sur « Actualiser les données » pour l\'appliquer.',3500);
      if(DATA)drawPreview();
     });
@@ -559,8 +571,9 @@
    });
   }).catch(function(e){impDraw(null,e.message||'Lecture impossible.');});
  }
+ function impLock(){if(R&&R.params&&R.params.fixes)R.params.fixes.lock=lockOn();if(IMP.fixes)IMP.fixes.lock=lockOn();if(DATA)drawPreview();}
  function impClear(which){
-  if(which==='word'){IMP.word=null;IMP.wordBuf=null;IMP.parts=null;IMP.rep=null;if(R&&R.params)delete R.params.structureWord;}else{IMP.ppt=null;IMP.pptBuf=null;}
+  if(which==='word'){IMP.word=null;IMP.wordBuf=null;IMP.parts=null;IMP.rep=null;if(R&&R.params){delete R.params.fixes;}IMP.fix=null;IMP.fixes=null;}else{IMP.ppt=null;IMP.pptBuf=null;}
   impDraw();if(DATA&&which==='word')drawPreview();
  }
  function download(kind){

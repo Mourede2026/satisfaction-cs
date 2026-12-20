@@ -1,3 +1,9 @@
+## v102
+- **Reprise d'un ancien rapport Word** : la structure de l'ancien fichier n'est pas appliquée (le canevas actuel fait foi). Sont repris : la **page de garde** (intitulés, cabinet, commanditaire, adresses ; la date reste celle de la période), le **résumé** (paragraphes sans chiffres repris tels quels ; Méthodes, Résultats, Conclusion et tout paragraphe à chiffres recalculés avec la collecte actuelle) et, tels quels, les chapitres **Introduction, Généralités, Cadre conceptuel, Cadre d'étude, Annexes** (sous-titres, paragraphes, puces, tableaux). Méthodes d'étude, résultats et le reste suivent le canevas zone ou hôpital.
+- Un chapitre absent du nouveau canevas (ex. « Généralités » dans le rapport de zone) n'est pas ajouté ; les images de ces chapitres ne sont pas reprises (carte, photo : onglet Images).
+- Ces chapitres sont **enregistrés avec le rapport** (30 000 caractères maximum ; au-delà, réimporter à chaque session). Case « Reprendre tels quels ces chapitres » (cochée par défaut). Le bouton « ↺ Reprendre les informations du dernier rapport de cette structure » reprend aussi ces chapitres.
+- Mise à jour : `rapport_import.js`, `rapport.js`, `AdminRapport.html`, `sw.js` (cache `sat-v102`). Aucun changement de `Code.gs`.
+
 ## v101
 - **Rapports** : la liste des hôpitaux est maintenant construite à partir des trois cibles (usagers, personnel, communauté). Un hôpital qui n'a qu'un seul questionnaire personnel (ou communauté) apparaît donc dans « Type de structure : Hôpital ». Redéployer `Code.gs`.
 
