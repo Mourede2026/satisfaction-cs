@@ -1,3 +1,10 @@
+## v103
+- **Sections d'un hôpital** (Suivi de la collecte → nouvel onglet **🧩 Sections**, activités hôpital) : l'administrateur crée des sections (ex. Maternité, Urgences), fixe un **quota par section et par cible** (usagers, communauté) et **affecte chaque enquêteur à une section**. Le **quota total est la somme des sections**.
+- **L'enquêteur ne choisit rien** : le serveur inscrit la section de l'enquêteur dans la colonne `Section` de chaque questionnaire à l'envoi. Si l'administrateur change l'affectation (par exemple quand le quota est atteint), les anciens questionnaires restent dans l'ancienne section.
+- **Résultats par section** : quota, validés, pourcentage, et atteinte de chaque enquêteur. Un enquêteur n'apparaît dans une section que s'il y a des questionnaires validés ou s'il y est actuellement affecté. Badges « ✅ Quota atteint » et « ⚠️ À réaffecter ». Les questionnaires rejetés (durée, intervalle, plafond) ne comptent pas, comme ailleurs dans le suivi. Le personnel n'est pas concerné (pas de quota par section).
+- Le paiement des enquêteurs et l'objectif unique par cible sont **inchangés**.
+- **Installation** : remplacez `Code.gs`, exécutez une fois `setupSuivi` (crée les feuilles `Sections` et `SectionsEnq`), déployez une **nouvelle version**, puis déposez `AdminSuivi.html` et `sw.js` (cache `sat-v103`).
+
 ## v102
 - **Reprise d'un ancien rapport Word** : la structure de l'ancien fichier n'est pas appliquée (le canevas actuel fait foi). Sont repris : la **page de garde** (intitulés, cabinet, commanditaire, adresses ; la date reste celle de la période), le **résumé** (paragraphes sans chiffres repris tels quels ; Méthodes, Résultats, Conclusion et tout paragraphe à chiffres recalculés avec la collecte actuelle) et, tels quels, les chapitres **Introduction, Généralités, Cadre conceptuel, Cadre d'étude, Annexes** (sous-titres, paragraphes, puces, tableaux). Méthodes d'étude, résultats et le reste suivent le canevas zone ou hôpital.
 - Un chapitre absent du nouveau canevas (ex. « Généralités » dans le rapport de zone) n'est pas ajouté ; les images de ces chapitres ne sont pas reprises (carte, photo : onglet Images).

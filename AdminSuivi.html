@@ -97,7 +97,7 @@
     <button class="alt" id="shBtn" onclick="exportPng(true)" style="display:none">📤 Partager l'image</button>
    </div>
   </div>
-  <div class="tabs" id="tabs"><button id="t-suivi" class="on" onclick="tab('suivi')">📈 Suivi</button><button id="t-rej" onclick="tab('rej')">🚫 Rejets</button><button id="t-sat" onclick="tab('sat')">😊 Satisfaction</button><button id="t-tel" style="display:none" onclick="tab('tel')">📱 Téléphones</button><button id="t-pt" style="display:none" onclick="tab('pt')">📷 Par téléphone</button><button id="t-eff" style="display:none" onclick="tab('eff')">🧑‍⚕️ Effectif</button><button id="t-conf" onclick="tab('conf')">⚙️ Configuration</button></div>
+  <div class="tabs" id="tabs"><button id="t-suivi" class="on" onclick="tab('suivi')">📈 Suivi</button><button id="t-rej" onclick="tab('rej')">🚫 Rejets</button><button id="t-sat" onclick="tab('sat')">😊 Satisfaction</button><button id="t-tel" style="display:none" onclick="tab('tel')">📱 Téléphones</button><button id="t-pt" style="display:none" onclick="tab('pt')">📷 Par téléphone</button><button id="t-eff" style="display:none" onclick="tab('eff')">🧑‍⚕️ Effectif</button><button id="t-sec" style="display:none" onclick="tab('sec')">🧩 Sections</button><button id="t-conf" onclick="tab('conf')">⚙️ Configuration</button></div>
 
   <div id="v-suivi"><div id="report"><div class="empty">Chargement…</div></div></div>
 
@@ -111,6 +111,7 @@
 
   <div id="v-eff" style="display:none"></div>
 
+  <div id="v-sec" style="display:none"></div>
   <div id="v-conf" style="display:none"></div>
  </div>
 </main>
@@ -166,11 +167,11 @@
    pick(cur);
   }).catch(function(e){err(e.message);});
  }
- function pick(id){cur=id;cfg=null;data=null;sat=null;if(view==='conf')loadConf();else if(view==='eff')loadEff();else refresh(true);}
+ function pick(id){cur=id;cfg=null;data=null;sat=null;secSt=null;secTabVis();if(view==='conf')loadConf();else if(view==='sec')loadSec();else if(view==='eff')loadEff();else refresh(true);}
  function tab(v){
-  view=v;['suivi','rej','sat','tel','pt','eff','conf'].forEach(function(k){$('t-'+k).className=v===k?'on':'';$('v-'+k).style.display=v===k?'block':'none';});
+  view=v;['suivi','rej','sat','tel','pt','eff','sec','conf'].forEach(function(k){$('t-'+k).className=v===k?'on':'';$('v-'+k).style.display=v===k?'block':'none';});
   $('expBtn').style.display=$('shBtn').style.display=(v==='suivi')?'':'none';if(v==='suivi'&&!(navigator.canShare&&navigator.share))$('shBtn').style.display='none';
-  if(v==='conf'&&!cfg)loadConf();else if(v==='eff')loadEff();else if(v==='suivi')refresh(true);else if(v==='sat')loadSat();else if(v==='tel')drawTel();else if(v==='pt'){if(data)drawPT();else refresh(true);}else if(v==='rej'){if(data)drawRej();else refresh(true);}
+  if(v==='conf'&&!cfg)loadConf();else if(v==='sec')loadSec();else if(v==='eff')loadEff();else if(v==='suivi')refresh(true);else if(v==='sat')loadSat();else if(v==='tel')drawTel();else if(v==='pt'){if(data)drawPT();else refresh(true);}else if(v==='rej'){if(data)drawRej();else refresh(true);}
  }
  function refresh(manual){
   if(!cur)return;
@@ -567,6 +568,64 @@ function exportSectionImg(id,label,btn){
  /* ---------- Configuration ---------- */
  var st={assigned:{},enqs:[],objGlobal:{},montant:'',dureeMin:'',intervalleMin:'',tailleCentre:'',plafonds:{},quotas:{},montantCentre:'',persCouvre:false,nbCentres:'',effTotal:'',effRows:[],forms:[],sups:[],accts:[]};
  function isAdm(){return me&&me.level==='admin';}
+ /* ---------- v103 : sections d'un hôpital ---------- */
+ var secSt=null;
+ function secTabVis(){var h=a_().level==='hopital'&&hasD('suivi');var b=$('t-sec');if(b)b.style.display=h?'':'none';if(!h&&view==='sec')tab('suivi');}
+ function loadSec(){
+  if(a_().level!=='hopital'){$('v-sec').innerHTML='<div class="box"><div class="empty">Les sections ne concernent que les activités d\'hôpital.</div></div>';return;}
+  $('v-sec').innerHTML='<div class="box"><div class="empty">Chargement…</div></div>';
+  Promise.all([api('suiviSections',{actId:cur}),api('suiviGet',{actId:cur})]).then(function(rs){
+   var r=rs[0];data=rs[1];err('');
+   secSt={forms:r.forms||[],adm:!!r.admin&&isAdm(),enqs:r.enqueteurs||[],assign:r.assign||{},defs:(r.sections||[]).map(function(x){return {name:x.name,q:{usagers:x.quotas.usagers?String(x.quotas.usagers):'',communaute:x.quotas.communaute?String(x.quotas.communaute):''}};})};
+   drawSec();
+  }).catch(function(e){$('v-sec').innerHTML='';err(e.message);});
+ }
+ function secBar(p,ok){var c=ok?'var(--ok)':(p>=50?'var(--brand)':'var(--warn)');return '<div class="bar"><i style="width:'+Math.min(100,p||0)+'%;background:'+c+'"></i></div>';}
+ function drawSec(){
+  var S=data&&data.sections,h='',fl=(secSt&&secSt.forms)||[];
+  if(!S||!S.actif){h+='<div class="box"><h2>🧩 Résultats par section</h2><div class="empty">Aucune section définie pour cette activité.'+(secSt&&secSt.adm?' Créez-les ci-dessous.':' L\'administrateur doit d\'abord les créer.')+'</div></div>';}
+  else{
+   h+='<div class="box"><h2>🧩 Quota total (somme des sections)</h2><p class="hint">Le quota total est la somme des quotas des sections. Un enquêteur n\'apparaît dans une section que s\'il y a enregistré des questionnaires validés ou s\'il y est actuellement affecté.</p>'
+    +'<div class="row" style="gap:14px">'+fl.map(function(f){return '<div><b>'+esc(FORM_LBL[f]||f)+'</b> : '+num(S.totalValides[f]||0)+' / '+num(S.totalQuota[f]||0)+'</div>';}).join('')+'</div>'
+    +(S.pct!=null?'<div class="row"><div style="flex:1">'+secBar(S.pct,S.pct>=100)+'</div><b>'+num(S.pct,1)+' %</b></div>':'')+'</div>';
+   S.sections.forEach(function(o){
+    h+='<div class="box"><div class="row" style="margin:0;justify-content:space-between"><h2 style="margin:0">'+esc(o.name)+'</h2>'+(o.atteint?'<span class="pill" style="background:#e3f5ea;color:var(--ok)">✅ Quota atteint</span>':'')+'</div>'
+     +'<div class="row" style="gap:14px">'+fl.map(function(f){var q=o.quotas[f]||0;return q>0||(o.valid[f]||0)>0?'<div>'+esc(FORM_LBL[f]||f)+' : <b>'+num(o.valid[f]||0)+'</b>'+(q>0?' / '+num(q):'')+'</div>':'';}).join('')+'</div>'
+     +(o.pct!=null?'<div class="row"><div style="flex:1">'+secBar(o.pct,o.atteint)+'</div><b>'+num(o.pct,1)+' %</b></div>':'<p class="hint">Aucun quota fixé pour cette section.</p>')
+     +'<div style="overflow-x:auto;margin-top:8px"><table><thead><tr><th style="text-align:left">Enquêteur</th>'+fl.map(function(f){return '<th>'+esc(FORM_LBL[f]||f)+'</th>';}).join('')+'<th>Total</th><th></th></tr></thead><tbody>'
+     +(o.enqueteurs.length?o.enqueteurs.map(function(r){return '<tr><td>'+esc(r.name)+(r.nom?' '+esc(r.nom):'')+(r.numero?' <span class="hint">n° '+esc(r.numero)+'</span>':'')+'</td>'+fl.map(function(f){return '<td style="text-align:center">'+num(r.valid[f]||0)+'</td>';}).join('')+'<td style="text-align:center"><b>'+num(r.total)+'</b></td><td>'+(r.aReaffecter?'<span class="pill" style="background:#fff3d6;color:var(--warn)">⚠️ À réaffecter</span>':(r.courante?'<span class="pill" style="background:#e8f1fb;color:var(--brand)">Affecté</span>':'<span class="pill" style="background:#eef0f3;color:#6b7280">Ancienne affectation</span>'))+'</td></tr>';}).join(''):'<tr><td colspan="'+(fl.length+3)+'" class="hint">Personne n\'est encore affecté à cette section.</td></tr>')
+     +'</tbody></table></div></div>';
+   });
+   if(S.hors)h+='<div class="box"><h2 style="margin:0 0 6px">Hors section</h2><p class="hint">Questionnaires enregistrés avant la création des sections ou par un enquêteur sans section :'+S.hors.enqueteurs.map(function(r){return ' <b>'+esc(r.name)+'</b> ('+num(r.total)+')';}).join(',')+'.</p></div>';
+   if(S.sansSection&&S.sansSection.length)h+='<div class="box"><h2 style="margin:0 0 6px">Sans section</h2><p class="hint">Enquêteurs inscrits sans section : '+S.sansSection.map(function(r){return esc(r.name)+(r.nom?' '+esc(r.nom):'');}).join(', ')+'.'+(secSt&&secSt.adm?' Affectez-les ci-dessous.':'')+'</p></div>';
+  }
+  if(secSt&&secSt.adm)h+=secEditor();
+  $('v-sec').innerHTML=h;
+ }
+ function secEditor(){
+  var fl=secSt.forms,h='<div class="box"><h2>⚙️ Sections et quotas</h2><p class="hint">Créez les sections (ex. Maternité, Urgences) et fixez le quota attendu par cible. Le quota total est la somme. L\'enquêteur ne choisit pas sa section : c\'est vous qui l\'affectez ci-dessous, et chaque questionnaire reçoit automatiquement la section de l\'enquêteur au moment de l\'envoi.</p>';
+  secSt.defs.forEach(function(d,i){h+='<div class="row"><input data-sn="'+i+'" value="'+esc(d.name)+'" placeholder="Nom de la section" style="flex:2;min-width:140px">'+fl.map(function(f){return '<input data-sq="'+i+'|'+f+'" inputmode="numeric" value="'+esc(d.q[f]||'')+'" placeholder="Quota '+esc(FORM_LBL[f]||f)+'" style="flex:1;min-width:90px">';}).join('')+'<button class="dng" style="flex:0" onclick="secDel('+i+')">🗑️</button></div>';});
+  h+='<div class="row"><button class="alt" style="flex:0" onclick="secAdd()">➕ Ajouter une section</button></div></div>';
+  h+='<div class="box"><h2>👥 Affectation des enquêteurs</h2><p class="hint">Une section par enquêteur à la fois. Quand un enquêteur a atteint le quota de sa section (« ⚠️ À réaffecter » plus haut), affectez-le à une autre : ses questionnaires déjà enregistrés restent dans l\'ancienne section.</p>';
+  h+=secSt.enqs.length?'<table><tbody>'+secSt.enqs.map(function(x){return '<tr><td>'+esc(x.prenom)+' '+esc(x.nom)+' <span class="hint">n° '+esc(x.numero)+'</span></td><td><select data-se="'+esc(x.id)+'"><option value="">— aucune —</option>'+secSt.defs.filter(function(d){return d.name.trim();}).map(function(d){return '<option value="'+esc(d.name)+'"'+(secSt.assign[x.id]===d.name?' selected':'')+'>'+esc(d.name)+'</option>';}).join('')+'</select></td></tr>';}).join('')+'</tbody></table>':'<div class="empty">Aucun enquêteur inscrit pour le moment.</div>';
+  h+='<div class="row"><button class="pri" id="secSave" style="flex:0" onclick="secSave()">💾 Enregistrer les sections</button><span id="secMsg" class="hint"></span></div></div>';
+  return h;
+ }
+ function secRead(){
+  document.querySelectorAll('[data-sn]').forEach(function(el){secSt.defs[+el.getAttribute('data-sn')].name=el.value;});
+  document.querySelectorAll('[data-sq]').forEach(function(el){var p=el.getAttribute('data-sq').split('|');secSt.defs[+p[0]].q[p[1]]=el.value;});
+  var old=secSt.assign;secSt.assign={};document.querySelectorAll('[data-se]').forEach(function(el){if(el.value)secSt.assign[el.getAttribute('data-se')]=el.value;});
+ }
+ function secAdd(){secRead();secSt.defs.push({name:'',q:{usagers:'',communaute:''}});drawSec();}
+ function secDel(i){secRead();var d=secSt.defs[i];if(d.name&&!confirm('Supprimer la section « '+d.name+' » ? Ses questionnaires déjà enregistrés passeront « hors section ».'))return;secSt.defs.splice(i,1);Object.keys(secSt.assign).forEach(function(k){if(secSt.assign[k]===d.name)delete secSt.assign[k];});drawSec();}
+ function secSave(){
+  secRead();var names={};
+  for(var i=0;i<secSt.defs.length;i++){var n=secSt.defs[i].name.trim();if(!n){err('Donnez un nom à chaque section.');return;}if(names[n.toLowerCase()]){err('Deux sections portent le même nom : « '+n+' ».');return;}names[n.toLowerCase()]=1;}
+  err('');var b=$('secSave');b.disabled=true;
+  var secs=secSt.defs.map(function(d){return {name:d.name.trim(),quotas:{usagers:d.q.usagers,communaute:d.q.communaute}};});
+  api('suiviSectionsSave',{actId:cur,sections:secs,assign:secSt.assign}).then(function(r){toast('✅ '+r.sections+' section(s), '+r.affectes+' enquêteur(s) affecté(s)');loadSec();}).catch(function(e){b.disabled=false;err(e.message);});
+ }
+
  function loadConf(){
   $('v-conf').innerHTML='<div class="box"><div class="empty">Chargement…</div></div>';
   api('suiviConfig',{actId:cur}).then(function(r){
