@@ -330,10 +330,10 @@
 
  /* ---------- Mon attestation (disponible dès que l'administrateur l'a validée) ---------- */
  var attData=null;
- function libDefault(a){return String(a.cible||'').trim().replace(/^(zone\s+sanitaire\s+(de\s+|d['’]\s*)?|zs\s+|h[oô]pital\s+de\s+zone\s+(de\s+|d['’]\s*)?|h[oô]pital\s+(de\s+|d['’]\s*)?|hz\s+)/i,'');}
+ function libDefault(a){return String(a.cible||'').trim().replace(/^(zone\s+sanitaire\s+(de\s+|d['’]\s*)?|zs\s+|h[oô]pital\s+de\s+zone\s+(de\s+|d['’]\s*)?|centre\s+hospitalier\s+d[ée]partemental\s+(de\s+|du\s+|d['’]\s*)?|chd\s+|centre\s+de\s+sant[ée]\s+(de\s+|d['’]\s*)?|cs\s+|h[oô]pital\s+(de\s+|d['’]\s*)?|hz\s+)/i,'');}
  function attDoc(r){
   var p=r.params||{},debut=p.debut||r.debut||'',fin=p.fin||r.fin||'';
-  return {level:r.level,libelle:p.libelle||libDefault(r),debut:debut,fin:fin,annee:p.annee||debut.slice(0,4)||fin.slice(0,4),lieu:p.lieu||'Cotonou',dateSignature:p.dateSignature,qualite:p.qualite||'',fonction:r.fonction||'enqueteur',nom:r.nom,prenom:r.prenom};
+  return {level:r.level,cadre:p.cadre||'',cadreAutre:p.cadreAutre||'',libelle:p.libelle||libDefault(r),debut:debut,fin:fin,annee:p.annee||debut.slice(0,4)||fin.slice(0,4),lieu:p.lieu||'Cotonou',dateSignature:p.dateSignature,qualite:p.qualite||'',fonction:r.fonction||'enqueteur',nom:r.nom,prenom:r.prenom};
  }
  function attMsg(t,c){var m=$('attMsg');m.className=c||'';m.textContent=t||'';}
  function attStatus(auto){

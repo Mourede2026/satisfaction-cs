@@ -18,6 +18,37 @@
   };
   function fonctionOf(d) { return FONCTIONS[d && d.fonction] ? d.fonction : 'enqueteur'; }
   var assets = null;
+  /* Cadre de l'enquête : le choix de l'administrateur (zone sanitaire, hôpital de zone, CHD, centre de santé ou autre structure) détermine la formulation, avec les bons articles et élisions. */
+  var CADRES = {
+    zone: { label: 'Zone sanitaire', pre: 'de la Zone Sanitaire ', lie: false, fic: 'Zone_Sanitaire' },
+    hz: { label: 'Hôpital de zone', pre: 'de l’Hôpital de zone ', lie: true, fic: 'Hopital' },
+    chd: { label: 'Centre hospitalier départemental (CHD)', pre: 'du Centre Hospitalier Départemental ', lie: true, fic: 'CHD' },
+    cs: { label: 'Centre de santé', pre: 'du Centre de Santé ', lie: true, fic: 'Centre_de_Sante' },
+    autre: { label: 'Autre structure', pre: '', lie: true, fic: 'Structure' }
+  };
+  function cadreOf(d) { var c = d && d.cadre; return CADRES[c] ? c : (d && d.level === 'hopital' ? 'hz' : 'zone'); }
+  /** Type de structure pour « Autre » : doit commencer par « du », « de la », « de l’ », « des » ou « d’ ». */
+  function autreValide(s) { return /^(du|des|de la|de l['’]|d['’])/i.test(String(s || '').trim()); }
+  /** Liaison correcte avant le nom : Kandi -> « de Kandi », Allada -> « d’Allada », Borgou -> « du Borgou » (si saisi « Le Borgou »), « du Borgou » est conservé. */
+  function liaison(nom) {
+    var l = String(nom || '').trim(), m;
+    if ((m = l.match(/^(du|des|de la|de l['’]|d['’])\s*(.*)$/i))) {
+      var p = m[1].toLowerCase().replace(/'/g, '’'); return { prep: /['’]$/.test(p) ? p : p + ' ', nom: m[2] };
+    }
+    if ((m = l.match(/^(le|la|les|l['’])\s*(.*)$/i))) {
+      var a = m[1].toLowerCase(); return { prep: a === 'le' ? 'du ' : a === 'la' ? 'de la ' : a === 'les' ? 'des ' : 'de l’', nom: m[2] };
+    }
+    return { prep: /^[aeiouyàâäéèêëîïôöùûü]/i.test(l) ? 'd’' : 'de ', nom: l };
+  }
+  /** {pre, lib} : texte normal puis nom en gras, ex. « de l’Hôpital de zone de » + « Kandi ». */
+  function cadreParts(d) {
+    var C = CADRES[cadreOf(d)], lib = String(d.libelle || '').trim();
+    var pre = (cadreOf(d) === 'autre' ? String(d.cadreAutre || '') : C.pre).replace(/\s+/g, ' ').trim();
+    if (!C.lie) return { pre: pre + ' ', lib: lib };
+    var L = liaison(lib); return { pre: pre + ' ' + L.prep, lib: L.nom };
+  }
+  /** Phrase complète (aperçu côté administrateur). */
+  function cadrePhrase(d) { var p = cadreParts(d); return 'Dans le cadre de l’enquête de satisfaction des usagers menée au sein ' + p.pre + p.lib; }
 
   function frDate(iso) {
     var m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
@@ -78,7 +109,7 @@
     });
   }
 
-  /** Données : {nom, prenom, fonction:'enqueteur'|'superviseur'|'coordonnateur', level:'zone'|'hopital', libelle, debut, fin, annee, lieu, dateSignature, qualite} */
+  /** Données : {nom, prenom, fonction:'enqueteur'|'superviseur'|'coordonnateur', level:'zone'|'hopital', cadre:'zone'|'hz'|'chd'|'cs'|'autre', cadreAutre, libelle, debut, fin, annee, lieu, dateSignature, qualite} */
   function render(d) {
     return loadAssets().then(function (A) {
       var cv = document.createElement('canvas'); cv.width = Math.round(PW * S); cv.height = Math.round(PH * S);
@@ -106,8 +137,8 @@
       // corps
       cx.textAlign = 'left'; cx.fillStyle = '#000';
       var X0 = 55.1, W = 732.3, GAP = 6.1, Y0 = 273.1, LIMIT = 411, y = Y0;
-      var lieuTxt = d.level === 'hopital' ? "de l'Hôpital de zone de " : 'de la Zone Sanitaire ';
-      var A1 = [{ t: 'Dans le cadre de l’enquête de satisfaction des usagers menée au sein ' + lieuTxt, b: 0 }, { t: String(d.libelle || ''), b: 1 },
+      var CP = cadreParts(d);
+      var A1 = [{ t: 'Dans le cadre de l’enquête de satisfaction des usagers menée au sein ' + CP.pre, b: 0 }, { t: CP.lib, b: 1 },
         { t: " au titre de l'année ", b: 0 }, { t: String(d.annee || ''), b: 1 }, { t: ' du ', b: 0 }, { t: frDate(d.debut), b: 1 }, { t: ' au ', b: 0 }, { t: frDate(d.fin), b: 1 }, { t: '.', b: 0 }];
       var B1 = [{ t: FN.corps, b: 0 }];
       // 13 pt comme le canevas d'origine ; le corps est réduit par pas de 0,5 pt s'il est plus long (coordonnateur…) pour rester au-dessus de la signature
@@ -158,7 +189,7 @@
     });
   }
   function slug(s) { return String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^A-Za-z0-9]+/g, '_').replace(/^_|_$/g, ''); }
-  function fileName(d) { var f = fonctionOf(d); return 'Attestation_' + (f === 'enqueteur' ? '' : FONCTIONS[f].label + '_') + (d.level === 'hopital' ? 'Hopital' : 'Zone_Sanitaire') + '_' + slug(String(d.nom || '').toUpperCase()) + '_' + slug(d.prenom) + '.pdf'; }
+  function fileName(d) { var f = fonctionOf(d); return 'Attestation_' + (f === 'enqueteur' ? '' : FONCTIONS[f].label + '_') + CADRES[cadreOf(d)].fic + '_' + slug(String(d.nom || '').toUpperCase()) + '_' + slug(d.prenom) + '.pdf'; }
 
-  g.Attestation = { render: render, toPdfBlob: toPdfBlob, fileName: fileName, frDate: frDate, loadAssets: loadAssets, QUALITE_DEFAUT: QUALITE_DEFAUT, FONCTIONS: FONCTIONS, MOIS: MOIS };
+  g.Attestation = { render: render, toPdfBlob: toPdfBlob, fileName: fileName, frDate: frDate, loadAssets: loadAssets, QUALITE_DEFAUT: QUALITE_DEFAUT, FONCTIONS: FONCTIONS, MOIS: MOIS, CADRES: CADRES, cadreOf: cadreOf, cadreParts: cadreParts, cadrePhrase: cadrePhrase, autreValide: autreValide };
 })(window);

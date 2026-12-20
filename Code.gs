@@ -1585,7 +1585,7 @@ var ENQ_SHEET_NAME = 'Enqueteurs', FACT_SHEET_NAME = 'Factures', ATT_SHEET_NAME 
 var ENQ_HEADERS = ['ID', 'IdActivité', 'Activité', 'Niveau', 'Cible', 'Début', 'Fin', 'Nom', 'Prénom', 'Clé', 'CrééLe', 'Validée', 'ValidéeLe', 'Numéro', 'MoMo', 'Admis'];
 var ENQ_ID_COL = 'IdEnquêteur', ENQ_NUM_COL = 'N° enquêteur'; // colonnes ajoutées par le serveur aux feuilles de réponses
 var FACT_HEADERS = ['ID', 'IdEnqueteur', 'Fichier', 'FileId', 'Taille', 'AjoutéLe'];
-var ATT_HEADERS = ['IdActivité', 'Libellé', 'Début', 'Fin', 'Année', 'Lieu', 'DateSignature', 'Qualité', 'ModifiéLe'];
+var ATT_HEADERS = ['IdActivité', 'Libellé', 'Début', 'Fin', 'Année', 'Lieu', 'DateSignature', 'Qualité', 'ModifiéLe', 'Cadre', 'CadreAutre'];
 /* v63 : fonction exercée (enquêteur, superviseur de proximité, coordonnateur) -> texte d'attestation propre à chacune, même présentation.
  * AttestFonctions : une ligne par personne (à défaut : « superviseur » si son numéro commence par S-, sinon « enquêteur »).
  * AttestParamsF : dates et intitulé propres aux superviseurs / coordonnateurs d'une activité (vides = dates de collecte de l'activité). */
@@ -2099,7 +2099,7 @@ function handleGetAttestation(d) {
 function attestParamsMap_() {
   var m = {};
   rowsOf_(tsheet_(ATT_SHEET_NAME, ATT_HEADERS), ATT_HEADERS.length).forEach(function (r) {
-    var v = r.v; m[String(v[0])] = { libelle: String(v[1] || ''), debut: day_(v[2]), fin: day_(v[3]), annee: String(v[4] || ''), lieu: String(v[5] || ''), dateSignature: day_(v[6]), qualite: String(v[7] || '') };
+    var v = r.v; m[String(v[0])] = { libelle: String(v[1] || ''), debut: day_(v[2]), fin: day_(v[3]), annee: String(v[4] || ''), lieu: String(v[5] || ''), dateSignature: day_(v[6]), qualite: String(v[7] || ''), cadre: String(v[9] || ''), cadreAutre: String(v[10] || '') };
   });
   return m;
 }
@@ -2191,10 +2191,15 @@ function handleSaveAttestParams(token, p) {
   if ((debut && !rx.test(debut)) || (fin && !rx.test(fin)) || (ds && !rx.test(ds))) return { ok: false, error: 'Date invalide.' };
   if (debut && fin && fin < debut) return { ok: false, error: 'La date de fin précède la date de début.' };
   if (annee && !/^\d{4}$/.test(annee)) return { ok: false, error: 'Année invalide.' };
-  var row = [id, cleanName_(p.libelle).slice(0, 80), debut, fin, annee, cleanName_(p.lieu).slice(0, 60), ds, '', new Date().toISOString()];
+  var cadre = String(p.cadre || ''), cadreAutre = cleanName_(p.cadreAutre).slice(0, 60);
+  if (['zone', 'hz', 'chd', 'cs', 'autre'].indexOf(cadre) < 0) cadre = '';
+  if (cadre === 'autre' && !/^(du|des|de la|de l['’]|d['’])/i.test(cadreAutre)) return { ok: false, error: 'Le type de structure doit commencer par « du », « de la », « de l’ » ou « des ».' };
+  if (cadre !== 'autre') cadreAutre = '';
+  var row = [id, cleanName_(p.libelle).slice(0, 80), debut, fin, annee, cleanName_(p.lieu).slice(0, 60), ds, '', new Date().toISOString(), cadre, cadreAutre];
   var lock = LockService.getScriptLock(); lock.waitLock(30000);
   try {
     var sh = tsheet_(ATT_SHEET_NAME, ATT_HEADERS), ex = rowsOf_(sh, ATT_HEADERS.length).filter(function (r) { return String(r.v[0]) === id; })[0];
+    if (sh.getRange(1, 10).getValue() === '') sh.getRange(1, 10, 1, 2).setValues([['Cadre', 'CadreAutre']]); // anciennes feuilles : ajoute les deux colonnes
     sh.getRange(ex ? ex.row : sh.getLastRow() + 1, 1, 1, ATT_HEADERS.length).setNumberFormat('@').setValues([row]);
     return { ok: true };
   } finally { lock.releaseLock(); }

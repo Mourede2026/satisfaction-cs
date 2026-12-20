@@ -85,9 +85,22 @@
     <h2>Paramètres de l'attestation</h2>
     <p class="hint" id="pHint"></p>
     <div class="grid g2">
-     <div><label class="l" id="lbLib" for="p-lib">Zone sanitaire / hôpital (nom affiché)</label><input id="p-lib" placeholder="Ex. Zogbodomey-Bohicon-Za kpota"></div>
+     <div><label class="l" for="p-cadre">Cadre de l'enquête (lieu où elle a été menée)</label>
+      <select id="p-cadre" onchange="cadreChange()">
+       <option value="zone">Zone sanitaire</option>
+       <option value="hz">Hôpital de zone</option>
+       <option value="chd">Centre hospitalier départemental (CHD)</option>
+       <option value="cs">Centre de santé</option>
+       <option value="autre">Autre structure…</option>
+      </select></div>
      <div><label class="l">Qualité de l'enquêteur (fixe)</label><input value="Enquêteur (trice) de Terrain" readonly disabled></div>
     </div>
+    <div id="autreBox" style="display:none"><label class="l" for="p-autre">Type de structure, avec son article</label><input id="p-autre" placeholder="Ex. du Centre Médical Communal" oninput="cadreChange()"><p class="hint" style="margin:4px 0 8px">Commencez par « du », « de la », « de l’ » ou « des » (ex. « de la Clinique Saint-Luc »). Le nom ci-dessous sera ajouté après, avec « de » ou « d’ » selon le cas.</p></div>
+    <div class="grid g2">
+     <div><label class="l" id="lbLib" for="p-lib">Nom de la structure</label><input id="p-lib" placeholder="Ex. Zogbodomey-Bohicon-Za kpota" oninput="cadreChange()"></div>
+     <div></div>
+    </div>
+    <div class="hint" id="phrase" style="margin:0 0 10px;padding:8px 10px;border-left:3px solid #1E4696;background:rgba(30,70,150,.06)"></div>
     <div class="grid g3">
      <div><label class="l" for="p-debut">Début de la collecte</label><input id="p-debut" type="date"></div>
      <div><label class="l" for="p-fin">Fin de la collecte</label><input id="p-fin" type="date"></div>
@@ -103,7 +116,7 @@
    <!-- Superviseurs et coordonnateurs -->
    <div class="box">
     <h2>Attestations des superviseurs et des coordonnateurs</h2>
-    <p class="hint">Même présentation que celle des enquêteurs, avec le texte propre à chaque fonction. Le nom de la zone sanitaire ou de l'hôpital (selon l'activité), l'année, le lieu et la date de signature sont ceux des paramètres ci-dessus. Les dates : laissez vides pour reprendre celles de la collecte. Chaque personne reçoit sa fonction grâce au menu « Fonction » de la liste ci-dessous (les superviseurs qui déposent leur facture depuis « Ma facture » sont automatiquement « Superviseur »).</p>
+    <p class="hint">Même présentation que celle des enquêteurs, avec le texte propre à chaque fonction. Le cadre et le nom de la structure, l'année, le lieu et la date de signature sont ceux des paramètres ci-dessus. Les dates : laissez vides pour reprendre celles de la collecte. Chaque personne reçoit sa fonction grâce au menu « Fonction » de la liste ci-dessous (les superviseurs qui déposent leur facture depuis « Ma facture » sont automatiquement « Superviseur »).</p>
     <div class="grid g3">
      <div><label class="l">Superviseur : intitulé (fixe)</label><input value="Superviseur de proximité" readonly disabled></div>
      <div><label class="l" for="pf-sup-debut">Superviseur : début</label><input id="pf-sup-debut" type="date"></div>
@@ -190,12 +203,12 @@
 
  /* ---------- Paramètres de l'attestation ---------- */
  function libDefault(a){
-  return String(a.cible||'').trim().replace(/^(zone\s+sanitaire\s+(de\s+|d['’]\s*)?|zs\s+|h[oô]pital\s+de\s+zone\s+(de\s+|d['’]\s*)?|h[oô]pital\s+(de\s+|d['’]\s*)?|hz\s+)/i,'');
+  return String(a.cible||'').trim().replace(/^(zone\s+sanitaire\s+(de\s+|d['’]\s*)?|zs\s+|h[oô]pital\s+de\s+zone\s+(de\s+|d['’]\s*)?|centre\s+hospitalier\s+d[ée]partemental\s+(de\s+|du\s+|d['’]\s*)?|chd\s+|centre\s+de\s+sant[ée]\s+(de\s+|d['’]\s*)?|cs\s+|h[oô]pital\s+(de\s+|d['’]\s*)?|hz\s+)/i,'');
  }
  /** Valeurs réellement utilisées sur l'attestation : paramètres enregistrés, sinon valeurs de l'activité. */
  function eff(a){
   var p=a.params||{}, debut=p.debut||a.debut||'', fin=p.fin||a.fin||'';
-  return {level:a.level,libelle:p.libelle||libDefault(a),debut:debut,fin:fin,annee:p.annee||debut.slice(0,4)||fin.slice(0,4),lieu:p.lieu||'Cotonou',dateSignature:p.dateSignature||'',qualite:p.qualite||Attestation.QUALITE_DEFAUT};
+  return {level:a.level,cadre:p.cadre||'',cadreAutre:p.cadreAutre||'',libelle:p.libelle||libDefault(a),debut:debut,fin:fin,annee:p.annee||debut.slice(0,4)||fin.slice(0,4),lieu:p.lieu||'Cotonou',dateSignature:p.dateSignature||'',qualite:p.qualite||Attestation.QUALITE_DEFAUT};
  }
  var FN_LBL={enqueteur:'Enquêteur',superviseur:'Superviseur de proximité',coordonnateur:'Coordonnateur / gestionnaire de données'};
  /** Valeurs d'une fonction : celles de l'activité, avec dates et intitulé propres aux superviseurs / coordonnateurs s'ils sont renseignés. */
@@ -208,7 +221,8 @@
  function missing(a){
   var e=eff(a),m=[];
   if(!(a.params&&a.params.dateSignature))m.push('la date de signature');
-  if(!e.libelle)m.push(a.level==='hopital'?"le nom de l'hôpital":'le nom de la zone sanitaire');
+  if(!e.libelle)m.push('le nom de la structure');
+  if(Attestation.cadreOf(e)==='autre'&&!Attestation.autreValide(e.cadreAutre))m.push('le type de structure (« du… », « de la… »)');
   if(!e.debut||!e.fin)m.push('les dates de collecte');
   if(!e.annee)m.push("l'année");
   return m;
@@ -216,9 +230,10 @@
  function drawAct(){
   var a=actOf(cur);$('actView').style.display=a?'block':'none';if(!a)return;
   var e=eff(a);
-  $('lbLib').textContent=a.level==='hopital'?"Nom de l'hôpital (affiché après « Hôpital de zone de »)":'Nom de la zone sanitaire (affiché après « Zone Sanitaire »)';
+  $('p-cadre').value=Attestation.cadreOf(e);$('p-autre').value=e.cadreAutre||'';
   $('p-lib').value=e.libelle;$('p-debut').value=e.debut;$('p-fin').value=e.fin;$('p-annee').value=e.annee;$('p-lieu').value=e.lieu;$('p-sign').value=e.dateSignature;
-  $('pHint').textContent=(a.level==='hopital'?'🏥 Hôpital':'🏘️ Zone sanitaire')+' · Activité « '+a.name+' ». Les champs sont préremplis à partir de l\'activité ; modifiez-les si besoin puis enregistrez.';
+  $('pHint').textContent='Activité « '+a.name+' ». Le cadre est proposé d\'après le niveau de l\'activité ; choisissez le cadre exact (zone sanitaire, hôpital de zone, CHD, centre de santé ou autre), puis enregistrez.';
+  cadreChange();
   var pf=a.paramsF||{},sp=pf.superviseur||{},cp=pf.coordonnateur||{};
   $('pf-sup-debut').value=sp.debut||'';$('pf-sup-fin').value=sp.fin||'';
   $('pf-coo-debut').value=cp.debut||'';$('pf-coo-fin').value=cp.fin||'';
@@ -226,15 +241,23 @@
   $('pState').textContent=a.params?'✅ Paramètres enregistrés':'⚠️ Non enregistrés : renseignez la date de signature puis enregistrez';
   drawSel();drawList();
  }
+ function cadreChange(){
+  var c=$('p-cadre').value;$('autreBox').style.display=c==='autre'?'block':'none';
+  var l={zone:'Nom de la zone sanitaire (affiché après « de la Zone Sanitaire »)',hz:'Nom de l\'hôpital (affiché après « de l’Hôpital de zone »)',chd:'Nom du CHD (ex. Borgou, Ouémé-Plateau)',cs:'Nom du centre de santé',autre:'Nom de la structure'};
+  $('lbLib').textContent=l[c];
+  var d={level:'zone',cadre:c,cadreAutre:$('p-autre').value,libelle:$('p-lib').value.trim()||'…'};
+  $('phrase').textContent=(c==='autre'&&!d.cadreAutre.trim())?'Renseignez le type de structure pour voir la phrase de l\'attestation.':Attestation.cadrePhrase(d)+'.';
+ }
  function readParams(){
-  return {actId:cur,libelle:$('p-lib').value.trim(),qualite:'',debut:$('p-debut').value,fin:$('p-fin').value,annee:$('p-annee').value.trim(),lieu:$('p-lieu').value.trim(),dateSignature:$('p-sign').value};
+  return {actId:cur,cadre:$('p-cadre').value,cadreAutre:$('p-cadre').value==='autre'?$('p-autre').value.trim():'',libelle:$('p-lib').value.trim(),qualite:'',debut:$('p-debut').value,fin:$('p-fin').value,annee:$('p-annee').value.trim(),lieu:$('p-lieu').value.trim(),dateSignature:$('p-sign').value};
  }
  function saveParams(){
   var p=readParams();
   if(!p.dateSignature){err('Indiquez la date de signature.');return;}
-  if(!p.libelle){err("Indiquez le nom de la zone sanitaire ou de l'hôpital.");return;}
+  if(!p.libelle){err("Indiquez le nom de la structure (zone sanitaire, hôpital, CHD, centre de santé…).");return;}
+  if(p.cadre==='autre'&&!Attestation.autreValide(p.cadreAutre)){err("Pour « Autre structure », le type doit commencer par « du », « de la », « de l’ » ou « des » (ex. « du Centre Médical Communal »).");return;}
   err('');api('saveAttestParams',{params:p}).then(function(){
-   var a=actOf(cur);a.params={libelle:p.libelle,qualite:p.qualite,debut:p.debut,fin:p.fin,annee:p.annee,lieu:p.lieu,dateSignature:p.dateSignature};
+   var a=actOf(cur);a.params={cadre:p.cadre,cadreAutre:p.cadreAutre,libelle:p.libelle,qualite:p.qualite,debut:p.debut,fin:p.fin,annee:p.annee,lieu:p.lieu,dateSignature:p.dateSignature};
    toast('Paramètres enregistrés');drawAct();
   }).catch(function(e){err(e.message);});
  }
@@ -253,7 +276,7 @@
   var v=effF(a,fn);
   if(useForm){
    var b=readParams();
-   v={level:a.level,libelle:b.libelle,debut:b.debut,fin:b.fin,annee:b.annee,lieu:b.lieu||'Cotonou',dateSignature:b.dateSignature,qualite:b.qualite||Attestation.QUALITE_DEFAUT};
+   v={level:a.level,cadre:b.cadre,cadreAutre:b.cadreAutre,libelle:b.libelle,debut:b.debut,fin:b.fin,annee:b.annee,lieu:b.lieu||'Cotonou',dateSignature:b.dateSignature,qualite:b.qualite||Attestation.QUALITE_DEFAUT};
    if(fn!=='enqueteur'){var x=readParamsF()[fn];v.debut=x.debut||b.debut;v.fin=x.fin||b.fin;v.qualite='';}
   }
   v.fonction=fn;v.nom=e?e.nom:'DUPONT';v.prenom=e?e.prenom:'Jean';return v;

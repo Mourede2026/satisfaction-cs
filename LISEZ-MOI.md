@@ -1,3 +1,9 @@
+## v105
+- **Attestation : cadre de l'enquête au choix** (Attestations → Paramètres) : l'administrateur choisit **Zone sanitaire, Hôpital de zone, Centre hospitalier départemental (CHD), Centre de santé** ou **Autre structure** (type saisi avec son article, ex. « du Centre Médical Communal »). Par défaut, le cadre est déduit du niveau de l'activité (zone ou hôpital), donc les anciennes attestations ne changent pas.
+- **Français correct automatiquement** : articles et élisions gérés (« de l’Hôpital de zone de Kandi », « du Centre Hospitalier Départemental du Borgou », « du Centre de Santé d’Agla »…). Une **phrase d'aperçu** s'affiche en direct sous le formulaire ; pour « Autre structure », le type doit commencer par « du », « de la », « de l’ » ou « des » (contrôlé).
+- Le nom du fichier PDF suit le cadre (`Attestation_CHD_…`, `Attestation_Centre_de_Sante_…`).
+- Mise à jour : `Code.gs` (nouvelle version à déployer ; deux colonnes `Cadre` et `CadreAutre` s'ajoutent d'elles-mêmes à la feuille `AttestParams`), `attestation.js`, `AdminAttestations.html`, `Facture.html`, `sw.js` (cache `sat-v105`).
+
 ## v104
 - **Quota de section jamais dépassé** : quand une section a reçu son quota pour une cible (usagers, communauté), le serveur **refuse** les questionnaires suivants de cette cible dans cette section (`SECTION_COMPLETE`), quel que soit le nombre d'enquêteurs affectés. Le contrôle se fait sous verrou : deux envois simultanés ne peuvent pas dépasser le quota. Pas de quota pour une cible = pas de plafond.
 - **Plusieurs sections** : le questionnaire va dans la première section de l'enquêteur dont le quota de la cible n'est pas atteint ; si toutes sont atteintes, il est refusé.
