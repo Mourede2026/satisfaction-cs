@@ -209,11 +209,23 @@
         }).catch(function(){ $('momoMsg').textContent = 'Connexion impossible.'; });
       };
     }
+    // v104 : information de l'enquêteur sur sa (ses) section(s) : reste à enquêter, ou quota atteint
+    function secBox(r){
+      var old = $('secInfo'); if (old && old.parentNode) old.parentNode.removeChild(old);
+      var S = r && r.section; if (!S || !S.length) return;
+      var LB = {usagers: 'Usagers', communaute: 'Communauté'}, all = S.every(function(x){ return x.complet; }), h = '';
+      S.forEach(function(x){
+        var parts = Object.keys(x.cibles).map(function(f){ var c = x.cibles[f]; return (LB[f] || f) + ' : ' + (c.reste > 0 ? '<b>reste ' + c.reste + '</b> sur ' + c.quota : '<b>complet</b> (' + c.quota + '/' + c.quota + ')'); });
+        h += '<div style="margin-top:4px">' + (x.complet ? '⛔ ' : '🧩 ') + '<b>' + String(x.name).replace(/[<>&]/g, '') + '</b> — ' + (parts.join(' · ') || 'pas de quota fixé') + '</div>';
+      });
+      var msg = all ? '<b>⛔ Quota atteint dans toutes vos sections.</b> Plus aucune réponse n\'est acceptée : attendez que l\'administrateur vous affecte une nouvelle section.' : '<b>🧩 Ma section</b> — quand le quota est atteint, plus aucune réponse n\'est acceptée dans la section.';
+      box.insertAdjacentHTML('afterbegin', '<p id="secInfo" class="hint" style="background:' + (all ? '#fde8e6' : '#e8f1fb') + ';border-radius:10px;padding:10px 12px;color:' + (all ? '#7a1f16' : '#0f4c81') + '">' + msg + h + '</p>');
+    }
     var cached = null; try { cached = JSON.parse(localStorage.getItem(ck) || 'null'); } catch (e) {}
-    if (cached) draw(cached); else box.innerHTML = '<h2>📊 Mon tableau de bord</h2><p class="hint">Chargement…</p>';
+    if (cached) { draw(cached); secBox(cached); } else box.innerHTML = '<h2>📊 Mon tableau de bord</h2><p class="hint">Chargement…</p>';
     if (!navigator.onLine) return;
     callApi('myCounts', {code: getQr(level), id: en.id, dev: (typeof getDeviceId === 'function') ? getDeviceId() : ''}).then(function(r){
-      if (r && r.ok && r.cibles) { try { localStorage.setItem(ck, JSON.stringify(r)); } catch (e) {} draw(r); if (r.principal === false) { var pb0 = $('cPay'); if (pb0) pb0.innerHTML = ''; } else payBox(r);
+      if (r && r.ok && r.cibles) { try { localStorage.setItem(ck, JSON.stringify(r)); } catch (e) {} draw(r); secBox(r); if (r.principal === false) { var pb0 = $('cPay'); if (pb0) pb0.innerHTML = ''; } else payBox(r);
         if (r.appareil && r.appareil !== 'OK') box.insertAdjacentHTML('afterbegin', '<p class="hint" style="background:#fff4e5;border-radius:10px;padding:10px 12px;color:#7a4a00"><b>📱 ' + (r.appareil === 'REFUSE' ? 'Téléphone refusé par l\'administrateur.' : 'Téléphone en attente d\'autorisation.') + '</b> ' + (r.appareil === 'REFUSE' ? 'Utilisez l\'un de vos 2 téléphones autorisés.' : 'Ce téléphone n\'est pas encore autorisé : un enquêteur ne peut utiliser que 2 téléphones. La demande a été envoyée à l\'administrateur ; vos réponses restent enregistrées sur ce téléphone et seront envoyées dès qu\'il aura accepté.') + '</p>'); }
     }).catch(function(){});
   }

@@ -221,12 +221,15 @@
     var q = getQ(), el = $('qCount'), b = $('status-banner');
     if (q.length) { el.style.display = 'inline-block'; el.textContent = q.length; } else el.style.display = 'none';
     if (!navigator.onLine) { b.className = 'offline'; b.textContent = '⚠️ Hors connexion — les réponses seront sauvegardées localement.'; }
+    else if (q.length && secFullMsg) { b.className = 'offline'; b.textContent = secFullMsg; }
     else if (q.length) { b.className = 'queued'; b.textContent = q.length + ' réponse(s) en attente de synchronisation.'; }
     else { b.className = ''; b.textContent = ''; }
   }
   var syncing = false;
-  function errText(e) {
+  var secFullMsg = '';
+  function errText(e, r) {
     e = String(e || '');
+    if (e === 'SECTION_COMPLETE') { secFullMsg = '⛔ Section « ' + ((r && r.section) || '') + ' » : quota atteint, plus aucune réponse n\'est acceptée. Vos réponses restent sur ce téléphone : attendez votre nouvelle affectation par l\'administrateur.'; return secFullMsg; }
     if (/^APPAREIL_/.test(e)) return '📱 Téléphone non autorisé par l\'administrateur : réponses gardées sur ce téléphone.';
     if (e === 'ENQ_NON_ADMIS' || e === 'ENQ_NON_INSCRIT') return '👤 Inscription à valider par l\'administrateur : réponses gardées sur ce téléphone.';
     if (e === 'ACT_PAS_COMMENCEE') return '⏳ L\'activité n\'a pas encore commencé : réponses gardées sur ce téléphone.';
@@ -236,7 +239,7 @@
     if (syncing) return;
     if (!getQ().length) { if (manual) toast('Aucune réponse en attente.'); return; }
     if (!navigator.onLine) { if (manual) toast('Toujours hors connexion.'); return; }
-    syncing = true;
+    syncing = true; secFullMsg = '';
     var skipped = {}, sent = 0, lastErr = '';
     function stop(m) { syncing = false; badge(); if (m) toast(m); }
     (function next() {
@@ -248,7 +251,7 @@
       }
       callApi(S.fn, item).then(function (r) {
         if (r && r.ok) { setQ(getQ().filter(function (x) { return x._cid !== item._cid; })); sent++; badge(); }
-        else { skipped[item._cid] = 1; lastErr = errText(r && r.error); }   // une réponse en échec ne bloque plus celles qui suivent
+        else { skipped[item._cid] = 1; lastErr = errText(r && r.error, r); }   // une réponse en échec ne bloque plus celles qui suivent
         next();
       }).catch(function () { stop(manual || sent ? 'Connexion instable : réponses gardées sur ce téléphone, nouvel essai automatique.' : ''); });
     })();

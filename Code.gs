@@ -45,7 +45,7 @@ function doPost(e) {
           if (enP && enP.admis && (!d._dev || devCheck_(actP.id, enP.id, d._dev) === 'OK')) {
             d[ACT_COL] = actP.name; d[ACT_ID_COL] = actP.id;
             d[ENQ_ID_COL] = enP.id; d[ENQ_NUM_COL] = enP.numero; d["Identification de l'enquêteur"] = enP.prenom; d['Enqueteur'] = enP.prenom;
-            if (actP.level === 'hopital') { var scP = sectionOfEnq_(actP.id, enP.id); if (scP) d[SEC_COL] = scP; }   // v103 : section fixée par l'administrateur
+            if (actP.level === 'hopital') { var scP = sectionOfEnq_(actP.id, enP.id, 'personnel'); if (scP) d[SEC_COL] = scP; }   // v103 : section fixée par l'administrateur
           }
         }
       }
@@ -68,7 +68,7 @@ function doPost(e) {
           var cl_ = String(d['Structure'] || '').trim();
           if (cl_ && centresAutres_(act.id, en.id)[strip_(cl_)]) return json_({ ok: false, error: 'CENTRE_PRIS' });
         }
-        if (en) { d[ENQ_ID_COL] = en.id; d[ENQ_NUM_COL] = en.numero; d["Identification de l'enquêteur"] = en.prenom; d['Enqueteur'] = en.prenom; if (act.level === 'hopital') { var sc_ = sectionOfEnq_(act.id, en.id); if (sc_) d[SEC_COL] = sc_; } }   // v103 : section fixée par l'administrateur (jamais choisie par l'enquêteur)
+        if (en) { d[ENQ_ID_COL] = en.id; d[ENQ_NUM_COL] = en.numero; d["Identification de l'enquêteur"] = en.prenom; d['Enqueteur'] = en.prenom; if (act.level === 'hopital') { if (fk === 'usagers' || fk === 'communaute') d._secChk = fk; else { var sc_ = sectionOfEnq_(act.id, en.id, fk); if (sc_) d[SEC_COL] = sc_; } } }   // v103 : section fixée par l'administrateur (jamais choisie par l'enquêteur)
       }
     }
     // L'enregistrement audio a été retiré : un ancien formulaire encore en cache peut envoyer un audio, qui est ignoré (jamais stocké).
@@ -189,6 +189,8 @@ function appendRecord_(sheetName, data, keyColumnName) {
   try {
     var sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(sheetName);
     if (!sheet) throw new Error("Feuille introuvable: " + sheetName);
+    // v104 : section et plafond, décidés SOUS VERROU (deux envois simultanés ne peuvent pas dépasser le quota d'une section)
+    if (data._secChk) { var rt_ = sectionRoute_(data[ACT_ID_COL], data[ENQ_ID_COL], data._secChk); delete data._secChk; if (rt_.full) return { ok: false, error: 'SECTION_COMPLETE', section: rt_.sec }; if (rt_.sec) data[SEC_COL] = rt_.sec; }
     var hm = buildHeaderMap_(sheet), keyCol = hm.map[keyColumnName];
     var cols_ = [DATE_COLUMN]; if (data[ACT_COL]) cols_.push(ACT_COL, ACT_ID_COL); if (data[ENQ_ID_COL]) cols_.push(ENQ_ID_COL, ENQ_NUM_COL); if (data[SEC_COL]) cols_.push(SEC_COL);
     if (data._t_start || data.start || data.end) cols_.push(START_COL, END_COL);
@@ -1888,11 +1890,18 @@ function handleMyCounts(d) {
   }
   // v82 : un téléphone ASSOCIÉ ne voit que son propre travail ; le téléphone PRINCIPAL voit le travail de tous les téléphones du compte (objectifs, centres, paiement, MoMo)
   var isP = isPrincipal_(a.id, en.id, d.dev);
+  var secOut = null;   // v104 : sections de l'enquêteur, avec quota, reçus et reste (pour l'informer)
+  try {
+    if (c.sections && c.sections.actif) {
+      var mineS = sectionAssign_(a.id)[String(en.id)] || [], byN = {}; c.sections.sections.forEach(function (o) { byN[o.name] = o; });
+      secOut = mineS.map(function (nm) { var o = byN[nm]; if (!o) return null; var ci = {}; c.sections.forms.forEach(function (f) { var q = o.quotas[f] || 0; if (q > 0) ci[f] = { quota: q, recus: o.recus[f] || 0, reste: Math.max(0, q - (o.recus[f] || 0)) }; }); return { name: nm, cibles: ci, complet: !!o.complet }; }).filter(Boolean);
+    }
+  } catch (e0) { secOut = null; }
   if (!isP) {
     cibles = {}; c.forms.forEach(function (f) { var x = (tel && tel.byForm && tel.byForm[f]) || {}; cibles[f] = { valides: x.valid || 0, rejetes: x.rej || 0, objectif: null, reste: null }; });
     centresOut = []; pay = null; pst = null;
   }
-  return { ok: true, principal: isP, appareil: appareil, tel: tel, momo: isP ? en.momo : '', paiement: pay ? { montant: pay.montant, date: pay.date, momo: pay.momo } : (pst && pst.paye ? { montant: pst.montantPaye, date: pst.datePaye, momo: en.momo || '' } : null), paiementPartiel: pst && pst.partiel ? pst.montantPaye : 0, cibles: cibles, mins: c.mins, debut: act.debut || '', fin: act.fin || '', joursRestants: c.totalDays ? Math.max(0, c.totalDays - c.elapsed) : null,
+  return { ok: true, section: secOut, principal: isP, appareil: appareil, tel: tel, momo: isP ? en.momo : '', paiement: pay ? { montant: pay.montant, date: pay.date, momo: pay.momo } : (pst && pst.paye ? { montant: pst.montantPaye, date: pst.datePaye, momo: en.momo || '' } : null), paiementPartiel: pst && pst.partiel ? pst.montantPaye : 0, cibles: cibles, mins: c.mins, debut: act.debut || '', fin: act.fin || '', joursRestants: c.totalDays ? Math.max(0, c.totalDays - c.elapsed) : null,
     rejDuree: me ? me.rejDuree : 0, rejInterv: me ? me.rejInterv : 0, rejPlafond: me ? me.rejPlafond : 0,
     plafonds: plafondsOf_(a.id), niveau: act.level || '',
     quotas: isP ? c.quotas : {}, montantCentre: c.mins.montantCentre, modeCentre: isP && !!(c.mins.montantCentre > 0 && Object.keys(c.quotas).length), centres: centresOut, gain: isP && me && me.inscrit ? (Number(me.aPayer) || 0) : null, montantDefini: !!(c.paiement && c.paiement.defini), montantMax: isP && c.paiement && c.paiement.defini && c.paiement.mode !== 'centre' ? c.paiement.partParEnq : null };
@@ -2416,10 +2425,11 @@ function suiviCompute_(act) {
   var todayTel_ = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd');
   order.forEach(function (k) {
     var e = enq[k], its = (e.items || []).slice().sort(function (a, b) { return (isNaN(a.s) ? 0 : a.s) - (isNaN(b.s) ? 0 : b.s); }), prevEnd;
-    e.valid = {}; e.secV = {}; e.rej = {}; e.rejDuree = 0; e.rejInterv = 0; e.rejPlafond = 0; e.centres = {}; e.centresAll = {}; var perDay = {}, devs = {}; prevEnd = {};
+    e.valid = {}; e.secV = {}; e.secR = {}; e.rej = {}; e.rejDuree = 0; e.rejInterv = 0; e.rejPlafond = 0; e.centres = {}; e.centresAll = {}; var perDay = {}, devs = {}; prevEnd = {};
     var devInfo = {}, devOrder = []; e.rejets = []; var telCen = {};
     its.forEach(function (it) {
       var bad = false, rj = null, dkey = it.dev || '?'; if (it.dev) devs[it.dev] = 1;
+      if (it.f === 'usagers' || it.f === 'communaute') { var sr_ = it.sec || ''; e.secR[sr_] = e.secR[sr_] || {}; e.secR[sr_][it.f] = (e.secR[sr_][it.f] || 0) + 1; }   // v104 : reçus par section (base du plafond)
       if (!devInfo[dkey]) { devInfo[dkey] = { code: it.dev, total: 0, valid: 0, rej: 0, first: it.s, last: it.e, n: 0 }; devOrder.push(dkey); }
       if (it.c) { var ca = e.centresAll[it.c] = e.centresAll[it.c] || { label: it.cl, tot: {} }; ca.tot[it.f] = (ca.tot[it.f] || 0) + 1; }
       if (!isNaN(it.s) && !isNaN(it.e)) {
@@ -2595,43 +2605,71 @@ function sectionsOf_(actId) {
   });
   out.sort(function (a, b) { return a.ord - b.ord; }); return out;
 }
+/** Affectations : identifiant enquêteur -> liste des sections (dans l'ordre de priorité des sections ; un enquêteur peut en avoir plusieurs). */
 function sectionAssign_(actId) {
-  var ok = {}; sectionsOf_(actId).forEach(function (d) { ok[strip_(d.name)] = d.name; });
-  var m = {}; suiviRows_(SEE_SHEET, SEE_HEADERS).forEach(function (r) { if (String(r.v[0]) === String(actId) && ok[strip_(r.v[2])]) m[String(r.v[1])] = ok[strip_(r.v[2])]; });
+  var defs = sectionsOf_(actId), pos = {}, name = {}; defs.forEach(function (d, i) { pos[strip_(d.name)] = i; name[strip_(d.name)] = d.name; });
+  var m = {}; suiviRows_(SEE_SHEET, SEE_HEADERS).forEach(function (r) {
+    var k = strip_(r.v[2]); if (String(r.v[0]) !== String(actId) || pos[k] === undefined) return;
+    var e = String(r.v[1]); m[e] = m[e] || []; if (m[e].indexOf(name[k]) < 0) m[e].push(name[k]);
+  });
+  Object.keys(m).forEach(function (e) { m[e].sort(function (a, b) { return pos[strip_(a)] - pos[strip_(b)]; }); });
   return m;
 }
-function sectionOfEnq_(actId, enqId) { try { return sectionAssign_(actId)[String(enqId)] || ''; } catch (e) { return ''; } }
+/** Nombre de questionnaires REÇUS par section (clé strip_) pour une cible, toutes personnes confondues. */
+function sectionCounts_(actId, form) {
+  var cnt = {}, sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(form === 'usagers' ? SHEET_USAGERS_H : SHEET_COMMUNAUTE_H);
+  if (!sh || sh.getLastRow() < 2) return cnt;
+  var hm = buildHeaderMap_(sh).map; if (!hm[ACT_ID_COL] || !hm[SEC_COL]) return cnt;
+  var ids = readColumn_(sh, hm, ACT_ID_COL), sv = readColumn_(sh, hm, SEC_COL);
+  for (var i = 0; i < ids.length; i++) if (String(ids[i]) === String(actId)) { var k = strip_(sv[i]); if (k) cnt[k] = (cnt[k] || 0) + 1; }
+  return cnt;
+}
+/** Section d'un nouveau questionnaire et plafond. Une seule section affectée : celle-là. Plusieurs : la première (dans l'ordre) dont le quota de la cible n'est pas atteint.
+ *  Quand toutes les sections de l'enquêteur ont atteint leur quota : full = true et le questionnaire est REFUSÉ (jamais de dépassement). Pas de quota pour la cible = pas de plafond. */
+function sectionRoute_(actId, enqId, form) {
+  var mine = sectionAssign_(actId)[String(enqId)] || []; if (!mine.length) return { sec: '', full: false };
+  if (form !== 'usagers' && form !== 'communaute') return { sec: mine[0], full: false };
+  var defs = {}; sectionsOf_(actId).forEach(function (d) { defs[d.name] = d; });
+  var cnt = sectionCounts_(actId, form);
+  for (var j = 0; j < mine.length; j++) { var q = (defs[mine[j]] && defs[mine[j]].quotas[form]) || 0; if (!(q > 0) || (cnt[strip_(mine[j])] || 0) < q) return { sec: mine[j], full: false }; }
+  return { sec: mine[mine.length - 1], full: true };
+}
+function sectionOfEnq_(actId, enqId, form) { try { return sectionRoute_(actId, enqId, form).sec; } catch (e) { return ''; } }
 
-/** Résultats par section : quota, validés, atteinte de chaque enquêteur. Un enquêteur n'apparaît dans une section que s'il y a des questionnaires validés
- *  ou s'il y est actuellement affecté ; celui qui n'y a jamais travaillé n'y figure pas. */
+/** Résultats par section : quota, reçus (base du plafond), validés, reste, atteinte de chaque enquêteur. Un enquêteur n'apparaît dans une section que s'il y a des questionnaires
+ *  ou s'il y est actuellement affecté. */
 function sectionsStats_(act, enq, order) {
   var defs = sectionsOf_(act.id); if (!defs.length) return { actif: false, sections: [] };
   var assign = sectionAssign_(act.id), forms = ['usagers', 'communaute'].filter(function (f) { return !act.forms.length || act.forms.indexOf(f) > -1; });
-  var keyMap = {}, by = {}, list = [], hors = { name: 'Hors section', valid: {}, enqueteurs: [], horsSection: true };
-  defs.forEach(function (d) { var q = {}; forms.forEach(function (f) { q[f] = d.quotas[f] || 0; }); var o = { name: d.name, quotas: q, valid: {}, enqueteurs: [] }; keyMap[strip_(d.name)] = d.name; by[d.name] = o; list.push(o); });
-  var sans = [];
+  var keyMap = {}, by = {}, list = [], hors = { name: 'Hors section', valid: {}, recus: {}, enqueteurs: [], horsSection: true }, sans = [];
+  defs.forEach(function (d) { var q = {}; forms.forEach(function (f) { q[f] = d.quotas[f] || 0; }); var o = { name: d.name, quotas: q, valid: {}, recus: {}, enqueteurs: [] }; keyMap[strip_(d.name)] = d.name; by[d.name] = o; list.push(o); });
+  function add(map, src) { Object.keys(src || {}).forEach(function (sk) { var nm = sk ? (keyMap[strip_(sk)] || '') : ''; map[nm] = map[nm] || {}; Object.keys(src[sk]).forEach(function (f) { map[nm][f] = (map[nm][f] || 0) + src[sk][f]; }); }); }
   order.forEach(function (k) {
-    var e = enq[k], sv = e.secV || {}, cur = e.id ? (assign[String(e.id)] || '') : '';
-    var per = {};   // nom de section (ou '') -> {f: n}
-    Object.keys(sv).forEach(function (sk) { var nm = sk ? (keyMap[strip_(sk)] || '') : ''; per[nm] = per[nm] || {}; Object.keys(sv[sk]).forEach(function (f) { per[nm][f] = (per[nm][f] || 0) + sv[sk][f]; }); });
-    if (cur && !per[cur]) per[cur] = {};
-    if (e.inscrit && !cur) sans.push({ id: e.id, name: e.name, nom: e.nom, numero: e.numero });
-    Object.keys(per).forEach(function (nm) {
-      var tgt = nm ? by[nm] : hors, row = { id: e.id || '', name: e.name, nom: e.nom || '', numero: e.numero || '', valid: {}, total: 0, courante: !!nm && nm === cur };
-      forms.forEach(function (f) { var n = per[nm][f] || 0; row.valid[f] = n; row.total += n; tgt.valid[f] = (tgt.valid[f] || 0) + n; });
-      if (nm === '' && !row.total) return;
+    var e = enq[k], curL = e.id ? (assign[String(e.id)] || []) : [], per = {}, perR = {};
+    add(per, e.secV); add(perR, e.secR);
+    curL.forEach(function (c0) { per[c0] = per[c0] || {}; perR[c0] = perR[c0] || {}; });
+    if (e.inscrit && !curL.length) sans.push({ id: e.id, name: e.name, nom: e.nom, numero: e.numero });
+    var names = Object.keys(per); Object.keys(perR).forEach(function (n) { if (names.indexOf(n) < 0) names.push(n); });
+    names.forEach(function (nm) {
+      var tgt = nm ? by[nm] : hors, row = { id: e.id || '', name: e.name, nom: e.nom || '', numero: e.numero || '', valid: {}, recus: {}, total: 0, totalRecus: 0, courante: !!nm && curL.indexOf(nm) > -1 };
+      forms.forEach(function (f) { var n = (per[nm] || {})[f] || 0, r = (perR[nm] || {})[f] || 0; row.valid[f] = n; row.recus[f] = r; row.total += n; row.totalRecus += r; tgt.valid[f] = (tgt.valid[f] || 0) + n; tgt.recus[f] = (tgt.recus[f] || 0) + r; });
+      if (nm === '' && !row.totalRecus) return;
       tgt.enqueteurs.push(row);
     });
   });
-  var totQ = {}, totV = {}, sumQ = 0, sumV = 0;
+  var totQ = {}, totV = {}, totR = {}, totReste = {}, sumQ = 0, sumV = 0;
   list.forEach(function (o) {
-    var cap = 0, got = 0, reached = true, hasQ = false;
-    forms.forEach(function (f) { var q = o.quotas[f] || 0, v = o.valid[f] || 0; totQ[f] = (totQ[f] || 0) + q; totV[f] = (totV[f] || 0) + (q > 0 ? Math.min(v, q) : 0); if (q > 0) { hasQ = true; cap += q; got += Math.min(v, q); if (v < q) reached = false; } });
-    o.pct = cap > 0 ? Math.round(got / cap * 1000) / 10 : null; o.atteint = hasQ && reached; sumQ += cap; sumV += got;
-    o.enqueteurs.sort(function (a, b) { return (b.courante ? 1 : 0) - (a.courante ? 1 : 0) || b.total - a.total; });
-    o.enqueteurs.forEach(function (r) { r.aReaffecter = !!(r.courante && o.atteint); });
+    var cap = 0, got = 0, hasQ = false, all = true; o.reste = {}; o.completF = {};
+    forms.forEach(function (f) {
+      var q = o.quotas[f] || 0, v = o.valid[f] || 0, r = o.recus[f] || 0;
+      totQ[f] = (totQ[f] || 0) + q; totV[f] = (totV[f] || 0) + (q > 0 ? Math.min(v, q) : 0); totR[f] = (totR[f] || 0) + (q > 0 ? Math.min(r, q) : 0);
+      if (q > 0) { hasQ = true; cap += q; got += Math.min(v, q); o.reste[f] = Math.max(0, q - r); o.completF[f] = r >= q; totReste[f] = (totReste[f] || 0) + o.reste[f]; if (r < q) all = false; }
+    });
+    o.pct = cap > 0 ? Math.round(got / cap * 1000) / 10 : null; o.complet = hasQ && all; o.atteint = o.complet; sumQ += cap; sumV += got;
+    o.enqueteurs.sort(function (a, b) { return (b.courante ? 1 : 0) - (a.courante ? 1 : 0) || b.totalRecus - a.totalRecus; });
   });
-  return { actif: true, forms: forms, sections: list, hors: (hors.enqueteurs.length ? hors : null), totalQuota: totQ, totalValides: totV, quotaTotal: sumQ, pct: sumQ > 0 ? Math.round(sumV / sumQ * 1000) / 10 : null, sansSection: sans };
+  list.forEach(function (o) { o.enqueteurs.forEach(function (r) { var mine = r.id ? (assign[String(r.id)] || []) : []; r.aReaffecter = !!(r.courante && mine.length && mine.every(function (nm) { return by[nm] && by[nm].complet; })); r.nbSections = mine.length; }); });
+  return { actif: true, forms: forms, sections: list, hors: (hors.enqueteurs.length ? hors : null), totalQuota: totQ, totalValides: totV, totalRecus: totR, totalReste: totReste, quotaTotal: sumQ, pct: sumQ > 0 ? Math.round(sumV / sumQ * 1000) / 10 : null, sansSection: sans };
 }
 function handleSuiviSections(token, actId) {
   var c = suiviAccess_(token, actId, 'suivi'); if (!c.ok) return c;
@@ -2656,7 +2694,7 @@ function handleSuiviSectionsSave(token, actId, sections, assign) {
   if ((sections || []).length && !rows.length) return { ok: false, error: 'Donnez un nom à chaque section.' };
   var ids = {}; enqList_(act.id).forEach(function (x) { ids[String(x.id)] = 1; });
   var arows = [], now = new Date().toISOString();
-  Object.keys(assign || {}).forEach(function (eid) { var sk = strip_(assign[eid]); if (ids[String(eid)] && names[sk]) arows.push([act.id, String(eid), names[sk], now, c.user]); });
+  Object.keys(assign || {}).forEach(function (eid) { var lst = [].concat(assign[eid] == null ? [] : assign[eid]), got = {}; lst.forEach(function (nm) { var sk = strip_(nm); if (ids[String(eid)] && names[sk] && !got[sk]) { got[sk] = 1; arows.push([act.id, String(eid), names[sk], now, c.user]); } }); });
   var lock = LockService.getScriptLock(); lock.waitLock(30000);
   try { suiviReplace_(SEC_SHEET, SEC_HEADERS, act.id, rows); suiviReplace_(SEE_SHEET, SEE_HEADERS, act.id, arows); SpreadsheetApp.flush(); } finally { lock.releaseLock(); }
   return { ok: true, sections: rows.length, affectes: arows.length };

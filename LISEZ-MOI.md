@@ -1,7 +1,16 @@
+## v104
+- **Quota de section jamais dépassé** : quand une section a reçu son quota pour une cible (usagers, communauté), le serveur **refuse** les questionnaires suivants de cette cible dans cette section (`SECTION_COMPLETE`), quel que soit le nombre d'enquêteurs affectés. Le contrôle se fait sous verrou : deux envois simultanés ne peuvent pas dépasser le quota. Pas de quota pour une cible = pas de plafond.
+- **Plusieurs sections** : le questionnaire va dans la première section de l'enquêteur dont le quota de la cible n'est pas atteint ; si toutes sont atteintes, il est refusé.
+- **Résultats (onglet Sections)** : par section et par cible, **reçus / quota / reste** (et validés entre parenthèses) ; reste total par cible ; badge « ⛔ Complète : plus aucune réponse acceptée ».
+- **Enquêteurs informés** : sur leur tableau de bord, un encadré « 🧩 Ma section » indique le **reste à enquêter** par cible, ou « ⛔ Quota atteint » avec l'invitation à attendre une nouvelle affectation. Dans le formulaire, un questionnaire refusé reste sur le téléphone avec un message clair ; il est envoyé automatiquement dès que l'administrateur affecte l'enquêteur à une section qui a encore de la place (ou relève le quota).
+- Le quota compte les questionnaires **reçus** (y compris ceux qu'un contrôle de durée ou d'intervalle rejetterait plus tard). Si des rejets laissent une section sous son quota de validés, l'administrateur peut relever le quota.
+- Mise à jour : `Code.gs` (nouvelle version à déployer), `AdminSuivi.html`, `index.html`, `hform.js`, `sw.js` (cache `sat-v104`).
+
 ## v103
 - **Sections d'un hôpital** (Suivi de la collecte → nouvel onglet **🧩 Sections**, activités hôpital) : l'administrateur crée des sections (ex. Maternité, Urgences), fixe un **quota par section et par cible** (usagers, communauté) et **affecte chaque enquêteur à une section**. Le **quota total est la somme des sections**.
 - **L'enquêteur ne choisit rien** : le serveur inscrit la section de l'enquêteur dans la colonne `Section` de chaque questionnaire à l'envoi. Si l'administrateur change l'affectation (par exemple quand le quota est atteint), les anciens questionnaires restent dans l'ancienne section.
 - **Résultats par section** : quota, validés, pourcentage, et atteinte de chaque enquêteur. Un enquêteur n'apparaît dans une section que s'il y a des questionnaires validés ou s'il y est actuellement affecté. Badges « ✅ Quota atteint » et « ⚠️ À réaffecter ». Les questionnaires rejetés (durée, intervalle, plafond) ne comptent pas, comme ailleurs dans le suivi. Le personnel n'est pas concerné (pas de quota par section).
+- **Plusieurs sections pour un même enquêteur** : cochez-en autant que nécessaire. Chaque questionnaire (usagers ou communauté) est rangé automatiquement dans la **première section de la liste (de haut en bas, bouton ⬆️ pour changer la priorité) dont le quota de cette cible n'est pas atteint** ; si toutes sont atteintes, dans la dernière. Le décompte pour ce choix porte sur les questionnaires reçus (les rejetés éventuels n'y sont pas retirés).
 - Le paiement des enquêteurs et l'objectif unique par cible sont **inchangés**.
 - **Installation** : remplacez `Code.gs`, exécutez une fois `setupSuivi` (crée les feuilles `Sections` et `SectionsEnq`), déployez une **nouvelle version**, puis déposez `AdminSuivi.html` et `sw.js` (cache `sat-v103`).
 
