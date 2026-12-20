@@ -475,7 +475,7 @@
     intro(M, c); cadre(M, c); methodes(M, c); description(M, c);
     c.communes.forEach(function (cn, i) { communeSection(M, c, cn, i); });
     zoneSection(M, c); synthese(M, c); evolution(M, c); conclusion(M, c);
-    return { model: M, ctx: c, meta: { kind: 'zone', title: 'ÉVALUATION DE LA SATISFACTION DES USAGERS DE LA ZONE SANITAIRE ' + c.ZONE, sub: 'Édition ' + c.edition + ' — ' + c.periode, edition: c.edition, consultant: (P && P.consultant) || 'Ets MOUREDE & Associés', commanditaire: (P && P.commanditaire) || 'Administration de la Zone Sanitaire', presentateur: (P && P.presentateur) || 'Équipe de Consultants', draft: !!(P && P.statut !== 'final'), generatedAt: data.generatedAt, structure: c.zone, scope: 'zone', logo: (P && P.logo) || '', cover: { direction: 'DIRECTION DEPARTEMENTALE DE LA SANTE DU ' + String((P && P.departement) || '…').toUpperCase(), ligne2: 'ZONE SANITAIRE ' + String((P && P.nomCouverture) || c.communes.join(' – ') || c.zone).toUpperCase(), titre: 'RAPPORT D’ENQUETE SUR LA SATISFACTION DES USAGERS ET DU PERSONNEL DANS LES FORMATIONS SANITAIRES', date: (P && P.dateRapport) || moisAnnee(data.generatedAt) }, fontSz: 24 }, recos: recoList(c), resume: resumeZone(c), motsCles: 'Évaluation, satisfaction, performance sanitaire, ZS-' + c.zone };
+    return { model: M, ctx: c, meta: { kind: 'zone', title: 'ÉVALUATION DE LA SATISFACTION DES USAGERS DE LA ZONE SANITAIRE ' + c.ZONE, sub: 'Édition ' + c.edition + ' — ' + c.periode, edition: c.edition, consultant: (P && P.consultant) || 'Ets MOUREDE & Associés', commanditaire: (P && P.commanditaire) || 'Administration de la Zone Sanitaire', presentateur: (P && P.presentateur) || 'Équipe de Consultants', draft: !!(P && P.statut !== 'final'), generatedAt: data.generatedAt, structure: c.zone, scope: 'zone', logo: (P && P.logo) || '', cover: { direction: 'DIRECTION DEPARTEMENTALE DE LA SANTE DU ' + String((P && P.departement) || '…').toUpperCase(), ligne2: 'ZONE SANITAIRE ' + String((P && P.nomCouverture) || c.communes.join('-') || c.zone).toUpperCase(), titre: 'EVALUATION DE LA SATISFACTION DES USAGERS DE LA ZONE SANITAIRE ' + String((P && P.nomCouverture) || c.communes.join('-') || c.zone).toUpperCase(), realisePar: 'Réalisée par l’' + ((P && P.consultant) || 'Ets MOUREDE & Associés'), date: (P && P.dateRapport) || moisAnnee(data.generatedAt) }, fontSz: 24 }, recos: recoList(c), resume: resumeZone(c), motsCles: 'Évaluation, satisfaction, performance sanitaire, ZS-' + c.zone };
   }
   root.RapportZone = { build: buildZone, ctx: ctx, fsRows: fsRows, recoList: recoList, KEYS: KEYS };
 })(typeof window !== 'undefined' ? window : globalThis);
@@ -914,7 +914,7 @@
     var dd = data.generatedAt ? new Date(data.generatedAt) : new Date(), zoneTxt = c.zone === c.nm && !(P.nomZoneSanitaire || P.zone) ? '' : c.zone.toUpperCase();
     var mo = MOIS[dd.getMonth()]; mo = mo.charAt(0).toUpperCase() + mo.slice(1);
     return { kind: 'hopital', title: 'ÉVALUATION DE LA SATISFACTION DES CLIENTS — ' + c.NAME, sub: 'Édition ' + c.edition + ' — ' + c.periode, edition: c.edition, consultant: P.consultant || 'Ets MOUREDE & Associés', commanditaire: P.commanditaire || 'Administration de l’Hôpital de Zone de ' + c.nm, presentateur: P.presentateur || 'Équipe de Consultants', draft: P.statut !== 'final', generatedAt: data.generatedAt, structure: c.name, scope: 'hopital', logo: P.logo || '', fontSz: 26,
-      cover: { hopital: true, ligne1: zoneTxt ? 'ZONE SANITAIRE ' + zoneTxt : '', ligne2: 'HÔPITAL DE ZONE DE ' + c.nm.toUpperCase(), titre: 'Enquête de satisfaction des clients de l’hôpital de zone' + (zoneTxt ? ' ' + zoneTxt.charAt(0) + zoneTxt.slice(1).toLowerCase() : ' de ' + c.nm), realisePar: 'Réalisée par l’' + (P.consultant || 'Ets MOUREDE & Associés'), commanditePar: 'Commanditée par : ' + (P.commanditaire || 'Administration de l’Hôpital de Zone de ' + c.nm), date: 'Réalisation : ' + (P.dateRapport || (mo + ' ' + dd.getFullYear())), adresse: ['Adresse 01 BP 882 - COTONOU', 'Tél. : +229 21 33 2178 / 21 33 21 63', 'infos@sante.gouv.bj  —  www.sante.gouv.bj'] } };
+      photo: P.photo || '', cover: { hopital: true, ligne1: zoneTxt ? 'ZONE SANITAIRE ' + zoneTxt : '', ligne2: 'HÔPITAL DE ZONE DE ' + c.nm.toUpperCase(), titre: 'Evaluation de la satisfaction des clients de l’hôpital de zone de ' + c.nm + (zoneTxt ? ' (' + zoneTxt.toLowerCase().replace(/(^|\s)([a-zà-ÿ])/g, function (_, a, b) { return a + b.toUpperCase(); }).replace(/\b(i{1,3}|iv|vi{0,3}|ix|xi{0,3})\b/gi, function (r) { return r.toUpperCase(); }) + ')' : ''), realisePar: 'Réalisée par l’' + (P.consultant || 'Ets MOUREDE & Associés'), commanditePar: 'Commanditée par : ' + (P.commanditaire || 'Administration de l’Hôpital de Zone de ' + c.nm), date: 'Réalisation : ' + (P.dateRapport || (mo + ' ' + dd.getFullYear())), adresse: ['Adresse 01 BP 882 - COTONOU', 'Tél. : +229 21 33 2178 / 21 33 21 63', 'infos@sante.gouv.bj  —  www.sante.gouv.bj'] } };
   }
   function hospRecos(c) {
     if (c.P.recos && c.P.recos.length) return c.P.recos;
@@ -1061,7 +1061,7 @@
 (function (root) {
   'use strict';
   var B = root.RapportBase, f1 = B.f1, isNum = B.isNum;
-  var NS = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture" xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart"';
+  var NS = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture" xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:w10="urn:schemas-microsoft-com:office:word" xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml" xmlns:wp14="http://schemas.microsoft.com/office/word/2010/wordprocessingDrawing" xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape" mc:Ignorable="w14 wp14"';
   var BASE = 24;
   var RF = '<w:rFonts w:ascii="Arial Narrow" w:hAnsi="Arial Narrow" w:cs="Arial Narrow"/>';
   function X(s) { return String(s === null || s === undefined ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
@@ -1175,7 +1175,8 @@
     if (ASSETS) return Promise.resolve(ASSETS);
     base = base || 'modele/';
     function get(n) { return fetch(base + n).then(function (r) { if (!r.ok) throw new Error('Ressource introuvable : ' + n); return r.arrayBuffer(); }); }
-    return Promise.all([get('modele-2026.docx'), get('ministere.png'), get('bandeau.png'), get('fond.jpg')]).then(function (a) { ASSETS = { modele: a[0], ministere: new Uint8Array(a[1]), bandeau: new Uint8Array(a[2]), fond: new Uint8Array(a[3]) }; return ASSETS; });
+    function txt(n) { return get(n).then(function (b) { return new TextDecoder('utf-8').decode(b); }); }
+    return Promise.all([get('modele-2026.docx'), get('ministere.png'), get('bandeau.png'), get('fond.jpg'), txt('couv/zone.xml'), txt('couv/hopital.xml'), txt('couv/photo-run.xml'), txt('couv/hopital-header.xml'), get('couv/hz-fond.jpeg'), get('couv/hz-ministere.png'), get('couv/hz-bandeau.png')]).then(function (a) { ASSETS = { modele: a[0], ministere: new Uint8Array(a[1]), bandeau: new Uint8Array(a[2]), fond: new Uint8Array(a[3]), couv: { zone: a[4], hopital: a[5], photo: a[6], header: a[7], hzFond: new Uint8Array(a[8]), hzMin: new Uint8Array(a[9]), hzBan: new Uint8Array(a[10]) } }; return ASSETS; });
   }
 
   function summaryParas(res) { return (res.resume || []).map(function (s, i) { return para('**' + s.label + ' :** ' + s.text, { sz: 22, line: 300, after: 160, jc: 'both' }); }).join(''); }
@@ -1190,31 +1191,24 @@
       function addRel(type, target) { var id = 'rId' + (nextId++); rels.push('<Relationship Id="' + id + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/' + type + '" Target="' + target + '"/>'); return id; }
       function addMedia(name, u8) { zip.file('word/media/' + name, u8); return addRel('image', 'media/' + name); }
       /* ----- couverture ----- */
-      var PW = 7560000, PH = 10692000, rFond = addMedia('fond.jpg', A.fond), rMin = addMedia('ministere.png', A.ministere), rBan = addMedia('bandeau.png', A.bandeau), logo = dataUrlToU8(m.logo), rLogo = null, lsz = null;
-      var szMin = imgSize(A.ministere), bMin = fitBox(szMin, 2394342, 800000), szBan = imgSize(A.bandeau);
-      if (logo) { lsz = imgSize(logo); rLogo = addMedia('logo-centre.' + lsz.ext, logo); }
-      var anchors = anchorImg(1, rFond, PW, PH, 0, 0, true, 251650000) + anchorImg(2, rBan, 2615565, Math.round(2615565 * szBan.h / szBan.w), Math.round((PW - 2615565) / 2), 560000, false, 251651000) + anchorImg(3, rMin, bMin.cx, bMin.cy, 545465, 820000, false, 251652000) + anchorImg(4, rBan, 2615565, Math.round(2615565 * szBan.h / szBan.w), Math.round((PW - 2615565) / 2), 10050000, false, 251653000);
-      if (rLogo) { var lb = fitBox(lsz, 900000, 900000); anchors += anchorImg(5, rLogo, lb.cx, lb.cy, PW - 1417 * 635 - lb.cx - 200000, 780000, false, 251654000); }
-      var cv = m.cover, cover;
-      if (cv.hopital) {
-        cover = '<w:p>' + ppr({ line: 240 }) + anchors + '</w:p>' +
-          para(cv.ligne1, { b: true, sz: 28, sp: 40, jc: 'center', before: 2200, after: 200, line: 276 }) +
-          para(cv.ligne2, { b: true, sz: 48, color: '1F4E79', jc: 'center', after: 400, line: 276 }) +
-          para(cv.titre, { b: true, sz: 30, jc: 'center', before: 400, after: 0, line: 360, border: { color: 'C00000', sz: 12, space: 10 }, fill: 'D9E2F3', ind: { left: 500, right: 500 } }) +
-          para(cv.realisePar, { sz: 26, jc: 'center', before: 1400, after: 120, line: 276 }) +
-          para(cv.commanditePar, { sz: 26, jc: 'center', after: 120, line: 276 }) +
-          para(cv.date, { b: true, sz: 24, jc: 'right', before: 1200, after: 0 }) +
-          cv.adresse.map(function (t, i) { return para(t, { sz: 18, jc: 'center', before: i === 0 ? 900 : 0, after: 0, line: 240, color: '44546A' }); }).join('');
-      } else cover = '<w:p>' + ppr({ line: 240 }) + anchors + '</w:p>' +
-        para(m.cover.direction, { b: true, sz: 26, sp: 40, jc: 'center', before: 1700, after: 120, line: 276 }) +
-        para(m.cover.ligne2, { b: true, sz: 26, sp: 40, jc: 'center', after: 120, line: 276 }) +
-        para(m.cover.titre, { b: true, sz: 28, jc: 'center', before: 1500, after: 0, line: 360, border: { color: 'C00000', sz: 12, space: 10 }, fill: 'D9E2F3', ind: { left: 500, right: 500 } }) +
-        para(m.cover.date, { b: true, sz: 22, jc: 'right', before: 4200, after: 0 }) +
-        (m.cover.adresse || []).map(function (t, i) { return para(t, { sz: 18, jc: 'center', before: i === 0 ? 900 : 0, after: 0, line: 240, color: '44546A' }); }).join('');   /* v101 : adresses reprises d'un ancien rapport */
-      cover = cover;
-      var pgb = '<w:pgBorders w:display="firstPage" w:offsetFrom="page">' + ['top', 'left', 'bottom', 'right'].map(function (k) { return '<w:' + k + ' w:val="twistedLines2" w:sz="18" w:space="24" w:color="2F5496"/>'; }).join('') + '</w:pgBorders>';
-      var sect1 = '<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1135" w:right="1841" w:bottom="1135" w:left="1417" w:header="708" w:footer="708" w:gutter="0"/>' + pgb + '<w:cols w:space="708"/></w:sectPr>';
-      cover += '<w:p>' + ppr({ sect: sect1, line: 240 }) + '</w:p>';
+      /* v106 : la page de garde est celle des rapports modèles 2026 (zone : Djidja-Abomey-Agbangnizoun ; hôpital : Mènontin) ; seuls les textes changent */
+      var cv = m.cover, hop = !!cv.hopital, CT = A.couv, CR = {}, photoRun = '';
+      function addRelExt(type, target) { var id = 'rId' + (nextId++); rels.push('<Relationship Id="' + id + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/' + type + '" Target="' + target + '" TargetMode="External"/>'); return id; }
+      if (hop) {
+        CR.fond = addMedia('couv-fond.jpeg', CT.hzFond); CR.ministere = addMedia('couv-ministere.png', CT.hzMin); CR.bandeau = addMedia('couv-bandeau.png', CT.hzBan);
+        zip.file('word/header-couv.xml', CT.header); CR.header = addRel('header', 'header-couv.xml');
+        ct.push('<Override PartName="/word/header-couv.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml"/>');
+        var ph = dataUrlToU8(m.photo);
+        if (ph) {   /* photo de l'hôpital : cadrée dans le même cadre que le modèle */
+          var psz = imgSize(ph), BW = 4994652, BH = 2770798, ra = psz.w / psz.h, rb = BW / BH, cr = '';
+          if (ra > rb) { var cx0 = Math.round((1 - rb / ra) / 2 * 100000); cr = '<a:srcRect l="' + cx0 + '" r="' + cx0 + '"/>'; } else if (ra < rb) { var cy0 = Math.round((1 - ra / rb) / 2 * 100000); cr = '<a:srcRect t="' + cy0 + '" b="' + cy0 + '"/>'; }
+          photoRun = CT.photo.replace('{{R:photo}}', addMedia('couv-photo.' + psz.ext, ph)).replace('{{SRC}}', cr).replace(/\{\{CX\}\}/g, BW).replace(/\{\{CY\}\}/g, BH);
+        }
+      } else { CR.fond = addMedia('fond.jpg', A.fond); CR.ministere = addMedia('ministere.png', A.ministere); CR.bandeau = addMedia('bandeau.png', A.bandeau); }
+      CR.mail = addRelExt('hyperlink', 'mailto:sante.infos@gouv.bj');
+      var CV = hop ? { ligne1: cv.ligne1 || '', ligne2: cv.ligne2 || '', titre: cv.titre || '', realisePar: cv.realisePar || '', commanditaire: String(cv.commanditePar || '').replace(/^\s*Commandit[ée]e par\s*:?\s*/i, ''), date: String(cv.date || '').replace(/^\s*R[ée]alisation\s*:?\s*/i, '') }
+        : { direction: cv.direction || '', ligne2: cv.ligne2 || '', titre: cv.titre || '', realisePar: cv.realisePar || ('Réalisée par l’' + (m.consultant || 'Ets MOUREDE & Associés')), date: cv.date || '' };
+      var cover = (hop ? CT.hopital : CT.zone).replace('{{PHOTO}}', function () { return photoRun; }).replace(/\{\{R:(\w+)\}\}/g, function (_, k) { return CR[k]; }).replace(/\{\{(\w+)\}\}/g, function (_, k) { return X(CV[k] == null ? '' : CV[k]); });
       /* ----- résumé + sommaire + listes ----- */
       var ftRid = addRel('footer', 'footer1.xml');
       var resBox = '<w:tbl><w:tblPr><w:tblW w:w="9000" w:type="dxa"/><w:jc w:val="center"/><w:tblBorders>' + ['top', 'left', 'bottom', 'right'].map(function (k) { return '<w:' + k + ' w:val="single" w:sz="18" w:space="0" w:color="C00000"/>'; }).join('') + '</w:tblBorders><w:tblLayout w:type="fixed"/><w:tblCellMar><w:top w:w="200" w:type="dxa"/><w:left w:w="300" w:type="dxa"/><w:bottom w:w="200" w:type="dxa"/><w:right w:w="300" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid><w:gridCol w:w="9000"/></w:tblGrid><w:tr><w:tc><w:tcPr><w:tcW w:w="9000" w:type="dxa"/></w:tcPr>' +

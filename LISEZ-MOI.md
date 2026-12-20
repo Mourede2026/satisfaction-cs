@@ -1,3 +1,10 @@
+## v106
+- **Page de garde Word = celle de vos rapports modèles 2026** : la couverture n'est plus redessinée, elle est reprise des fichiers *ZS-DAA (zone)* et *HZ Mènontin (hôpital)* (images, positions, polices, cadre rouge, adresse en haut à droite, « Réalisée par », « Commanditée par », date, photo de l'hôpital). Seuls les textes changent. Fichiers : `modele/couv/`.
+- **Zone** : plus de cadre à bordure torsadée mal placé, adresse en haut à droite (et non en bas), ligne « Réalisée par », titre « EVALUATION DE LA SATISFACTION DES USAGERS DE LA ZONE SANITAIRE … ».
+- **Hôpital** : fond propre à l'hôpital, pas de bordure, photo de l'hôpital (onglet Images) dans le cadre du modèle, titre « Evaluation de la satisfaction des clients de l’hôpital de zone de … (Zone) ».
+- **Reprise d'un ancien rapport** : les textes de la page de garde situés dans des zones de texte Word sont maintenant lus ligne par ligne (avant, ils étaient collés ensemble), y compris « Commanditée par : » suivi du nom sur la ligne suivante.
+- Mise à jour : `rapport.js`, `rapport_import.js`, `sw.js` (cache `sat-v106`), dossier `modele/couv/` (nouveau). Aucun changement de `Code.gs`.
+
 ## v105
 - **Attestation : cadre de l'enquête au choix** (Attestations → Paramètres) : l'administrateur choisit **Zone sanitaire, Hôpital de zone, Centre hospitalier départemental (CHD), Centre de santé** ou **Autre structure** (type saisi avec son article, ex. « du Centre Médical Communal »). Par défaut, le cadre est déduit du niveau de l'activité (zone ou hôpital), donc les anciennes attestations ne changent pas.
 - **Français correct automatiquement** : articles et élisions gérés (« de l’Hôpital de zone de Kandi », « du Centre Hospitalier Départemental du Borgou », « du Centre de Santé d’Agla »…). Une **phrase d'aperçu** s'affiche en direct sous le formulaire ; pour « Autre structure », le type doit commencer par « du », « de la », « de l’ » ou « des » (contrôlé).
