@@ -136,5 +136,57 @@
     });
   }
 
-  root.RapportImport = { readDocx: readDocx, applyStructure: applyStructure, templateParts: templateParts, sim: sim, norm: norm };
+
+  /* ---------- informations générales d'un ancien fichier (Word ou PowerPoint) ---------- */
+  function cleanNum(x) { return String(x || '').replace(/[\u00A0\u202F]/g, ' ').replace(/\s+/g, ' ').trim().replace(/[ ,.]+$/, ''); }
+  function sectionText(lines, re, stopLvl) {
+    var out = [], on = false, lv = 0;
+    lines.forEach(function (l) {
+      if (l.lvl && re.test(l.text)) { on = true; lv = l.lvl; return; }
+      if (on && l.lvl && l.lvl <= (stopLvl || lv)) on = false;
+      if (on && !l.lvl && l.text.length > 40) out.push(l.text);
+    });
+    return out;
+  }
+  /** Lit un .docx ou .pptx et en tire les informations générales (population, superficie, consultant, présentation de la zone…). */
+  function extractInfo(buf) {
+    var JS = root.JSZip; if (!JS) return Promise.reject(new Error('JSZip indisponible'));
+    return JS.loadAsync(buf).then(function (zip) {
+      var lines = [];
+      if (zip.file('word/document.xml')) {
+        return Promise.all([zip.file('word/document.xml').async('string'), zip.file('word/styles.xml') ? zip.file('word/styles.xml').async('string') : Promise.resolve('')]).then(function (a) {
+          var SL = styleLevels(a[1]), ps = parse(a[0]).getElementsByTagNameNS(NW, 'body')[0].getElementsByTagNameNS(NW, 'p');
+          for (var i = 0; i < ps.length; i++) {
+            var ppr = kids(ps[i], 'pPr')[0], sid = attr(ppr && kids(ppr, 'pStyle')[0], 'val'), ol = ppr && kids(ppr, 'outlineLvl')[0], lvl = SL.levels[sid] || (ol ? Number(attr(ol, 'val')) + 1 : 0), tx = textOf(ps[i]);
+            if (/^(TM\d|TOC|Tabledesillustrations)/i.test(sid) || !tx) continue;
+            lines.push({ lvl: lvl > 0 && lvl <= 4 && tx.length < 160 ? lvl : 0, text: tx });
+          }
+          return lines;
+        });
+      }
+      var names = []; zip.forEach(function (p) { var q = /^ppt\/slides\/slide(\d+)\.xml$/.exec(p); if (q) names.push([Number(q[1]), p]); });
+      names.sort(function (x, z) { return x[0] - z[0]; });
+      return Promise.all(names.map(function (n) { return zip.file(n[1]).async('string'); })).then(function (xs) {
+        xs.forEach(function (x) { var d = parse(x), ps = d.getElementsByTagNameNS('http://schemas.openxmlformats.org/drawingml/2006/main', 'p'); for (var i = 0; i < ps.length; i++) { var t = ''; var ts = ps[i].getElementsByTagNameNS('http://schemas.openxmlformats.org/drawingml/2006/main', 't'); for (var j = 0; j < ts.length; j++) t += ts[j].textContent; t = t.replace(/\s+/g, ' ').trim(); if (t) lines.push({ lvl: 0, text: t }); } });
+        return lines;
+      });
+    }).then(function (lines) {
+      var all = lines.map(function (l) { return l.text; }).join('\n'), f = {}, m;
+      if ((m = /population(?: totale| estimée| de la zone)?[^.\n\d]{0,40}?((?:\d[\d\s\u00A0\u202F]{4,})\d)\s*(?:habitants|hab)/i.exec(all))) f.population = cleanNum(m[1]);
+      if ((m = /superficie[^.\n\d]{0,25}?(\d[\d\s\u00A0\u202F]*\d)\s*(?:km|\.\s|\.$|,|\n)/i.exec(all))) f.superficie = cleanNum(m[1]);
+      if ((m = /(\d+)\s+formations?\s+sanitaires?\s+publiques?/i.exec(all))) f.nbFsPub = m[1];
+      if ((m = /(\d+)\s+formations?\s+sanitaires?\s+priv[ée]es?/i.exec(all))) f.nbFsPriv = m[1];
+      if ((m = /d[ée]partement\s+(?:de\s+l['’]|du\s+|de\s+la\s+|des\s+|de\s+|d['’])?([A-ZÉ][A-Za-zÀ-ÿ'’-]+(?:-[A-ZÉ][A-Za-zÀ-ÿ'’-]+)?)/.exec(all))) f.departement = m[1];
+      if ((m = /\b(Ets\s+[A-ZÉ][^\n|]{3,45}?(?:Associ[ée]s|&[^\n|]{2,25}))/.exec(all))) f.consultant = m[1].replace(/&amp;/g, '&').trim();
+      if ((m = /(Administration (?:de la |de l['’]|du )[^\n|]{5,70})/.exec(all))) f.commanditaire = m[1].trim();
+      if ((m = /(Equipe de [Cc]onsultants|Équipe de [Cc]onsultants)/.exec(all))) f.presentateur = m[1];
+      var pz = sectionText(lines, /^pr[ée]sentation de la zone sanitaire/i), ph = sectionText(lines, /^pr[ée]sentation de l['’]h[ôo]pital/i), cd = sectionText(lines, /^cadre d['’]étude/i, 2);
+      if (pz.length) f.presZone = pz.join('\n');
+      if (ph.length) f.presHopital = ph.join('\n');
+      if (cd.length && !pz.length) f.cadreTexte = cd.join('\n');
+      return { fields: f, trouves: Object.keys(f) };
+    });
+  }
+
+  root.RapportImport = { extractInfo: extractInfo, readDocx: readDocx, applyStructure: applyStructure, templateParts: templateParts, sim: sim, norm: norm };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -2660,7 +2660,7 @@ function handleSuiviDevices(token, actId) {
 /** L'administrateur autorise, refuse ou retire un téléphone d'un enquêteur. */
 function handleSuiviDeviceDecision(token, actId, enqId, dev, decision) {
   var c = suiviAccess_(token, actId); if (!c.ok) return c; if (!c.admin) return { ok: false, error: "Réservé à l'administrateur." };
-  var st = decision === 'AUTORISE' ? 'AUTORISE' : decision === 'REFUSE' ? 'REFUSE' : ''; if (!st) return { ok: false, error: 'Décision invalide.' };
+  var st = decision === 'SUPPRIME' ? 'SUPPRIME' : decision === 'AUTORISE' ? 'AUTORISE' : decision === 'REFUSE' ? 'REFUSE' : ''; if (!st) return { ok: false, error: 'Décision invalide.' };
   if (st === 'AUTORISE') {   // 2 téléphones autorisés au maximum par enquêteur
     var nAut = suiviRows_(AP_SHEET, AP_HEADERS).filter(function (r) { return String(r.v[0]) === String(actId) && String(r.v[1]) === String(enqId) && String(r.v[2]) !== String(dev) && String(r.v[3]) === 'AUTORISE'; }).length;
     if (nAut >= MAX_APPAREILS) return { ok: false, error: 'Cet enquêteur a déjà ' + MAX_APPAREILS + ' téléphones autorisés : retirez-en un avant d\'en autoriser un autre.' };
@@ -2668,6 +2668,12 @@ function handleSuiviDeviceDecision(token, actId, enqId, dev, decision) {
   var lock = LockService.getScriptLock(); lock.waitLock(30000);
   try {
     var sh = tsheet_(AP_SHEET, AP_HEADERS), done = false;
+    if (st === 'SUPPRIME') {   // v99 : le téléphone (même autorisé et déjà connecté) disparaît totalement de la liste ; ses anciennes réponses restent enregistrées
+      var del = suiviRows_(AP_SHEET, AP_HEADERS).filter(function (r) { return String(r.v[0]) === String(actId) && String(r.v[1]) === String(enqId) && String(r.v[2]) === String(dev); }).map(function (r) { return r.row; }).sort(function (x, z) { return z - x; });
+      if (!del.length) return { ok: false, error: 'Téléphone introuvable (déjà supprimé ?).' };
+      del.forEach(function (n) { sh.deleteRow(n); });
+      SpreadsheetApp.flush(); return { ok: true, supprime: true };
+    }
     suiviRows_(AP_SHEET, AP_HEADERS).forEach(function (r) {
       if (String(r.v[0]) === String(actId) && String(r.v[1]) === String(enqId) && String(r.v[2]) === String(dev)) {
         sh.getRange(r.row, 4, 1, 4).setNumberFormat('@').setValues([[st, String(r.v[4]), new Date().toISOString(), c.label || c.user]]); done = true;
@@ -2945,10 +2951,13 @@ function repOptions_(token) {
   var ref = referentiel_(), zones = {}, communes = {};
   Object.keys(ref).forEach(function (k) { var z = ref[k].zone || ''; if (z) { (zones[z] = zones[z] || []).push(k); } communes[k] = z; });
   var hosp = {};
-  try {
-    var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_USAGERS_H);
-    if (sh && sh.getLastRow() >= 2) { var hm = buildHeaderMap_(sh).map; readColumn_(sh, hm, 'fs').forEach(function (h) { h = String(h || '').trim(); if (h) hosp[h] = (hosp[h] || 0) + 1; }); }
-  } catch (e) {}
+  /* v101 : un hôpital est proposé dès qu'il a au moins UN questionnaire, quelle que soit la cible (usagers, personnel ou communauté) */
+  HOSP_KEYS.forEach(function (k) {
+    try {
+      var cfg = HOSP_CFG[k], sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(cfg.sheet);
+      if (sh && sh.getLastRow() >= 2) { var hm = buildHeaderMap_(sh).map; readColumn_(sh, hm, cfg.hosp).forEach(function (h) { h = String(h || '').trim(); if (h) hosp[h] = (hosp[h] || 0) + 1; }); }
+    } catch (e) {}
+  });
   return { ok: true, periods: periodsList_(), activities: activitiesRows_().map(function (a) { return { id: a.id, name: a.name, level: a.level, debut: a.debut, fin: a.fin }; }),
     zones: Object.keys(zones).sort().map(function (z) { return { name: z, communes: zones[z].sort() }; }), hospitals: Object.keys(hosp).sort() };
 }

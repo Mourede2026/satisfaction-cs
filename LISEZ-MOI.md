@@ -1,3 +1,10 @@
+## v101
+- **Rapports** : la liste des hôpitaux est maintenant construite à partir des trois cibles (usagers, personnel, communauté). Un hôpital qui n'a qu'un seul questionnaire personnel (ou communauté) apparaît donc dans « Type de structure : Hôpital ». Redéployer `Code.gs`.
+
+## v100
+- **Téléphones** (Suivi → Téléphones) : bouton « 🗑️ Supprimer » sur chaque ligne, y compris un téléphone autorisé et déjà connecté ; il disparaît totalement de la liste (ses anciennes réponses restent comptées). Redéployer `Code.gs`.
+- **Graphiques de satisfaction** (Word, PowerPoint, aperçu) : noms des domaines à l'horizontale (à la ligne, plus en oblique), valeurs dans un petit cadre blanc au pied de chaque barre, ligne de moyenne noire sans légende, petite bulle « Moyenne : xx,x% » sur la ligne ; légende réduite à « Domaine non satisfait / satisfait ».
+
 ## Analyse par service et reprise d'un ancien rapport (v99)
 - **Analyse par service (hôpitaux)** : dans *Administration → Rapports*, onglet 1, cocher « Analyse par service ». Le niveau de satisfaction des usagers en cours de séjour est alors présenté service par service (service consulté = question A1a), avec la même présentation pour chaque service : tableaux de domaine (hospitalisés / ambulatoires), verbatims par domaine, graphique des domaines, plus un tableau et un graphique comparant les services. Personnel, communautés, pratiques parallèles, verbatims, recommandations et conclusion restent faits pour l'ensemble de l'hôpital. Un service ayant moins d'usagers que l'« effectif minimum » (10 par défaut) n'est pas présenté à part ; ses réponses restent dans le global.
 - **Reprise d'un ancien fichier** : même onglet, « Reprendre la forme d'un ancien rapport ».
