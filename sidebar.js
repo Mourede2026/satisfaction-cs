@@ -49,6 +49,12 @@
       'body.hasSide{padding-left:236px}' +
       'body.hasSide header nav,body.hasSide header>a{display:none!important}' +
       '@media (max-width:900px){body.hasSide{padding-left:0}#sideNav{transform:translateX(-105%)}body.sideOpen #sideNav{transform:none}body.sideOpen #sideOv{display:block}#sideBtn{display:block}body.sideOpen #sideBtn{left:246px}body.hasSide header{padding-left:58px}}' +
+      '#sideNav .sn-h{position:relative;padding-right:44px}' +
+      '#sideNav .sn-fold{position:absolute;top:12px;right:8px;width:30px;height:30px;border:1px solid rgba(255,255,255,.45);background:transparent;color:#fff;border-radius:8px;cursor:pointer;font-size:1rem;line-height:1;padding:0}' +
+      '#sideNav .sn-fold:hover{background:rgba(255,255,255,.18)}' +
+      'body.hasSide{transition:padding-left .2s}' +
+      '@media (min-width:901px){body.hasSide.sideHide{padding-left:0}body.hasSide.sideHide #sideNav{transform:translateX(-105%);box-shadow:none}body.hasSide.sideHide #sideBtn{display:block}body.hasSide.sideHide header{padding-left:58px}}' +
+      '@media (max-width:900px){#sideNav .sn-fold{display:none}}' +
       '@media print{#sideNav,#sideBtn,#sideOv{display:none!important}body.hasSide{padding-left:0!important}}';
     document.head.appendChild(s);
   }
@@ -63,14 +69,19 @@
     while (box.firstChild) document.body.appendChild(box.firstChild);
     document.body.classList.add('hasSide');
     var close = function () { document.body.classList.remove('sideOpen'); };
-    document.getElementById('sideBtn').onclick = function () { document.body.classList.toggle('sideOpen'); };
+    /* v109 : sur ordinateur, la bande latérale se replie (bouton « ‹ ») et se déplie (bouton ☰) ; le choix est mémorisé */
+    var wide = function () { return window.innerWidth > 900; };
+    var fold = function (hide) { document.body.classList.toggle('sideHide', hide); try { localStorage.setItem('sideCollapsed', hide ? '1' : '0'); } catch (e) {} };
+    try { if (localStorage.getItem('sideCollapsed') === '1') document.body.classList.add('sideHide'); } catch (e) {}
+    var fb = document.getElementById('sideFold'); if (fb) fb.onclick = function () { fold(true); };
+    document.getElementById('sideBtn').onclick = function () { if (wide()) fold(!document.body.classList.contains('sideHide')); else document.body.classList.toggle('sideOpen'); };
     document.getElementById('sideOv').onclick = close;
   }
   /* Menu d'avant connexion : « Connexion » pour tout le monde (les enquêteurs qui scannent leur QR n'en ont pas besoin) */
   function buildPublic() {
     if (document.getElementById('sideNav')) return;
     css();
-    mount('<aside id="sideNav"><div class="sn-h">Satisfaction<small>Plateforme de suivi</small></div><nav>' +
+    mount('<aside id="sideNav"><div class="sn-h">Satisfaction<small>Plateforme de suivi</small><button class="sn-fold" id="sideFold" title="Replier le menu" aria-label="Replier le menu">‹</button></div><nav>' +
       '<a href="Accueil.html"' + (page === 'Accueil.html' ? ' class="on"' : '') + '><span>🏠</span><span>Accueil</span></a>' +
       '<a href="Connexion.html"' + (page === 'Connexion.html' ? ' class="on"' : '') + '><span>🔐</span><span>Connexion</span></a>' +
       '</nav></aside><button id="sideBtn" aria-label="Menu">☰</button><div id="sideOv"></div>');
@@ -93,7 +104,7 @@
       return '<a href="' + it.href + '"' + (it.href === page ? ' class="on"' : '') + '><span>' + it.icon + '</span><span>' + esc(it.label) + '</span></a>';
     }).join('');
     var who = esc(label || '') + (titre ? ' · ' + esc(titre) : (LV[lv] && LV[lv] !== label ? ' · ' + LV[lv] : ''));
-    mount('<aside id="sideNav"><div class="sn-h">Satisfaction<small>👤 ' + who + '</small></div><nav>' + links + '</nav><button class="sn-out" id="snOut">🚪 Déconnexion</button></aside><button id="sideBtn" aria-label="Menu">☰</button><div id="sideOv"></div>');
+    mount('<aside id="sideNav"><div class="sn-h">Satisfaction<small>👤 ' + who + '</small><button class="sn-fold" id="sideFold" title="Replier le menu" aria-label="Replier le menu">‹</button></div><nav>' + links + '</nav><button class="sn-out" id="snOut">🚪 Déconnexion</button></aside><button id="sideBtn" aria-label="Menu">☰</button><div id="sideOv"></div>');
     if (lv === 'admin') pollBadges();
     document.getElementById('snOut').onclick = function () {
       var lo = document.getElementById('logout') || document.getElementById('logoutBtn');

@@ -26,7 +26,7 @@
   function parse(xml) { return new root.DOMParser().parseFromString(xml, 'application/xml'); }
   function kids(el, name) { var o = []; for (var n = el.firstChild; n; n = n.nextSibling) if (n.nodeType === 1 && n.localName === name) o.push(n); return o; }
   function attr(el, name) { return el ? (el.getAttributeNS(NW, name) || el.getAttribute('w:' + name) || '') : ''; }
-  function textOf(p) { var t = ''; var ts = p.getElementsByTagNameNS(NW, 't'); for (var i = 0; i < ts.length; i++) { var fb = false; for (var a = ts[i].parentNode; a && a !== p; a = a.parentNode) if (a.localName === 'Fallback') { fb = true; break; } if (!fb) t += ts[i].textContent; } return t.replace(/\s+/g, ' ').trim(); }   /* v106 : la copie VML « Fallback » des zones de texte Word n'est plus comptée deux fois */
+  function textOf(p) { var t = ''; var ts = p.getElementsByTagNameNS(NW, 't'); for (var i = 0; i < ts.length; i++) t += ts[i].textContent; return t.replace(/\s+/g, ' ').trim(); }
 
   /** Niveaux de titre selon les styles : { styleId: niveau } (styles « Titre n » / « Heading n »). */
   function styleLevels(stylesXml) {
@@ -214,18 +214,6 @@
     var w = rows[0].length, body = rows.slice(1).map(function (r) { var o = r.slice(0, w); while (o.length < w) o.push(''); return o; });
     return { t: 'table', caption: caption || '', head: rows[0], rows: body, lastBold: false, boldRows: [], note: '', first: 'left' };
   }
-  /** v106 : textes de la page de garde, un par paragraphe, y compris ceux des zones de texte (la copie VML « Fallback » de Word est ignorée). */
-  function ownTexts(el) {
-    var all = [el].concat(Array.prototype.slice.call(el.getElementsByTagNameNS(NW, 'p'))), out = [];
-    all.forEach(function (p) {
-      if (el.localName !== 'p' && p === el) return;
-      for (var a = p.parentNode; a; a = a.parentNode) if (a.localName === 'Fallback') return;
-      var t = '', ts = p.getElementsByTagNameNS(NW, 't');
-      for (var i = 0; i < ts.length; i++) { var q = ts[i].parentNode; while (q && q.localName !== 'p') q = q.parentNode; if (q === p) t += ts[i].textContent; }
-      t = t.replace(/\s+/g, ' ').trim(); if (t) out.push(t);
-    });
-    return out;
-  }
   /** Lit un .docx et en tire ce qui ne doit plus changer : adresses de la couverture et contenu des chapitres fixes. */
   function extractFixed(buf) {
     var JS = root.JSZip; if (!JS) return Promise.reject(new Error('JSZip indisponible'));
@@ -236,23 +224,17 @@
         for (n = body.firstChild; n; n = n.nextSibling) if (n.nodeType === 1 && (n.localName === 'p' || n.localName === 'tbl')) ch.push(n);
         /* couverture : paragraphes avant « RESUME » (hors tableaux) */
         var texts = [], iRes = -1;
-        var isRes = function (t) { return /^(resume|abstract)$/.test(noAcc(t)); };
         for (i = 0; i < ch.length && iRes < 0; i++) {
-          if (ch[i].localName === 'tbl') { var fp = ch[i].getElementsByTagNameNS(NW, 'p')[0], q = fp ? textOf(fp) : ''; if (isRes(q)) iRes = i; continue; }
-          var ot = ownTexts(ch[i]);   /* v106 : « RESUME » peut se trouver dans une zone de texte (modèles 2026) */
-          if (ot.some(isRes)) iRes = i; else ot.forEach(function (o) { texts.push(o); });
+          if (ch[i].localName === 'tbl') { var fp = ch[i].getElementsByTagNameNS(NW, 'p')[0], q = fp ? textOf(fp) : ''; if (/^(resume|abstract)$/.test(noAcc(q))) iRes = i; continue; }
+          var tx = textOf(ch[i]); if (tx && /^(resume|abstract)$/.test(noAcc(tx))) iRes = i; else if (tx) texts.push(tx);
         }
         var out = {};
         if (iRes > 0) {
           var adr = texts.filter(function (t) { return t.length < 140 && ADR.test(t); }); if (adr.length) out.adresse = adr.slice(-4);
-          out.cover = texts.slice(0, 30);
+          out.cover = texts.slice(0, 14);
           var rl = [];
           if (ch[iRes].localName === 'tbl') { var pp = ch[iRes].getElementsByTagNameNS(NW, 'p'); for (i = 0; i < pp.length; i++) { var q2 = textOf(pp[i]); if (q2) rl.push(q2); } rl = rl.slice(1); }
-          else {
-            var done = false;
-            ownTexts(ch[iRes]).forEach(function (q4) { if (done || isRes(q4)) return; rl.push(q4); if (/^mots?\s*cles?/.test(noAcc(q4))) done = true; });
-            if (!done) for (i = iRes + 1; i < ch.length && ch[i].localName === 'p'; i++) { var q3 = textOf(ch[i]); if (q3) rl.push(q3); if (/^mots?\s*cles?/.test(noAcc(q3))) break; }
-          }
+          else { for (i = iRes + 1; i < ch.length && ch[i].localName === 'p'; i++) { var q3 = textOf(ch[i]); if (q3) rl.push(q3); if (/^mots?\s*cles?/.test(noAcc(q3))) break; } }
           var items = [];
           rl.forEach(function (t) { if (/^mots?\s*cles?/.test(noAcc(t))) return; var m = /^([A-Za-zÀ-ÿ’' ]{3,40}?)\s*:\s*([\s\S]+)$/.exec(t); if (m) items.push({ label: m[1].trim(), text: m[2].trim() }); else if (items.length) items[items.length - 1].text += ' ' + t; });
           if (items.length >= 2) out.resume = items;
@@ -297,7 +279,7 @@
     /* page de garde : lignes reprises telles quelles, sauf la date de réalisation (période actuelle) */
     if (fx.cover && fx.cover.length && res.meta && res.meta.cover) {
       var cv = res.meta.cover, hop = !!cv.hopital, nb = 0;
-      fx.cover.forEach(function (t, ti) {
+      fx.cover.forEach(function (t) {
         var n = noAcc(t), k = '';
         if (/^(realisation|date|edition)\b|^(janvier|fevrier|mars|avril|mai|juin|juillet|aout|septembre|octobre|novembre|decembre)\b/.test(n)) return;
         if (ADR.test(t) && t.length < 140) return;
@@ -306,7 +288,6 @@
         else if (/^zone sanitaire/.test(n)) k = hop ? 'ligne1' : 'ligne2';
         else if (/^hopital de zone de/.test(n)) k = 'ligne2';
         else if (/^(rapport|enquete|evaluation)/.test(n)) k = 'titre';
-        if (k === 'commanditePar' && !/:\s*\S/.test(t)) t = 'Commanditée par : ' + (fx.cover[ti + 1] || '');   /* modèle 2026 : « Commanditée par : » puis le nom sur la ligne suivante */
         if (k && (k in cv)) { cv[k] = t; nb++; }
       });
       rep.couverture = nb;

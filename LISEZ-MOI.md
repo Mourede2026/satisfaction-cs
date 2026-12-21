@@ -1,9 +1,18 @@
+## v109
+- **Bande latérale repliable** (toutes les pages d'administration, sur ordinateur) : bouton « ‹ » en haut de la bande pour la replier, bouton ☰ en haut à gauche pour la déplier. Quand elle est repliée, le contenu (par exemple l'aperçu de l'attestation en paysage) prend toute la largeur de l'écran. Le choix est mémorisé d'une page à l'autre. Sur téléphone et tablette, le fonctionnement reste celui d'avant (menu ☰ qui s'ouvre par-dessus la page). Fichiers : `sidebar.js`, `sw.js` (cache `sat-v109`).
+
+## v108
+- **Rapport Word, page « Résumé » : le texte remplit le cadre arrondi.** La taille de police (10 à 14 pt) s'ajuste automatiquement à la longueur du résumé et des mots-clés, le texte démarre juste sous la pastille « RESUME » (plus de grand vide) et s'étend jusqu'en bas du cadre, dans les marges. Fichiers : `rapport.js`, `sw.js` (cache `sat-v108`).
+
+## v107
+- **Mot « RESUME » dans une pastille à biseau** (rectangle arrondi gris clair, contour rouge, ombre et relief) posée en haut, à l'intérieur du cadre, comme dans les rapports 2026.
+- **Rapport Word : le cadre de la page « Résumé » est maintenant un rectangle à bords arrondis** (bordure rouge), comme dans les rapports 2026, au lieu d'un rectangle à angles droits. Fichiers : `rapport.js`, `sw.js` (cache `sat-v107`).
+
 ## v106
-- **Page de garde Word = celle de vos rapports modèles 2026** : la couverture n'est plus redessinée, elle est reprise des fichiers *ZS-DAA (zone)* et *HZ Mènontin (hôpital)* (images, positions, polices, cadre rouge, adresse en haut à droite, « Réalisée par », « Commanditée par », date, photo de l'hôpital). Seuls les textes changent. Fichiers : `modele/couv/`.
-- **Zone** : plus de cadre à bordure torsadée mal placé, adresse en haut à droite (et non en bas), ligne « Réalisée par », titre « EVALUATION DE LA SATISFACTION DES USAGERS DE LA ZONE SANITAIRE … ».
-- **Hôpital** : fond propre à l'hôpital, pas de bordure, photo de l'hôpital (onglet Images) dans le cadre du modèle, titre « Evaluation de la satisfaction des clients de l’hôpital de zone de … (Zone) ».
-- **Reprise d'un ancien rapport** : les textes de la page de garde situés dans des zones de texte Word sont maintenant lus ligne par ligne (avant, ils étaient collés ensemble), y compris « Commanditée par : » suivi du nom sur la ligne suivante.
-- Mise à jour : `rapport.js`, `rapport_import.js`, `sw.js` (cache `sat-v106`), dossier `modele/couv/` (nouveau). Aucun changement de `Code.gs`.
+- **Rapport Word : page de garde refaite d'après vos rapports 2026** (ZS-DAA, HZ Mènontin, HZ Bassila). Les éléments sont désormais **placés à position fixe sur la page** (cadres), donc la page de garde ne se déforme plus et reste sur une seule page : adresse en haut à droite, direction / zone sanitaire / hôpital en petites capitales espacées, **cadre de titre arrondi** (fond bleu clair, bordure rouge), « Réalisée par l'Ets… », photo de la structure (hôpitaux, si elle est renseignée), bloc « Commanditée par », date (« © Réalisation : … » pour les hôpitaux), bandeaux tricolores haut et bas.
+- **Intitulés conformes au canevas** : zone sanitaire → « EVALUATION DE LA SATISFACTION DES USAGERS DE LA ZONE SANITAIRE … » (l'ancien « Rapport d'enquête … formations sanitaires » est supprimé) ; hôpital → « Évaluation de la satisfaction des clients de l'hôpital de zone de X (Zone sanitaire) » (corrige aussi « Cotonou v » mal écrit).
+- Bordure de page décorative uniquement pour la zone sanitaire (comme ZS-DAA). Le PowerPoint n'est pas modifié.
+- Fichiers : `rapport.js`, `sw.js` (cache `sat-v106`).
 
 ## v105
 - **Attestation : cadre de l'enquête au choix** (Attestations → Paramètres) : l'administrateur choisit **Zone sanitaire, Hôpital de zone, Centre hospitalier départemental (CHD), Centre de santé** ou **Autre structure** (type saisi avec son article, ex. « du Centre Médical Communal »). Par défaut, le cadre est déduit du niveau de l'activité (zone ou hôpital), donc les anciennes attestations ne changent pas.
