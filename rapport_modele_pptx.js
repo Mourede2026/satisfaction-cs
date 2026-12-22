@@ -435,17 +435,16 @@
     /* --- verbatims --- */
     var V = root.RapportVerb, ICO = [[/attente|file|caisse|circuit|orientation/i, '⏳'], [/co[uû]t|prix|tarif|paiement|rémun|prime/i, '💰'], [/accueil|comportement|cris|parol|respect|commun|écoute/i, '🗣️'], [/h[ée]bergement|hygi|moustiq|literie|toilet|infrastr|salle|confort|environn/i, '🛏️'], [/personnel|effectif|spécialiste|ressources|m[ée]decin/i, '👥'], [/médicament|produit|pharmacie/i, '💊'], [/intimit/i, '🔒'], [/formation/i, '🎓'], [/merci|remerci/i, '🙏']];
     function icon(s) { for (var i = 0; i < ICO.length; i++) if (ICO[i][0].test(s)) return ICO[i][1]; return '📌'; }
-    function verb(n, t, kind) {
-      var tx = (t && t.texts) || {}, a = [], b = [];
-      Object.keys(tx).forEach(function (col) { var arr = (tx[col] || []).filter(function (v) { return V && V.keep(v); }); if (/^I5$|recommand|am_lior|suggest|propos/i.test(col)) b = b.concat(arr); else a = a.concat(arr); });
-      var th = V ? V.analyse(kind === 'sug' ? b : a, kind === 'sug' ? 'sug' : 'neg').slice(0, 5) : [];
-      if (!th.length) { drop(n); return; }
+    function verb(n, t, kind, titre, colonne) {
+      var sp = V ? V.split(t && t.texts) : { neg: [], sug: [] };
+      var th = V ? V.analyse(sp[kind], kind).slice(0, 5) : [];
       E(n, function (d) {
-        var gf = shape(d, 8); fillTable(gf, 1, th.map(function (x) { return [icon(x.motif) + '  ' + x.motif, x.n + ' réponse(s)' + (x.services && x.services !== '—' ? ' — ' + x.services : ''), x.verbatim ? '« ' + x.verbatim + ' »' : '—']; }), null, false);
+        if (titre) { replaceDoc(d, 'Ce que proposent les communautés pour améliorer la satisfaction', titre); replaceDoc(d, 'Proposition des communautés', colonne); }
+        var gf = shape(d, 8); fillTable(gf, 1, th.length ? th.map(function (x) { return [icon(x.motif) + '  ' + x.motif, x.n + ' réponse(s)' + (x.services && x.services !== '—' ? ' — ' + x.services : ''), x.verbatim ? '« ' + x.verbatim + ' »' : '—']; }) : [['Aucune réponse recueillie', '—', '—']], null, false);
       });
     }
-    verb(63, U, 'neg'); verb(64, U, 'sug'); verb(65, PE, 'neg'); verb(66, PE, 'sug'); verb(67, CO, 'sug');
-    if (!PE) { drop(65, 66); } if (!CO) drop(67); if (!U) drop(63, 64);
+    verb(63, U, 'neg'); verb(64, U, 'sug'); verb(65, PE, 'neg'); verb(66, PE, 'sug'); verb(72, CO, 'neg', 'Ce que les communautés ont critiqué', 'Constat des communautés'); verb(67, CO, 'sug');
+    if (!PE) drop(65, 66); if (!CO) drop(67, 72); if (!U) drop(63, 64);
     /* --- recommandations, conclusion --- */
     E(68, function (d) {
       var rc = (res.recos || []).slice(0, 4).map(function (x) { x = String(x).replace(/\s+/g, ' ').trim().split(/, en traitant| ; |\. /)[0]; return (x.length > 105 ? x.slice(0, 102).replace(/\s+\S*$/, '') + '…' : x).replace(/\.$/, ''); }), s = shape(d, 2); if (!s || !rc.length) return;
@@ -490,7 +489,7 @@
     var keys = {}; edits.forEach(function (e) { keys[e.n] = 1; });
     var tasks = [], suites = [];
     return purgerImport.then(function () { return (TP && !del[71] ? dupliquerDiapo(pkg, 24, 71, 37) : Promise.resolve()); }).then(function () {
-      return plan.reduce(function (p, j) { return p.then(function () { return j.graph ? dupliquerGraphique(pkg, j.src, j.neuf, j.apres) : dupliquerDiapo(pkg, j.src, j.neuf, j.apres); }); }, Promise.resolve());
+      return (!del[72] ? dupliquerDiapo(pkg, 67, 72, pkg.zip.file(slidePath(66)) ? 66 : 67) : Promise.resolve()).then(function () { return plan.reduce(function (p, j) { return p.then(function () { return j.graph ? dupliquerGraphique(pkg, j.src, j.neuf, j.apres) : dupliquerDiapo(pkg, j.src, j.neuf, j.apres); }); }, Promise.resolve()); });
     }).then(function () {
       edits.forEach(function (e) { if (del[e.n]) return; tasks.push(S(e.n).then(function (d) { if (!d) { manquantes.push(e.n); return null; } return Promise.resolve().then(function () { return e.fn(d, e.n); }).catch(function (err) { if (opt.imported) { echecs.push(e.n); if (root.console) console.warn('Diapositive ' + e.n + ' non mise à jour :', err); } else throw err; }).then(function () { pkg.touch(slidePath(e.n)); }); })); });
       return Promise.all(tasks);
@@ -502,7 +501,7 @@
       /* remplacements globaux (nom de l'hôpital, année) */
       var rest = [];
       function globaux(n, d) { replaceDoc(d, oldNM.toUpperCase(), NAME); replaceDoc(d, oldNM, nm); if (oldNM !== 'Kandi') { replaceDoc(d, 'KANDI', NAME); replaceDoc(d, 'Kandi', nm); } if (Y !== oldY && n !== 60 && n !== 1) replaceDoc(d, new RegExp(oldY), Y); pkg.touch(slidePath(n)); }
-      for (var n = 1; n <= 71; n++) (function (n) { if (del[n]) return; rest.push(S(n).then(function (d) { if (!d) return; globaux(n, d); })); })(n);
+      for (var n = 1; n <= 72; n++) (function (n) { if (del[n]) return; rest.push(S(n).then(function (d) { if (!d) return; globaux(n, d); })); })(n);
       suites.concat(extra).forEach(function (n) { rest.push(S(n).then(function (d) { if (!d) return; globaux(n, d); })); });
       return Promise.all(rest);
     }).then(function () {

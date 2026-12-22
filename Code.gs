@@ -3222,7 +3222,8 @@ function repLoadHosp_(key, hospName) {
   v[0].forEach(function (h, i) { var t = String(h || '').trim(); if (t && ci[t] === undefined) ci[t] = i; });
   var iH = ci[cfg.hosp]; if (iH === undefined) return { rows: rows, texts: texts };
   var i1 = ci[DATE_COLUMN], i2 = ci['today'], i3 = ci['start'], iA = ci[ACT_ID_COL], want = strip_(hospName);
-  var textCols = ['I4', 'I5', 'Q24'].filter(function (h) { return ci[h] !== undefined; }).concat(Object.keys(ci).filter(function (h) { return /pas_aim|recommand|am_lior|suggest|Qu_est_ce|plainte|Ce_que/i.test(h) && h !== 'I4' && h !== 'I5' && h !== 'Q24'; }));
+  var textCols = ['I4', 'I5', 'Q23', 'Q24', 'Si_oui_lesquelles', 'Avez_vous_autre_chose_dire', 'Si_non_pourquoi', 'Si_non_pourquoi_001', 'Quelles_sont_les_pri_cice_de_vos_devoirs_'].filter(function (h) { return ci[h] !== undefined; });
+  textCols = textCols.concat(Object.keys(ci).filter(function (h) { return /pas_aim|recommand|am_lior|suggest|Qu_est_ce|plainte|Ce_que/i.test(h) && h !== 'Avez_vous_des_suggestions_part' && textCols.indexOf(h) < 0; }));
   function g(row, name) { var k = ci[name]; return k === undefined || row[k] === null || row[k] === undefined ? '' : String(row[k]).trim(); }
   for (var r = 1; r < v.length; r++) {
     var row = v[r]; if (strip_(row[iH]) !== want) continue;

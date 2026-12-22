@@ -25,7 +25,7 @@
     ['Manque d’eau et toilettes insuffisantes ou sales', 'environn', /\beau\b|toilette|\bwc\b|latrine|douche|sanitaire/i],
     ['Insuffisance de lits, matelas et places', 'environn', /\blits?\b|matelas|place|couch/i],
     ['Absence de sièges ou de bancs d’attente', 'environn', /si[èe]ges?|bancs?|chaises?|s.asseoir|hangar|abri/i],
-    ['Chaleur, ventilateurs en panne et moustiques', 'environn', /chaleur|chaud|ventilat|brasseur|climati|moustiq|éclairage|courant/i],
+    ['Chaleur, ventilateurs en panne et moustiques', 'environn', /chaleur\b|\bchaud|ventilat|brasseur|climati|moustiq|éclairage|courant/i],
     ['Manque de propreté et d’hygiène', 'environn', /propre|saleté|salet|sale\b|hygi|ordure|poubelle|odeur/i],
     ['Gardiennage payant et sécurité perturbant le repos', 'environn', /gardien|engin|moto|parking|sécurité|securite/i],
     ['Surcharge de travail et stress', 'personnel', /charge de travail|surcharg|trop de travail|stress|pression|fatigu|épuis/i],
@@ -64,11 +64,11 @@
     o = o || {}; var book = kind === 'sug' ? SUG : NEG, list = (texts || []).filter(keep).map(function (t) { return String(t).replace(/\s+/g, ' ').trim(); }), by = {}, other = [];
     list.forEach(function (t) {
       var hit = false;
-      book.forEach(function (th) { if (th[2].test(t) || th[2].test(norm(t))) { (by[th[0]] = by[th[0]] || { motif: th[0], domaine: th[1], items: [] }).items.push(t); hit = true; } });
+      book.forEach(function (th) { if (texts.horsPersonnel && PROPRE_PERSONNEL.test(th[0])) return; if (th[2].test(t) || th[2].test(norm(t))) { (by[th[0]] = by[th[0]] || { motif: th[0], domaine: th[1], items: [] }).items.push(t); hit = true; } });
       if (!hit) other.push(t);
     });
     var out = Object.keys(by).map(function (k) { var x = by[k]; return { motif: x.motif, domaine: x.domaine, n: x.items.length, pct: list.length ? Math.round(x.items.length / list.length * 1000) / 10 : null, verbatim: best(x.items), services: services(x.items) }; });
-    if (other.length >= 2) out.push({ motif: kind === 'sug' ? 'Autres propositions' : 'Autres remarques', domaine: '', n: other.length, pct: list.length ? Math.round(other.length / list.length * 1000) / 10 : null, verbatim: best(other), services: services(other) });
+    if (other.length) out.push({ motif: kind === 'sug' ? 'Autres propositions' : 'Autres remarques', domaine: '', n: other.length, pct: list.length ? Math.round(other.length / list.length * 1000) / 10 : null, verbatim: best(other), services: services(other) });
     out.sort(function (a, z) { return z.n - a.n; });
     var res = out.slice(0, o.max || 15); res.total = list.length;
     return res;
@@ -80,5 +80,27 @@
   /** Lignes de tableau [motif, effectif, verbatim, services]. */
   function rows(th) { return th.map(function (x) { return [x.motif, String(x.n), x.verbatim ? '« ' + x.verbatim + ' »' : '—', x.services]; }); }
   function inDomain(th, domName) { var d = norm(domName); return th.filter(function (x) { return x.domaine && new RegExp(norm(x.domaine)).test(d); }); }
-  root.RapportVerb = { analyse: analyse, rows: rows, inDomain: inDomain, keep: keep, HEAD: ['Motif d’insatisfaction', 'Effectif', 'Verbatim représentatif', 'Services concernés'] };
+  /** Répartit les réponses libres d'une cible (colonne -> textes) en « ce qui a frustré » (neg) et « propositions » (sug), selon la question posée.
+   *  « Avez-vous autre chose à dire ? » mélange les deux : chaque réponse est classée d'après son contenu. */
+  var COL_SUG = /^(I5|Q23|Si_oui_lesquelles)$|recommand|am_lior|suggest/i,
+      COL_NEG = /^(I4|Q24|Si_non_pourquoi(_001)?|Quelles_sont_les_pri_cice_de_vos_devoirs_)$|pas_aim|plainte|frustr/i,
+      COL_MIXTE = /^Avez_vous_autre_chose_dire$/,
+      EST_PROPOSITION = /\bil (faut|faudrait)|\bfaut\b|devrai|souhait|propos|sugg[eè]r|\b(am[ée]lior|augment|recrut|revoir|constru|ajout|doter|dotez|cr[ée]er|mettre|mettez|r[ée]duire|renforc|sensibilis|former|installer|[ée]quiper|motiver|encourager|entretenir|nettoy|baisser|diminuer)|qu.(ils|elles|on) |[ée]vite(nt|r)\b|veuill/i;
+  var PROPRE_PERSONNEL = /^(Surcharge de travail|Insuffisance des salaires|Manque de reconnaissance|Précarité|Décisions prises|Repos, congés)/;
+  function split(texts) {
+    var out = { neg: [], sug: [] };
+    out.neg.horsPersonnel = !(texts && (texts.Q24 || texts.Q23));
+    Object.keys(texts || {}).forEach(function (col) {
+      var arr = (texts[col] || []).filter(keep);
+      if (col === 'Avez_vous_des_suggestions_part') return; /* question oui / non : le détail est dans Si_oui_lesquelles */
+      if (COL_SUG.test(col)) out.sug = out.sug.concat(arr);
+      else if (COL_NEG.test(col)) out.neg = out.neg.concat(arr);
+      else if (COL_MIXTE.test(col)) arr.forEach(function (t) {
+        if (EST_PROPOSITION.test(t)) out.sug.push(t);
+        else if (NEG.some(function (th) { return th[2].test(t) || th[2].test(norm(t)); })) out.neg.push(t);
+      });
+    });
+    return out;
+  }
+  root.RapportVerb = { split: split, analyse: analyse, rows: rows, inDomain: inDomain, keep: keep, HEAD: ['Motif d’insatisfaction', 'Effectif', 'Verbatim représentatif', 'Services concernés'] };
 })(typeof window !== 'undefined' ? window : globalThis);
