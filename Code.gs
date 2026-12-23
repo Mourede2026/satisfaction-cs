@@ -2410,20 +2410,23 @@ function maxAtteint_(actId, form) {
     var hm = buildHeaderMap_(sh).map; if (!hm[ACT_ID_COL]) return;
     readColumn_(sh, hm, ACT_ID_COL).forEach(function (v) { if (String(v) === String(actId)) recus[f]++; }); tous += recus[f];
   });
-  if (tous < global && (form === 'personnel' || recus[form] < maxima[form])) return false;   // loin des limites : inutile de tout recalculer
+  if (tous < global && !(maxima[form] > 0 && recus[form] >= maxima[form])) return false;   // loin des limites : inutile de tout recalculer
   var q = suiviCompute_(act).quotaGlobal; if (!q) return false;
-  return q.retenus >= q.total || (form !== 'personnel' && (q.pris[form] || 0) >= maxima[form]);
+  return q.retenus >= q.total || (maxima[form] > 0 && (q.pris[form] || 0) >= maxima[form]);
 }
-/** Paie « nombre global » : les cas validés des inscrits sont retenus dans l'ordre de collecte jusqu'au nombre global. Usagers, communauté, COGECS :
- *  en plus, pas au-delà du maximum de la cible ni de l'objectif de chaque enquêteur. Personnel : aucune limite propre.
- *  Prix fixe = montant ÷ nombre global, donc la somme des montants ne dépasse jamais le montant total. */
+/** Paie « nombre global » : les cas validés des inscrits sont retenus dans l'ordre de collecte jusqu'au nombre global, sans dépasser le maximum
+ *  de chaque cible (personnel attendu compris). Usagers, communauté, COGECS : limités à l'objectif de chaque enquêteur tant que le personnel
+ *  attendu n'est pas atteint ; ensuite chacun peut aider à terminer. Prix fixe = montant ÷ nombre global. */
 function payeMax_(list, items, limites, maxima, forms, montant) {
   var total = 0; forms.forEach(function (f) { total += maxima[f] || 0; });   // personnel attendu compris : il fixe le prix, pas une limite du personnel
   var pris = {}, parEnq = {}, retenus = 0;
   items.slice().sort(function (a, b) { return a.t - b.t; }).forEach(function (it) {
     var f = it.f, q = parEnq[it.k] = parEnq[it.k] || {};
     if (retenus >= total) return;
-    if (f !== 'personnel' && ((limites[f] > 0 && (q[f] || 0) >= limites[f]) || !((pris[f] || 0) < maxima[f]))) return;
+    if (maxima[f] > 0 ? (pris[f] || 0) >= maxima[f] : f !== 'personnel') return;   // cible complète
+    // limite de l'enquêteur : levée dès que le personnel attendu est atteint, pour que chacun puisse aider à terminer
+    var ouvert = maxima.personnel > 0 && (pris.personnel || 0) >= maxima.personnel;
+    if (f !== 'personnel' && !ouvert && limites[f] > 0 && (q[f] || 0) >= limites[f]) return;
     q[f] = (q[f] || 0) + 1; pris[f] = (pris[f] || 0) + 1; retenus++;
   });
   var tarif = total > 0 ? montant / total : 0, dus = 0;
