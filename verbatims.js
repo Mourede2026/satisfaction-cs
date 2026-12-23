@@ -36,7 +36,7 @@
     ['Précarité et inégalités entre catégories d’agents', 'personnel', /contractuel|précarit|precarit|inégal|inegal|disparit|statut|discrimin|injust/i],
     ['Manque de matériel et d’équipements', 'personnel', /matériel|materiel|équipement|equipement|appareil|plateau technique|panne|consommable/i],
     ['Décisions prises sans associer le personnel', 'personnel', /associ|consult|décision|decision|écoute|ecoute/i],
-    ['Repos, congés et gardes non respectés', 'personnel', /repos|cong[ée]|astreinte|\bgardes?\b|planning/i]
+    ['Repos, congés et gardes non respectés', 'personnel', /repos|cong[ée]|astreinte|\bgardes?\b(?![- ]?malades?)|planning/i]
   ];
   var SUG = [
     ['Recruter du personnel qualifié', 'prise en charge', /recrut|embauch|renforc.*(personnel|effectif)|plus de (personnel|médecin|agent)|personnel (suffisant|qualifié)/i],
@@ -69,7 +69,10 @@
     });
     var out = Object.keys(by).map(function (k) { var x = by[k]; return { motif: x.motif, domaine: x.domaine, n: x.items.length, pct: list.length ? Math.round(x.items.length / list.length * 1000) / 10 : null, verbatim: best(x.items), services: services(x.items) }; });
     if (other.length) out.push({ motif: kind === 'sug' ? 'Autres propositions' : 'Autres remarques', domaine: '', n: other.length, pct: list.length ? Math.round(other.length / list.length * 1000) / 10 : null, verbatim: best(other), services: services(other) });
-    out.sort(function (a, z) { return z.n - a.n; });
+    var reste = function (x) { return /^Autres /.test(x.motif) ? 1 : 0; };
+    out.sort(function (a, z) { return reste(a) - reste(z) || z.n - a.n; });
+    var pris = {};
+    out.forEach(function (x) { var src = by[x.motif] ? by[x.motif].items : other, libre = src.filter(function (t) { return !pris[t]; }); if (libre.length) x.verbatim = best(libre); pris[x.verbatim] = 1; });
     var res = out.slice(0, o.max || 15); res.total = list.length;
     return res;
   }

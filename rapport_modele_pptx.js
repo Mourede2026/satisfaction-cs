@@ -440,7 +440,7 @@
       var th = V ? V.analyse(sp[kind], kind).slice(0, 5) : [];
       E(n, function (d) {
         if (titre) { replaceDoc(d, 'Ce que proposent les communautés pour améliorer la satisfaction', titre); replaceDoc(d, 'Proposition des communautés', colonne); }
-        var gf = shape(d, 8); fillTable(gf, 1, th.length ? th.map(function (x) { return [icon(x.motif) + '  ' + x.motif, x.n + ' réponse(s)' + (x.services && x.services !== '—' ? ' — ' + x.services : ''), x.verbatim ? '« ' + x.verbatim + ' »' : '—']; }) : [['Aucune réponse recueillie', '—', '—']], null, false);
+        var gf = shape(d, 8); if (n === 65) all(gf, NA, 'off').concat(all(gf, NP, 'xfrm').reduce(function (r, x) { return r.concat(all(x, NA, 'off')); }, [])).slice(0, 1).forEach(function (o) { o.setAttribute('y', String(Number(o.getAttribute('y')) + 230000)); }); fillTable(gf, 1, th.length ? th.map(function (x) { return [icon(x.motif) + '  ' + x.motif, x.n + ' réponse(s)' + (x.services && x.services !== '—' ? ' — ' + x.services : ''), x.verbatim ? '« ' + x.verbatim + ' »' : '—']; }) : [['Aucune réponse recueillie', '—', '—']], null, false);
       });
     }
     verb(63, U, 'neg'); verb(64, U, 'sug'); verb(65, PE, 'neg'); verb(66, PE, 'sug'); verb(72, CO, 'neg', 'Ce que les communautés ont critiqué', 'Constat des communautés'); verb(67, CO, 'sug');

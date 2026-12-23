@@ -229,6 +229,7 @@
   var secFullMsg = '';
   function errText(e, r) {
     e = String(e || '');
+    if (e === 'QUOTA_ATTEINT') { secFullMsg = '⛔ Nombre maximal atteint : plus aucune réponse n\'est acceptée. N\'en collectez plus et prévenez l\'administrateur.'; return secFullMsg; }
     if (e === 'SECTION_COMPLETE') { secFullMsg = '⛔ Section « ' + ((r && r.section) || '') + ' » : quota atteint, plus aucune réponse n\'est acceptée. Vos réponses restent sur ce téléphone : attendez votre nouvelle affectation par l\'administrateur.'; return secFullMsg; }
     if (/^APPAREIL_/.test(e)) return '📱 Téléphone non autorisé par l\'administrateur : réponses gardées sur ce téléphone.';
     if (e === 'ENQ_NON_ADMIS' || e === 'ENQ_NON_INSCRIT') return '👤 Inscription à valider par l\'administrateur : réponses gardées sur ce téléphone.';

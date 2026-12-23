@@ -33,7 +33,7 @@ function doPost(e) {
     if (need && !qrTokenValid_(body.qr, need)) return json_({ ok: false, error: 'QR_INVALID' });
     if (isSubmit) {
       // Colonnes d'activité : posées uniquement par le serveur à partir du code scanné (jamais par le client)
-      delete d[ACT_COL]; delete d[ACT_ID_COL]; delete d[ENQ_ID_COL]; delete d[ENQ_NUM_COL]; delete d[SEC_COL];
+      delete d[ACT_COL]; delete d[ACT_ID_COL]; delete d[ENQ_ID_COL]; delete d[ENQ_NUM_COL]; delete d[SEC_COL]; delete d._maxChk;
       var enqId = d._enq; delete d._enq;
       var act = need ? activityByCode_(body.qr) : null;
       // v84 : formulaires du PERSONNEL (libres d'accès) remplis par l'enquêteur lui-même : rattachés à son activité et à son compte pour son total et son montant.
@@ -45,6 +45,7 @@ function doPost(e) {
           if (enP && enP.admis && (!d._dev || devCheck_(actP.id, enP.id, d._dev) === 'OK')) {
             d[ACT_COL] = actP.name; d[ACT_ID_COL] = actP.id;
             d[ENQ_ID_COL] = enP.id; d[ENQ_NUM_COL] = enP.numero; d["Identification de l'enquêteur"] = enP.prenom; d['Enqueteur'] = enP.prenom;
+            d._maxChk = { actId: actP.id, form: 'personnel' };
             if (actP.level === 'hopital') { var scP = sectionOfEnq_(actP.id, enP.id, 'personnel'); if (scP) d[SEC_COL] = scP; }   // v103 : section fixée par l'administrateur
           }
         }
@@ -55,6 +56,8 @@ function doPost(e) {
         var fk = FORM_KEY_[action];
         if (act.forms.length && fk && act.forms.indexOf(fk) === -1) return json_({ ok: false, error: 'FORM_NOT_ALLOWED' });
         d[ACT_COL] = act.name; d[ACT_ID_COL] = act.id;
+        if (fk) d._maxChk = { actId: act.id, form: fk };   // v110 : maximum total par cible
+        else if (/Personnel/.test(action) && enqId) d._maxChk = { actId: act.id, form: 'personnel' };
         // Enquêteur inscrit : identité posée par le serveur (prénom + numéro), jamais par le client
         var en = enqId ? enqById_(act.id, enqId) : null;
         // v71 : formulaires d'enquête (hors personnel) réservés aux enquêteurs inscrits ET admis par l'administrateur
@@ -191,6 +194,8 @@ function appendRecord_(sheetName, data, keyColumnName) {
     if (!sheet) throw new Error("Feuille introuvable: " + sheetName);
     // v104 : section et plafond, décidés SOUS VERROU (deux envois simultanés ne peuvent pas dépasser le quota d'une section)
     if (data._secChk) { var rt_ = sectionRoute_(data[ACT_ID_COL], data[ENQ_ID_COL], data._secChk); delete data._secChk; if (rt_.full) return { ok: false, error: 'SECTION_COMPLETE', section: rt_.sec }; if (rt_.sec) data[SEC_COL] = rt_.sec; }
+    // v110 : maximum total d'une cible, contrôlé SOUS VERROU (deux envois simultanés ne peuvent pas le dépasser)
+    if (data._maxChk) { var mx_ = data._maxChk; delete data._maxChk; if (maxAtteint_(mx_.actId, mx_.form)) return { ok: false, error: 'QUOTA_ATTEINT', cible: mx_.form }; }
     var hm = buildHeaderMap_(sheet), keyCol = hm.map[keyColumnName];
     var cols_ = [DATE_COLUMN]; if (data[ACT_COL]) cols_.push(ACT_COL, ACT_ID_COL); if (data[ENQ_ID_COL]) cols_.push(ENQ_ID_COL, ENQ_NUM_COL); if (data[SEC_COL]) cols_.push(SEC_COL);
     if (data._t_start || data.start || data.end) cols_.push(START_COL, END_COL);
@@ -1903,8 +1908,8 @@ function handleMyCounts(d) {
   }
   return { ok: true, section: secOut, principal: isP, appareil: appareil, tel: tel, momo: isP ? en.momo : '', paiement: pay ? { montant: pay.montant, date: pay.date, momo: pay.momo } : (pst && pst.paye ? { montant: pst.montantPaye, date: pst.datePaye, momo: en.momo || '' } : null), paiementPartiel: pst && pst.partiel ? pst.montantPaye : 0, cibles: cibles, mins: c.mins, debut: act.debut || '', fin: act.fin || '', joursRestants: c.totalDays ? Math.max(0, c.totalDays - c.elapsed) : null,
     rejDuree: me ? me.rejDuree : 0, rejInterv: me ? me.rejInterv : 0, rejPlafond: me ? me.rejPlafond : 0,
-    plafonds: plafondsOf_(a.id), niveau: act.level || '',
-    quotas: isP ? c.quotas : {}, montantCentre: c.mins.montantCentre, modeCentre: isP && !!(c.mins.montantCentre > 0 && Object.keys(c.quotas).length), centres: centresOut, gain: isP && me && me.inscrit ? (Number(me.aPayer) || 0) : null, montantDefini: !!(c.paiement && c.paiement.defini), montantMax: isP && c.paiement && c.paiement.defini && c.paiement.mode !== 'centre' ? c.paiement.partParEnq : null };
+    maxima: maxOf_(a.id), quotaGlobal: c.quotaGlobal, plafonds: plafondsOf_(a.id), niveau: act.level || '',
+    quotas: isP ? c.quotas : {}, montantCentre: c.mins.montantCentre, modeCentre: isP && !(c.paiement && c.paiement.mode === 'global') && !!(c.mins.montantCentre > 0 && Object.keys(c.quotas).length), centres: centresOut, gain: isP && me && me.inscrit ? (Number(me.aPayer) || 0) : null, montantDefini: !!(c.paiement && c.paiement.defini), montantMax: isP && c.paiement && c.paiement.defini && c.paiement.mode !== 'centre' ? c.paiement.partParEnq : null };
 }
 /** v73 : centres (zones sanitaires) déjà collectés par un AUTRE enquêteur de l'activité : { clé normalisée : libellé }. */
 function centresAutres_(actId, enqId) {
@@ -2260,7 +2265,7 @@ var OBJ_ALL = '*'; // ligne d'objectif commune à tous les enquêteurs inscrits 
 var SUIVI_FORMS = { usagers: 'Usagers', cogecs: 'COGECS', communaute: 'Communauté' };
 var SUIVI_MAXDAYS = 400;
 
-function setupSuivi() { tsheet_(SEC_SHEET, SEC_HEADERS); tsheet_(SEE_SHEET, SEE_HEADERS); tsheet_(AFF_SHEET, AFF_HEADERS); tsheet_(OBJ_SHEET, OBJ_HEADERS); tsheet_(EFF_SHEET, EFF_HEADERS); tsheet_(PAR_SHEET, PAR_HEADERS); enqSheet_(); Logger.log('Feuilles Affectations, Objectifs, Effectifs, SuiviParams et Enqueteurs prêtes.'); }
+function setupSuivi() { tsheet_(MAXC_SHEET, MAXC_HEADERS); tsheet_(SEC_SHEET, SEC_HEADERS); tsheet_(SEE_SHEET, SEE_HEADERS); tsheet_(AFF_SHEET, AFF_HEADERS); tsheet_(OBJ_SHEET, OBJ_HEADERS); tsheet_(EFF_SHEET, EFF_HEADERS); tsheet_(PAR_SHEET, PAR_HEADERS); enqSheet_(); Logger.log('Feuilles Affectations, Objectifs, Effectifs, SuiviParams et Enqueteurs prêtes.'); }
 
 function suiviRows_(name, headers) { var sh = tsheet_(name, headers); return rowsOf_(sh, headers.length); }
 function suiviReplace_(name, headers, actId, newRows) {
@@ -2382,6 +2387,54 @@ function montantOf_(actId) {
 }
 function enqColumn_(hm) { var names = ["Identification de l'enquêteur", 'Enqueteur', 'Enquêteur', 'enqueteur']; for (var i = 0; i < names.length; i++) if (hm[names[i]]) return names[i]; return ''; }
 
+/* ---------- v110 : nombre global, maximum par cible et prix unitaire ----------
+ * L'administrateur fixe le montant total, le maximum des usagers / communauté / COGECS et le personnel ATTENDU (collecté par les enquêteurs).
+ * Nombre global = somme de ces nombres. Le personnel rempli par l'intéressé lui-même ne compte pas.
+ * Prix d'un cas = montant ÷ nombre global. Le personnel n'a aucune limite propre : ses cas remplissent le nombre global.
+ * Nombre global atteint : plus aucun envoi, quelle que soit la cible. */
+var MAXC_SHEET = 'MaxCibles', MAXC_HEADERS = ['IdActivité', 'Cible', 'Maximum'];
+function maxOf_(actId) {
+  var o = {}; suiviRows_(MAXC_SHEET, MAXC_HEADERS).forEach(function (r) { var n = Number(r.v[2]) || 0; if (String(r.v[0]) === String(actId) && n > 0) o[String(r.v[1])] = n; });
+  return o;
+}
+/** Vrai quand les cas RETENUS atteignent le nombre global, ou le maximum de la cible (rejetés et surplus individuel ne prennent pas de place). */
+function maxAtteint_(actId, form) {
+  var maxima = maxOf_(actId); if (!Object.keys(maxima).length) return false;
+  var act = actById_(actId); if (!act) return false;
+  var h = act.level === 'hopital', sheets = { usagers: h ? SHEET_USAGERS_H : SHEET_USAGERS, communaute: SHEET_COMMUNAUTE_H, cogecs: SHEET_COGECS, personnel: h ? SHEET_PERSONNELS_H : SHEET_PERSONNELS };
+  var forms = actForms_(act).filter(function (f) { return f !== 'personnel'; });
+  if (!forms.length || !forms.every(function (f) { return maxima[f] > 0; })) return false;
+  var global = maxima.personnel || 0, recus = {}, tous = 0; forms.forEach(function (f) { global += maxima[f]; });
+  forms.concat(['personnel']).forEach(function (f) {
+    var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(sheets[f]); recus[f] = 0; if (!sh || sh.getLastRow() < 2) return;
+    var hm = buildHeaderMap_(sh).map; if (!hm[ACT_ID_COL]) return;
+    readColumn_(sh, hm, ACT_ID_COL).forEach(function (v) { if (String(v) === String(actId)) recus[f]++; }); tous += recus[f];
+  });
+  if (tous < global && (form === 'personnel' || recus[form] < maxima[form])) return false;   // loin des limites : inutile de tout recalculer
+  var q = suiviCompute_(act).quotaGlobal; if (!q) return false;
+  return q.retenus >= q.total || (form !== 'personnel' && (q.pris[form] || 0) >= maxima[form]);
+}
+/** Paie « nombre global » : les cas validés des inscrits sont retenus dans l'ordre de collecte jusqu'au nombre global. Usagers, communauté, COGECS :
+ *  en plus, pas au-delà du maximum de la cible ni de l'objectif de chaque enquêteur. Personnel : aucune limite propre.
+ *  Prix fixe = montant ÷ nombre global, donc la somme des montants ne dépasse jamais le montant total. */
+function payeMax_(list, items, limites, maxima, forms, montant) {
+  var total = 0; forms.forEach(function (f) { total += maxima[f] || 0; });   // personnel attendu compris : il fixe le prix, pas une limite du personnel
+  var pris = {}, parEnq = {}, retenus = 0;
+  items.slice().sort(function (a, b) { return a.t - b.t; }).forEach(function (it) {
+    var f = it.f, q = parEnq[it.k] = parEnq[it.k] || {};
+    if (retenus >= total) return;
+    if (f !== 'personnel' && ((limites[f] > 0 && (q[f] || 0) >= limites[f]) || !((pris[f] || 0) < maxima[f]))) return;
+    q[f] = (q[f] || 0) + 1; pris[f] = (pris[f] || 0) + 1; retenus++;
+  });
+  var tarif = total > 0 ? montant / total : 0, dus = 0;
+  list.forEach(function (e) {
+    if (!e.inscrit) return;
+    var q = parEnq[e.id] || {}, n = 0; e.retenuByForm = {}; e.montantByForm = {};
+    forms.forEach(function (f) { var c = q[f] || 0; e.retenuByForm[f] = c; e.montantByForm[f] = Math.floor(tarif * c + 1e-6); n += c; });
+    e.retenu = n; e.aPayer = Math.floor(tarif * n + 1e-6); e.centresDetail = []; delete e.persCouvre; dus += e.aPayer;
+  });
+  return { total: total, retenus: retenus, tarif: Math.round(tarif * 100) / 100, totalDu: dus, pris: pris };
+}
 /** Calcule tout le suivi d'une activité : réalisé par enquêteur et par jour, objectifs, attendu, personnel. */
 function suiviCompute_(act) {
   var today = day_(new Date()), ss = SpreadsheetApp.getActiveSpreadsheet();
@@ -2470,6 +2523,7 @@ function suiviCompute_(act) {
         if (e.rejets.length < 500) { rj.f = it.f; rj.dkey = dkey; rj.c = it.cl; rj.s = new Date(it.s).toISOString(); rj.e = new Date(it.e).toISOString(); e.rejets.push(rj); }
       } else {
         e.valid[it.f] = (e.valid[it.f] || 0) + 1;
+        (e.ordre = e.ordre || []).push({ f: it.f, t: isNaN(it.s) ? 0 : it.s });
         if (it.f === 'usagers' || it.f === 'communaute') { var sk_ = it.sec || ''; e.secV[sk_] = e.secV[sk_] || {}; e.secV[sk_][it.f] = (e.secV[sk_][it.f] || 0) + 1; }   // v103 : validés par section
         if (it.c) { var ce = e.centres[it.c] = e.centres[it.c] || { label: it.cl, valid: {} }; ce.valid[it.f] = (ce.valid[it.f] || 0) + 1; }
       }
@@ -2568,8 +2622,22 @@ function suiviCompute_(act) {
     paiement = { defini: true, mode: 'centre', montantCentre: mins.montantCentre, quotas: quotas, nbInscrits: nIns, totalDu: dus2, montant: montant,
       nbCentresPrevus: mins.nbCentres, centresTouches: Object.keys(touches).length, centresComplets: Object.keys(complets).length, budgetPrevu: mins.nbCentres * mins.montantCentre };
   }
+  // v110 : maximum total par cible (prioritaire sur les deux modes précédents dès que chaque cible hors personnel a son maximum)
+  var maxima = maxOf_(act.id), autres = formsKeys.filter(function (f) { return f !== 'personnel'; });
+  var avecMax = autres.length > 0 && autres.every(function (f) { return maxima[f] > 0; });
+  var quotaGlobal = null;
+  if (avecMax) {
+    var items = []; list.forEach(function (e) { if (!e.inscrit) return; var src = enq['id:' + e.id]; (src && src.ordre || []).forEach(function (o) { items.push({ k: e.id, f: o.f, t: o.t }); }); });
+    // sans montant saisi, on compte quand même les cas (pour le blocage) sur une copie : les montants affichés ne changent pas
+    var defini = montant !== null && nIns > 0, pm = payeMax_(defini ? list : [], items, glob, maxima, formsKeys, defini ? montant : 0);
+    quotaGlobal = { total: pm.total, retenus: pm.retenus, pris: pm.pris };
+    if (defini) {
+      list.forEach(function (e) { if (e.inscrit) e.pctPaye = objEach > 0 ? Math.min(100, Math.round(e.retenu / objEach * 1000) / 10) : null; });
+      paiement = { defini: true, mode: 'global', montant: montant, maxima: maxima, pris: pm.pris, totalCas: pm.total, retenus: pm.retenus, tarif: pm.tarif, totalDu: pm.totalDu, reste: Math.round(montant) - pm.totalDu, nbInscrits: nIns, objectifParEnq: objEach };
+    }
+  }
   // v92 : indicateur pour l'administrateur — personnel sans objectif ni autorisation : compté mais non payé
-  if (paiement.defini) { paiement.personnelCouvre = !!mins.persCouvre; paiement.personnelSansObjectif = formsKeys.indexOf('personnel') > -1 && !(paiement.mode === 'centre' ? quotas['personnel'] : glob['personnel']) && !mins.persCouvre; }
+  if (paiement.defini && paiement.mode !== 'global') { paiement.personnelCouvre = !!mins.persCouvre; paiement.personnelSansObjectif = formsKeys.indexOf('personnel') > -1 && !(paiement.mode === 'centre' ? quotas['personnel'] : glob['personnel']) && !mins.persCouvre; }
   // Centres : terminé = chaque cible dont un quota est fixé a atteint ce quota (validés, tous enquêteurs confondus) ; sinon en cours
   var cmap = {};
   Object.keys(enq).forEach(function (k) {
@@ -2594,7 +2662,7 @@ function suiviCompute_(act) {
   var attenduMoyen = (avgObj !== null && totalDays) ? days.map(function (d, i) { var t = Math.min(daysBetween_(act.debut || start, d) + 1, totalDays); return Math.round(avgObj * Math.max(0, t) / totalDays * 10) / 10; }) : null;
   var cumulTotal = days.map(function (d, i) { var s = 0; list.forEach(function (e) { s += e.cumul[i]; }); return s; });
   return { start: start, end: end, today: today, days: days, totalDays: totalDays, elapsed: elapsed, forms: formsKeys, enqueteurs: list, totals: totals,
-    avgObjectif: avgObj !== null ? Math.round(avgObj * 10) / 10 : null, mins: mins, quotas: quotas, centresStats: centresStats, paiement: paiement, attenduMoyen: attenduMoyen, cumulTotal: cumulTotal, nbObjectifs: withObj.length, sections: act.level === 'hopital' ? sectionsStats_(act, enq, order) : null };
+    avgObjectif: avgObj !== null ? Math.round(avgObj * 10) / 10 : null, mins: mins, quotas: quotas, centresStats: centresStats, paiement: paiement, quotaGlobal: quotaGlobal, attenduMoyen: attenduMoyen, cumulTotal: cumulTotal, nbObjectifs: withObj.length, sections: act.level === 'hopital' ? sectionsStats_(act, enq, order) : null };
 }
 /* ---------- v103 : sections d'un hôpital (maternité, urgences…) ----------
  * L'administrateur crée les sections, fixe un quota par section et par cible (usagers, communauté) et AFFECTE chaque enquêteur à une section.
@@ -2824,7 +2892,7 @@ function handleSuiviConfig(token, actId) {
     var act = actById_(actId); if (!act) return { ok: false, error: 'Activité introuvable.' };
     out.forms = actForms_(act);
     out.enqueteurs = enqList_(act.id).map(function (x) { return { id: x.id, nom: x.nom, prenom: x.prenom, numero: x.numero }; });
-    out.objGlobal = objGlobal_(act.id); out.montant = montantOf_(act.id); var mn_ = minsOf_(act.id); out.dureeMin = mn_.duree; out.intervalleMin = mn_.intervalle; out.tailleCentre = mn_.centre; out.plafonds = plafondsOf_(act.id); out.montantCentre = mn_.montantCentre; out.nbCentres = mn_.nbCentres; out.personnelCouvre = mn_.persCouvre; out.quotas = quotasOf_(act.id);
+    out.objGlobal = objGlobal_(act.id); out.montant = montantOf_(act.id); var mn_ = minsOf_(act.id); out.dureeMin = mn_.duree; out.intervalleMin = mn_.intervalle; out.tailleCentre = mn_.centre; out.plafonds = plafondsOf_(act.id); out.montantCentre = mn_.montantCentre; out.nbCentres = mn_.nbCentres; out.personnelCouvre = mn_.persCouvre; out.quotas = quotasOf_(act.id); out.maxima = maxOf_(act.id);
     if (c.admin) {
       out.assigned = suiviRows_(AFF_SHEET, AFF_HEADERS).filter(function (r) { return String(r.v[0]) === act.id; }).map(function (r) { return String(r.v[1]); });
       out.effectifs = suiviRows_(EFF_SHEET, EFF_HEADERS).filter(function (r) { return String(r.v[0]) === act.id; }).map(function (r) { return { structure: String(r.v[1]), effectif: Number(r.v[2]) || 0 }; });
@@ -2852,6 +2920,7 @@ function handleSuiviSave(token, actId, cfg) {
   var mc = Math.round(Number(String(cfg.montantCentre === undefined || cfg.montantCentre === null ? '' : cfg.montantCentre).trim().replace(/\s/g, '').replace(',', '.')) || 0);
   if (!(mc >= 0 && mc <= 1000000000)) return { ok: false, error: 'Montant par centre invalide.' };
   var qrows = []; forms.forEach(function (f) { var qn = Math.round(Number(String((cfg.quotas || {})[f] === undefined || (cfg.quotas || {})[f] === null ? '' : cfg.quotas[f]).trim().replace(',', '.')) || 0); if (qn > 0 && qn <= 100000) qrows.push([act.id, f, String(qn)]); });
+  var xrows = []; forms.forEach(function (f) { var xn = Math.round(Number(String((cfg.maxima || {})[f] === undefined || (cfg.maxima || {})[f] === null ? '' : cfg.maxima[f]).trim().replace(/\s/g, '').replace(',', '.')) || 0); if (xn > 0 && xn <= 1000000) xrows.push([act.id, f, String(xn)]); });
   var prows = []; forms.forEach(function (f) { if (f !== 'usagers' && f !== 'communaute') return; var pn = Math.round(Number(String((cfg.plafonds || {})[f] === undefined || (cfg.plafonds || {})[f] === null ? '' : cfg.plafonds[f]).trim().replace(',', '.')) || 0); if (pn > 100000) pn = 0; if (pn > 0) prows.push([act.id, f, String(pn)]); });
   var pCouvre = (cfg.personnelCouvre === true || cfg.personnelCouvre === 1 || /^(1|true|oui)$/i.test(String(cfg.personnelCouvre || ''))) ? '1' : '';
   var nc = Math.round(Number(String(cfg.nbCentres === undefined || cfg.nbCentres === null ? '' : cfg.nbCentres).trim().replace(',', '.')) || 0);
@@ -2870,6 +2939,7 @@ function handleSuiviSave(token, actId, cfg) {
   try {
     if (aff) suiviReplace_(AFF_SHEET, AFF_HEADERS, act.id, aff);
     suiviReplace_(OBJ_SHEET, OBJ_HEADERS, act.id, obj); suiviReplace_(PAR_SHEET, PAR_HEADERS, act.id, par); suiviReplace_(QC_SHEET, QC_HEADERS, act.id, qrows); suiviReplace_(PJ_SHEET, PJ_HEADERS, act.id, prows);
+    if (cfg.maxima) suiviReplace_(MAXC_SHEET, MAXC_HEADERS, act.id, xrows);   // une ancienne page en cache n'efface pas les maxima
     if (eff) suiviReplace_(EFF_SHEET, EFF_HEADERS, act.id, eff);
     SpreadsheetApp.flush();
   } finally { lock.releaseLock(); }

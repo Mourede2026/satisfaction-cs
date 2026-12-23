@@ -318,7 +318,7 @@ function sendOrQueue(payload, done){
     return;
   }
   callApi(SUBMIT_FN, payload)
-    .then(res => { if (res && res.ok){ showToast('✅ Réponse enregistrée avec succès.'); resetForm(); done(); updateQueueBadge(); } else if (res && res.error === 'CENTRE_PRIS'){ showToast('⛔ Ce centre est déjà collecté par un autre enquêteur. Choisissez un autre centre.'); loadCentresPris(); done(); } else if (res && /^APPAREIL_/.test(res.error || '')){ queueSubmission(payload); showToast('📱 Téléphone non autorisé par l\'administrateur : réponse gardée sur ce téléphone.'); resetForm(); done(); } else { queueSubmission(payload); showToast('Connexion instable : réponse sauvegardée localement.'); resetForm(); done(); } })
+    .then(res => { if (res && res.ok){ showToast('✅ Réponse enregistrée avec succès.'); resetForm(); done(); updateQueueBadge(); } else if (res && res.error === 'CENTRE_PRIS'){ showToast('⛔ Ce centre est déjà collecté par un autre enquêteur. Choisissez un autre centre.'); loadCentresPris(); done(); } else if (res && res.error === 'QUOTA_ATTEINT'){ queueSubmission(payload); showToast('⛔ Nombre maximal atteint : n\'en collectez plus et prévenez l\'administrateur. Réponse gardée sur ce téléphone.'); resetForm(); done(); } else if (res && /^APPAREIL_/.test(res.error || '')){ queueSubmission(payload); showToast('📱 Téléphone non autorisé par l\'administrateur : réponse gardée sur ce téléphone.'); resetForm(); done(); } else { queueSubmission(payload); showToast('Connexion instable : réponse sauvegardée localement.'); resetForm(); done(); } })
     .catch(() => { queueSubmission(payload); showToast('Connexion instable : réponse sauvegardée localement.'); resetForm(); done(); });
 }
 
@@ -369,7 +369,7 @@ function syncQueue(manual){
           try { const rjk = QUEUE_KEY + '_centre_pris', rj = JSON.parse(localStorage.getItem(rjk) || '[]'); rj.push(item); localStorage.setItem(rjk, JSON.stringify(rj)); } catch(e){}
           localStorage.setItem(QUEUE_KEY, JSON.stringify(readQueue().filter(x => x._cid !== item._cid)));
           updateQueueBadge(); next();
-        } else { stop('Synchronisation interrompue.'); }
+        } else { stop(res && res.error === 'QUOTA_ATTEINT' ? '⛔ Nombre maximal atteint : réponses gardées sur ce téléphone.' : 'Synchronisation interrompue.'); }
       })
       .catch(() => stop('Synchronisation interrompue (connexion).'));
   }
