@@ -170,7 +170,8 @@
       if (r.quotaGlobal) {
         var Q = r.quotaGlobal, resteG = Math.max(0, Q.total - Q.retenus);
         var mx = resteG === 0 ? ['<b style="color:#b42318">⛔ Nombre total atteint : ne collectez plus aucune cible.</b>'] : ['Encore <b>' + resteG + '</b> cas à collecter pour toute l\'équipe (personnel compris).'].concat(Object.keys(r.maxima || {}).map(function(k){ var n = Math.min(resteG, Math.max(0, r.maxima[k] - ((Q.pris || {})[k] || 0))); return ({usagers:'Usagers',cogecs:'COGECS',communaute:'Communauté',personnel:'Personnel'}[k] || k) + ' : ' + (n ? 'au plus <b>' + n + '</b>' : '<b style="color:#b42318">⛔ ' + (k === 'personnel' ? 'nombre atteint, ne collectez plus de personnel' : 'terminé') + '</b>'); }));
-        if (r.maxima.personnel && ((Q.pris || {}).personnel || 0) >= r.maxima.personnel && resteG) mx.push('✅ Le personnel est au complet : vous pouvez dépasser votre objectif pour aider à terminer les autres cibles.');
+        if (r.maxima.personnel && ((Q.pris || {}).personnel || 0) >= r.maxima.personnel && resteG) mx.push('✅ Le personnel est au complet : vous pouvez continuer les autres cibles.');
+        if (resteG) mx.push('💰 Chaque cas validé augmente votre montant, même au-delà de votre objectif' + (r.section && r.section.length ? ', dans la limite du quota de vos sections' : '') + '.');
         mxH = '<p class="hint" style="background:#fff4e5;border-radius:10px;padding:10px 12px">' + mx.join('<br>') + '</p>';
       }
       if (r.plafonds) {

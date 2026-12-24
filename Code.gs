@@ -2411,7 +2411,7 @@ function enqColumn_(hm) { var names = ["Identification de l'enquêteur", 'Enquet
 /* ---------- v110 : nombre global, maximum par cible et prix unitaire ----------
  * L'administrateur fixe le montant total, le maximum des usagers / communauté / COGECS et le personnel ATTENDU (collecté par les enquêteurs).
  * Nombre global = somme de ces nombres. Le personnel rempli par l'intéressé lui-même ne compte pas.
- * Prix d'un cas = montant ÷ nombre global. Le personnel n'a aucune limite propre : ses cas remplissent le nombre global.
+ * Prix d'un cas = montant ÷ nombre global. Le personnel est limité au nombre attendu : ses cas remplissent le nombre global.
  * Nombre global atteint : plus aucun envoi, quelle que soit la cible. */
 var MAXC_SHEET = 'MaxCibles', MAXC_HEADERS = ['IdActivité', 'Cible', 'Maximum'];
 function maxOf_(actId) {
@@ -2436,18 +2436,15 @@ function maxAtteint_(actId, form) {
   return q.retenus >= q.total || (maxima[form] > 0 && (q.pris[form] || 0) >= maxima[form]);
 }
 /** Paie « nombre global » : les cas validés des inscrits sont retenus dans l'ordre de collecte jusqu'au nombre global, sans dépasser le maximum
- *  de chaque cible (personnel attendu compris). Usagers, communauté, COGECS : limités à l'objectif de chaque enquêteur tant que le personnel
- *  attendu n'est pas atteint ; ensuite chacun peut aider à terminer. Prix fixe = montant ÷ nombre global. */
-function payeMax_(list, items, limites, maxima, forms, montant) {
+ *  de chaque cible (personnel attendu compris). v118 : aucune limite par enquêteur, son montant suit son travail validé tant que ces maximums
+ *  ne sont pas atteints (les quotas de section restent contrôlés à la réception). Prix fixe = montant ÷ nombre global. */
+function payeMax_(list, items, maxima, forms, montant) {
   var total = 0; forms.forEach(function (f) { total += maxima[f] || 0; });   // personnel attendu compris : il fixe le prix, pas une limite du personnel
   var pris = {}, parEnq = {}, retenus = 0;
   items.slice().sort(function (a, b) { return a.t - b.t; }).forEach(function (it) {
     var f = it.f, q = parEnq[it.k] = parEnq[it.k] || {};
     if (retenus >= total) return;
     if (maxima[f] > 0 ? (pris[f] || 0) >= maxima[f] : f !== 'personnel') return;   // cible complète
-    // limite de l'enquêteur : levée dès que le personnel attendu est atteint, pour que chacun puisse aider à terminer
-    var ouvert = maxima.personnel > 0 && (pris.personnel || 0) >= maxima.personnel;
-    if (f !== 'personnel' && !ouvert && limites[f] > 0 && (q[f] || 0) >= limites[f]) return;
     q[f] = (q[f] || 0) + 1; pris[f] = (pris[f] || 0) + 1; retenus++;
   });
   var tarif = total > 0 ? montant / total : 0, dus = 0;
@@ -2653,7 +2650,7 @@ function suiviCompute_(act) {
   if (avecMax) {
     var items = []; list.forEach(function (e) { if (!e.inscrit) return; var src = enq['id:' + e.id]; (src && src.ordre || []).forEach(function (o) { items.push({ k: e.id, f: o.f, t: o.t }); }); });
     // sans montant saisi, on compte quand même les cas (pour le blocage) sur une copie : les montants affichés ne changent pas
-    var defini = montant !== null && nIns > 0, pm = payeMax_(defini ? list : [], items, glob, maxima, formsKeys, defini ? montant : 0);
+    var defini = montant !== null && nIns > 0, pm = payeMax_(defini ? list : [], items, maxima, formsKeys, defini ? montant : 0);
     quotaGlobal = { total: pm.total, retenus: pm.retenus, pris: pm.pris };
     if (defini) {
       list.forEach(function (e) { if (e.inscrit) e.pctPaye = objEach > 0 ? Math.min(100, Math.round(e.retenu / objEach * 1000) / 10) : null; });
