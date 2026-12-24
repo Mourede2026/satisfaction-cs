@@ -77,7 +77,7 @@
   function fillTable(gf, headRows, items, dom, keepLabels) {
     var tbl = all(gf, NA, 'tbl')[0], rows = kids(tbl, NA, 'tr'), nT = rows.length - headRows - (dom ? 1 : 0), domRow = dom ? rows[rows.length - 1] : null;
     if (nT < 1) return;
-    var nModele = nT; /* les libellés du modèle ne sont gardés que si le nombre de lignes était déjà le bon */
+    var nModele = nT; /* libellés du modèle gardés seulement si le nombre de lignes était déjà le bon */
     var tmpl = rows[headRows + nT - 1];
     while (nT < items.length) { var cl = tmpl.cloneNode(true); (domRow ? tbl.insertBefore(cl, domRow) : tbl.appendChild(cl)); nT++; rows = kids(tbl, NA, 'tr'); }
     while (nT > items.length && nT > 1) { tbl.removeChild(rows[headRows + nT - 1]); nT--; rows = kids(tbl, NA, 'tr'); }
@@ -321,8 +321,7 @@
     if (U) chartJobs.push({ n: 17, spec: [{ series: [[sp ? U.ambulatoire.n : 0, sp ? U.hospitalise.n : U.n, CO ? CO.n : 0, PE ? PE.n : 0]] }] });
     [[18, U], [19, CO], [20, PE]].forEach(function (x) { if (!x[1]) return; var dp = demoPct(x[1]); chartJobs.push({ n: x[0], spec: [{ series: [dp.age] }, { series: [dp.sexe] }] }); });
     /* --- tableaux patients --- */
-    var PAT = [[23, 0, 0, 8, true], [25, 1, 0, 99, true], [26, 2, 0, 99, true], [27, 3, 0, 99, true], [28, 4, 0, 99, true], [29, 5, 0, 99, true], [30, 6, 0, 99, true], [32, 7, 0, 99, true], [33, 8, 0, 99, true]];
-    if (U) { del[31] = true; }
+    var PAT = [[23, 0, 0, 8, true], [25, 1, 0, 99, true], [26, 2, 0, 99, true], [27, 3, 0, 99, true], [28, 4, 0, 99, true], [29, 5, 0, 99, true], [30, 6, 0, 99, true], [31, 7, 0, 8, false], [32, 7, 8, 99, true], [33, 8, 0, 99, true]];
     /* v99 : analyse par service (case cochée) : les tableaux de domaine des usagers sont refaits service par service */
     var PSV = P.parService && U && U.parService && U.parService.services ? U.parService.services.filter(function (x) { return x.t && x.t.n; }) : [];
     if (!PSV.length) PSV = null;
@@ -332,7 +331,7 @@
         var its = (Uo.all.items[cn] || []).slice(x[2], x[3]), ih = spo ? (Uo.hospitalise.items[cn] || []).slice(x[2], x[3]) : [], ia = spo ? (Uo.ambulatoire.items[cn] || []).slice(x[2], x[3]) : [];
         var rows = its.map(function (it, j) { return [it.t, NAv(ih[j] && ih[j].s), NAv(ia[j] && ia[j].s), NAv(it.s)]; });
         var dom = x[4] ? [cn, NAv(spo ? Uo.hospitalise.cats[cn] : null), NAv(spo ? Uo.ambulatoire.cats[cn] : null), NAv(Uo.all.cats[cn])] : null;
-        fillTable(shape(d, 2), 2, rows, dom, true);
+        fillTable(shape(d, 2), 2, rows, dom, x[1] !== 7); /* environnement : libellés des variables, comme dans le Word */
         if (nom) tagService(d, nom);
       };
     }
@@ -481,7 +480,7 @@
           var num = base + 1 + k; plan.push({ src: x[0], neuf: num, apres: cursor }); cursor = num; extra.push(num); tabsSvc.push(num);
           E(num, patFill(x, st, spo, sv.nom));
         });
-        var cn2 = base + 10; plan.push({ src: 35, neuf: cn2, apres: cursor, graph: true }); cursor = cn2; extra.push(cn2);
+        var cn2 = base + 11; plan.push({ src: 35, neuf: cn2, apres: cursor, graph: true }); cursor = cn2; extra.push(cn2);
         globalChart(st, cn2, 6, 12, sv.nom);
       });
     }
