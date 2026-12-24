@@ -77,10 +77,11 @@
   function fillTable(gf, headRows, items, dom, keepLabels) {
     var tbl = all(gf, NA, 'tbl')[0], rows = kids(tbl, NA, 'tr'), nT = rows.length - headRows - (dom ? 1 : 0), domRow = dom ? rows[rows.length - 1] : null;
     if (nT < 1) return;
+    var nModele = nT; /* les libellés du modèle ne sont gardés que si le nombre de lignes était déjà le bon */
     var tmpl = rows[headRows + nT - 1];
     while (nT < items.length) { var cl = tmpl.cloneNode(true); (domRow ? tbl.insertBefore(cl, domRow) : tbl.appendChild(cl)); nT++; rows = kids(tbl, NA, 'tr'); }
     while (nT > items.length && nT > 1) { tbl.removeChild(rows[headRows + nT - 1]); nT--; rows = kids(tbl, NA, 'tr'); }
-    var same = keepLabels && nT === items.length;
+    var same = keepLabels && nModele === items.length;
     items.forEach(function (d, i) {
       var tcs = kids(rows[headRows + i], NA, 'tc');
       d.forEach(function (v, j) { if (j === 0 && same) return; if (tcs[j]) setCell(tcs[j], v); });

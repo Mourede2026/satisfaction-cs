@@ -1,6 +1,11 @@
 ## v109
 - **Bande latérale repliable** (toutes les pages d'administration, sur ordinateur) : bouton « ‹ » en haut de la bande pour la replier, bouton ☰ en haut à gauche pour la déplier. Quand elle est repliée, le contenu (par exemple l'aperçu de l'attestation en paysage) prend toute la largeur de l'écran. Le choix est mémorisé d'une page à l'autre. Sur téléphone et tablette, le fonctionnement reste celui d'avant (menu ☰ qui s'ouvre par-dessus la page). Fichiers : `sidebar.js`, `sw.js` (cache `sat-v109`).
 
+## v119
+- **Rapport hôpital (Word et PowerPoint), domaine « Environnement de séjour »** : les 5 questions d'accessibilité et d'orientation (signalisation, stationnement, accès aux bâtiments, panneaux, zones de circulation) n'y sont plus comptées, chez les usagers en cours de séjour comme chez les exéatés. Restent : H1 à H8 (usagers) ; cour, salles, toilettes, buanderie, eau (exéatés). Les scores du domaine et les taux globaux changent en conséquence.
+- **PowerPoint** : quand un tableau avait plus de lignes que le modèle, le libellé de la dernière ligne du modèle était répété. Les libellés viennent maintenant des vraies variables.
+- **Installation** : remplacez `Code.gs` dans Apps Script et déployez une **nouvelle version**, puis déposez `rapport_modele_pptx.js` et `sw.js` (cache `sat-v119`).
+
 ## v108
 - **Rapport Word, page « Résumé » : le texte remplit le cadre arrondi.** La taille de police (10 à 14 pt) s'ajuste automatiquement à la longueur du résumé et des mots-clés, le texte démarre juste sous la pastille « RESUME » (plus de grand vide) et s'étend jusqu'en bas du cadre, dans les marges. Fichiers : `rapport.js`, `sw.js` (cache `sat-v108`).
 
