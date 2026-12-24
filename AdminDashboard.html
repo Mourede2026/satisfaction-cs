@@ -142,7 +142,7 @@
     <div class="card communeBar">
       <label for="vueAct">📅 Activité</label><select id="vueAct" onchange="loadVueEnqs()"><option>Chargement…</option></select>
       <label for="vueEnq">👤 Enquêteur</label><select id="vueEnq" onchange="showVue()"></select>
-      <button type="button" onclick="showVue()">🔄 Actualiser</button>
+      <button type="button" onclick="loadVueEnqs(true)">🔄 Actualiser</button>
       <button type="button" id="capOne" onclick="captureVue()">📷 Capturer</button>
       <button type="button" id="capAll" onclick="captureTous()">🗂️ Capturer tous les enquêteurs</button>
     </div>
@@ -470,21 +470,32 @@ function loadVueActs(){
     loadVueEnqs();
   }).catch(()=>{ document.getElementById('vueMsg').textContent = 'Connexion impossible.'; });
 }
-function loadVueEnqs(){
-  const act = document.getElementById('vueAct').value, sel = document.getElementById('vueEnq');
-  vueOpts(sel, [], 'Chargement…'); document.getElementById('vueFrame').style.display = 'none';
+let vueDonnees = null;   // tableaux de bord de l'activité affichée (chargés en une fois)
+const vueAide = "Vous voyez l'écran du téléphone principal de l'enquêteur, en lecture seule. Les réponses pas encore envoyées depuis son téléphone n'y figurent pas.";
+function loadVueEnqs(garder){
+  const act = document.getElementById('vueAct').value, sel = document.getElementById('vueEnq'), avant = garder ? sel.value : '';
+  vueDonnees = null; vueOpts(sel, [], 'Chargement…'); document.getElementById('vueFrame').style.display = 'none';
   if (!act) return;
-  callApi('suiviConfig', {token: tok, actId: act}, '').then(r=>{
+  vueDire('Chargement des tableaux de bord de l\'activité…');
+  callApi('adminVoirAct', {token: tok, actId: act}, '').then(r=>{
     if (act !== document.getElementById('vueAct').value) return;
-    const l = ((r && r.enqueteurs) || []).slice().sort((a,b)=>String(a.numero).localeCompare(String(b.numero),'fr',{numeric:true}));
+    if (!r || !r.ok) { vueOpts(sel, [], 'Indisponible'); return vueDire(((r && r.error) || 'Lecture impossible.') + ' Vérifiez que le dernier Code.gs est déployé en nouvelle version.'); }
+    vueDonnees = r;
+    const l = r.enqueteurs.slice().sort((a,b)=>String(a.numero).localeCompare(String(b.numero),'fr',{numeric:true}));
     vueOpts(sel, l.map(e=>({v:e.id, t:(e.numero?e.numero+' · ':'')+e.prenom+' '+e.nom})), 'Aucun enquêteur inscrit');
-    showVue();
-  }).catch(()=>vueOpts(sel, [], 'Connexion impossible'));
+    if (avant && l.some(e=>String(e.id) === avant)) sel.value = avant;
+    vueDire(vueAide); showVue();
+  }).catch(()=>{ vueOpts(sel, [], 'Connexion impossible'); vueDire('Connexion impossible.'); });
 }
+// Affiche l'enquêteur choisi ; l'écran du téléphone n'est chargé qu'une fois
 function showVue(){
-  const act = document.getElementById('vueAct').value, enq = document.getElementById('vueEnq').value, f = document.getElementById('vueFrame');
-  if (!act || !enq) { f.style.display = 'none'; return; }
-  f.style.display = 'block'; f.src = 'index.html?vue=1&act=' + encodeURIComponent(act) + '&enq=' + encodeURIComponent(enq) + '&t=' + Date.now();
+  const enq = document.getElementById('vueEnq').value, f = document.getElementById('vueFrame'), r = vueDonnees && vueDonnees.vues[enq];
+  if (!r) { f.style.display = 'none'; return false; }
+  f.style.display = 'block';
+  const w = f.contentWindow;
+  if (w && w.vueAfficher) { if (!r.ok) { f.style.display = 'none'; vueDire(r.error || 'Lecture impossible.'); return false; } w.vueAfficher(r, enq); return true; }
+  if (!f.src || f.src.indexOf('vue=1') < 0) { f.onload = showVue; f.src = 'index.html?vue=1&t=' + Date.now(); }
+  return false;
 }
 
 /* Captures d'écran du tableau de bord des enquêteurs (image PNG ; « tous » = un seul fichier ZIP) */
@@ -495,12 +506,14 @@ function vueFichier(){
   return 'Tableau_' + vueNom(a.options[a.selectedIndex].text) + '_' + vueNom(e.options[e.selectedIndex].text) + '_' + new Date().toISOString().slice(0,10) + '.png';
 }
 function vueSauver(blob, nom){ const l = document.createElement('a'); l.href = URL.createObjectURL(blob); l.download = nom; document.body.appendChild(l); l.click(); l.remove(); setTimeout(()=>URL.revokeObjectURL(l.href), 10000); }
+// Attend que l'écran soit chargé (une seule fois) puis affiche l'enquêteur choisi
 function vuePrete(){
-  const f = document.getElementById('vueFrame'), voulu = f.src;
+  const f = document.getElementById('vueFrame');
   return new Promise((ok, non)=>{ const debut = Date.now(); (function voir(){
-    let etat = null; try { if (f.contentWindow.location.href === voulu) etat = f.contentDocument.body.getAttribute('data-vue'); } catch(e){}
-    if (etat === 'pret' && f.contentWindow.html2canvas) return setTimeout(ok, 300);
-    if (etat === 'erreur' || Date.now() - debut > 45000) return non(new Error('écran non chargé'));
+    const w = f.contentWindow;
+    if (w && w.vueAfficher && w.html2canvas) return showVue() ? setTimeout(ok, 150) : non(new Error('écran non chargé'));
+    if (!w || !w.vueAfficher) showVue();
+    if (Date.now() - debut > 45000) return non(new Error('écran non chargé'));
     setTimeout(voir, 200);
   })(); });
 }
@@ -531,7 +544,7 @@ async function captureTous(){
   vueBoutons(true);
   const zip = new JSZip(), echecs = [], avant = sel.value;
   for (let i = 0; i < ids.length; i++) {
-    sel.value = ids[i]; vueDire('Capture ' + (i+1) + ' / ' + ids.length + '… gardez cet onglet ouvert.'); showVue();
+    sel.value = ids[i]; vueDire('Capture ' + (i+1) + ' / ' + ids.length + '… gardez cet onglet ouvert.');
     try { await vuePrete(); zip.file(vueFichier(), await vueImage()); } catch(e){ echecs.push(sel.options[sel.selectedIndex].text); }
   }
   const n = ids.length - echecs.length;

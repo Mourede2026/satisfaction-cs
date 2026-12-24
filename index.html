@@ -265,18 +265,18 @@
     document.body.classList.add('vue'); $('v-cibles').classList.add('on');
     var st = document.createElement('style'); st.textContent = 'body.vue,body.vue.hasSide{padding:0!important}body.vue>:not(.wrap):not(.html2canvas-container){display:none!important}body.vue #v-cibles>.back,body.vue #cAccess{display:none}body.vue .cnt{display:inline-block;line-height:1.8;padding-top:0;padding-bottom:4px}body.vue .wrap{margin-top:0;padding-top:16px}'; document.head.appendChild(st);
     var hc = document.createElement('script'); hc.src = 'https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js'; document.head.appendChild(hc);   // capture faite dans cet écran même
-    var s = window.AdmSession ? AdmSession.restore() : null, box = $('cCards');
-    function msg(t, etat){ $('cSub').textContent = t; if (etat) document.body.setAttribute('data-vue', etat); }
-    if (!s) return msg('Reconnectez-vous dans le tableau de bord.', 'erreur');
-    msg('Chargement…');
-    callApi('adminVoirEnq', {token: s.token, actId: VUE.get('act'), enqId: VUE.get('enq')}, '').then(function(r){
-      if (!r || !r.ok) return msg((r && r.error) || 'Lecture impossible.', 'erreur');
+    var box = $('cCards');
+    // Les chiffres sont fournis par le tableau de bord : changer d'enquêteur ne recharge ni la page ni le serveur
+    window.vueAfficher = function(r, enqId){
+      ['cDash', 'cPay'].forEach(function(id){ var n = $(id); if (n) n.parentNode.removeChild(n); });
       var level = r.niveau === 'hopital' ? 'hopital' : 'zone', L = LEVELS[level];
-      $('cTitle').textContent = L.title; msg(L.sub); box.innerHTML = '';
+      $('cTitle').textContent = L.title; $('cSub').textContent = L.sub; box.innerHTML = '';
       L.cards.forEach(function(c){ if (!r.cibles[c.key]) return; var a = el('div', 'card', '<span class="emoji">' + c.e + '</span><h3>' + c.t + '</h3><p>' + c.d + '</p>'); a.setAttribute('data-key', c.key); box.appendChild(a); });
-      loadDash(level, {id: VUE.get('enq')}, L, r);
-      document.body.setAttribute('data-vue', 'pret');   // prêt pour la capture
-    }).catch(function(){ msg('Connexion impossible.', 'erreur'); });
+      loadDash(level, {id: enqId}, L, r);
+      window.scrollTo(0, 0);
+    };
+    $('cSub').textContent = 'Chargement…';
+    document.body.setAttribute('data-vue', 'pret');
   }
   if (VUE) runVue(); else { window.addEventListener('hashchange', route); route(); }
 </script>
