@@ -6,6 +6,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Tableau de bord - Satisfaction</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <style>
@@ -122,7 +123,7 @@
   </div>
 
   <div class="tabs">
-    <div class="tab active" data-panel="p-commune" onclick="showPanel('p-commune', this)">📍 Par commune</div>
+    <div class="tab" data-panel="p-enq" style="display:none" onclick="showPanel('p-enq', this); loadVueActs();">👤 Par enquêteur</div>
     <div class="tab" data-panel="p-global" onclick="showPanel('p-global', this)">🌍 Global</div>
     <div class="tab" data-panel="p-usagers" onclick="showPanel('p-usagers', this)">👩‍👦 Usagers · centres de santé</div>
     <div class="tab" data-panel="p-personnels" onclick="showPanel('p-personnels', this)">👩‍⚕️ Personnel · centres de santé</div>
@@ -137,7 +138,19 @@
     <div class="tab" data-panel="p-periodes" id="tabPeriodes" style="display:none" onclick="showPanel('p-periodes', this)">⚙️ Périodes</div>
   </div>
 
-  <div id="p-commune" class="panel active">
+  <div id="p-enq" class="panel">
+    <div class="card communeBar">
+      <label for="vueAct">📅 Activité</label><select id="vueAct" onchange="loadVueEnqs()"><option>Chargement…</option></select>
+      <label for="vueEnq">👤 Enquêteur</label><select id="vueEnq" onchange="showVue()"></select>
+      <button type="button" onclick="showVue()">🔄 Actualiser</button>
+      <button type="button" id="capOne" onclick="captureVue()">📷 Capturer</button>
+      <button type="button" id="capAll" onclick="captureTous()">🗂️ Capturer tous les enquêteurs</button>
+    </div>
+    <p class="infoLine" id="vueMsg">Vous voyez l'écran du téléphone principal de l'enquêteur, en lecture seule. Les réponses pas encore envoyées depuis son téléphone n'y figurent pas.</p>
+    <iframe id="vueFrame" title="Tableau de bord de l'enquêteur" style="width:100%;max-width:640px;height:80vh;border:1px solid #dfe4ea;border-radius:14px;background:#fff;display:none;margin:0 auto"></iframe>
+  </div>
+
+  <div id="p-commune" class="panel" hidden>
     <div class="card communeBar">
       <label for="communeSelect">📍 Commune</label>
       <select id="communeSelect" onchange="renderCommuneView()"><option>Chargement…</option></select>
@@ -170,14 +183,14 @@
       <h2>Comparaison par cible (nombre de réponses et satisfaction)</h2>
       <canvas id="chartGCible"></canvas>
     </div>
-    <div class="card">
+    <div class="card" style="display:none">
       <h2>Enregistrements et satisfaction par commune (toutes cibles confondues)</h2>
       <canvas id="chartGCommune"></canvas>
     </div>
   </div>
 
   <div id="p-usagers" class="panel">
-    <div class="card">
+    <div class="card" style="display:none">
       <h2>Enregistrements et satisfaction par commune</h2>
       <canvas id="chartUCommune"></canvas>
     </div>
@@ -193,7 +206,7 @@
   </div>
 
   <div id="p-personnels" class="panel">
-    <div class="card">
+    <div class="card" style="display:none">
       <h2>Enregistrements et satisfaction par commune</h2>
       <canvas id="chartPCommune"></canvas>
     </div>
@@ -205,7 +218,7 @@
   </div>
 
   <div id="p-cogecs" class="panel">
-    <div class="card">
+    <div class="card" style="display:none">
       <h2>Enregistrements et satisfaction par commune</h2>
       <canvas id="chartCCommune"></canvas>
     </div>
@@ -445,6 +458,88 @@ function showPanel(id, el){
   el.classList.add('active');
 }
 
+/* Vue « Par enquêteur » (administrateur) : l'écran de l'enquêteur, chargé depuis index.html en lecture seule */
+let vueActsDone = false;
+function vueOpts(sel, list, vide){ sel.innerHTML = ''; (list.length ? list : [{v:'', t:vide}]).forEach(o=>sel.add(new Option(o.t, o.v))); }
+function loadVueActs(){
+  if (vueActsDone) return;
+  callApi('suiviConfig', {token: tok}, '').then(r=>{
+    if (!r || !r.ok) { document.getElementById('vueMsg').textContent = (r && r.error) || 'Lecture impossible.'; return; }
+    vueActsDone = true;
+    vueOpts(document.getElementById('vueAct'), (r.activities||[]).map(a=>({v:a.id, t:a.name})), 'Aucune activité');
+    loadVueEnqs();
+  }).catch(()=>{ document.getElementById('vueMsg').textContent = 'Connexion impossible.'; });
+}
+function loadVueEnqs(){
+  const act = document.getElementById('vueAct').value, sel = document.getElementById('vueEnq');
+  vueOpts(sel, [], 'Chargement…'); document.getElementById('vueFrame').style.display = 'none';
+  if (!act) return;
+  callApi('suiviConfig', {token: tok, actId: act}, '').then(r=>{
+    if (act !== document.getElementById('vueAct').value) return;
+    const l = ((r && r.enqueteurs) || []).slice().sort((a,b)=>String(a.numero).localeCompare(String(b.numero),'fr',{numeric:true}));
+    vueOpts(sel, l.map(e=>({v:e.id, t:(e.numero?e.numero+' · ':'')+e.prenom+' '+e.nom})), 'Aucun enquêteur inscrit');
+    showVue();
+  }).catch(()=>vueOpts(sel, [], 'Connexion impossible'));
+}
+function showVue(){
+  const act = document.getElementById('vueAct').value, enq = document.getElementById('vueEnq').value, f = document.getElementById('vueFrame');
+  if (!act || !enq) { f.style.display = 'none'; return; }
+  f.style.display = 'block'; f.src = 'index.html?vue=1&act=' + encodeURIComponent(act) + '&enq=' + encodeURIComponent(enq) + '&t=' + Date.now();
+}
+
+/* Captures d'écran du tableau de bord des enquêteurs (image PNG ; « tous » = un seul fichier ZIP) */
+function vueDire(t){ document.getElementById('vueMsg').textContent = t; }
+function vueNom(t){ return String(t).normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^A-Za-z0-9]+/g,'_').replace(/^_|_$/g,''); }
+function vueFichier(){
+  const a = document.getElementById('vueAct'), e = document.getElementById('vueEnq');
+  return 'Tableau_' + vueNom(a.options[a.selectedIndex].text) + '_' + vueNom(e.options[e.selectedIndex].text) + '_' + new Date().toISOString().slice(0,10) + '.png';
+}
+function vueSauver(blob, nom){ const l = document.createElement('a'); l.href = URL.createObjectURL(blob); l.download = nom; document.body.appendChild(l); l.click(); l.remove(); setTimeout(()=>URL.revokeObjectURL(l.href), 10000); }
+function vuePrete(){
+  const f = document.getElementById('vueFrame'), voulu = f.src;
+  return new Promise((ok, non)=>{ const debut = Date.now(); (function voir(){
+    let etat = null; try { if (f.contentWindow.location.href === voulu) etat = f.contentDocument.body.getAttribute('data-vue'); } catch(e){}
+    if (etat === 'pret' && f.contentWindow.html2canvas) return setTimeout(ok, 300);
+    if (etat === 'erreur' || Date.now() - debut > 45000) return non(new Error('écran non chargé'));
+    setTimeout(voir, 200);
+  })(); });
+}
+function vueImage(){
+  const w = document.getElementById('vueFrame').contentWindow, el = w.document.querySelector('.wrap');
+  if (!w.html2canvas) return Promise.reject(new Error('outil de capture non chargé (connexion Internet requise)'));
+  // en tête de l'image : activité, enquêteur et date de la capture
+  const a = document.getElementById('vueAct'), e = document.getElementById('vueEnq'), t = w.document.createElement('p');
+  t.style.cssText = 'margin:0 0 32px;padding:10px 12px;border-radius:10px;color:#0f4c81;font-weight:700;text-align:center;border-bottom:2px solid #0f4c81';
+  t.textContent = a.options[a.selectedIndex].text + ' — ' + e.options[e.selectedIndex].text + ' — ' + new Date().toLocaleString('fr-FR');
+  el.insertBefore(t, el.firstChild); w.scrollTo(0, 0);
+  const st = w.document.createElement('style'); st.textContent = 'body.vue .card .cnt{background:none;color:#0f4c81}'; w.document.head.appendChild(st);
+  return w.html2canvas(el, {scale:2, backgroundColor:'#f5f6f8', useCORS:true, scrollX:0, scrollY:0}).finally(()=>{ t.remove(); st.remove(); }).then(c=>new Promise((ok, non)=>c.toBlob(b=>b ? ok(b) : non(new Error('image vide')), 'image/png')));
+}
+function vueBoutons(off){ ['capOne','capAll','vueAct','vueEnq'].forEach(id=>{ document.getElementById(id).disabled = off; }); }
+async function captureVue(){
+  if (!document.getElementById('vueEnq').value) return vueDire('Choisissez un enquêteur.');
+
+  vueBoutons(true);
+  try { await vuePrete(); vueSauver(await vueImage(), vueFichier()); vueDire('Image enregistrée dans vos téléchargements.'); }
+  catch(e){ vueDire('Capture impossible : ' + (e && e.message || e)); }
+  vueBoutons(false);
+}
+async function captureTous(){
+  const sel = document.getElementById('vueEnq'), ids = Array.from(sel.options).map(o=>o.value).filter(Boolean);
+  if (!ids.length) return vueDire('Aucun enquêteur à capturer.');
+  if (typeof JSZip === 'undefined') return vueDire('Outil de capture non chargé : connexion Internet requise, rechargez la page.');
+  vueBoutons(true);
+  const zip = new JSZip(), echecs = [], avant = sel.value;
+  for (let i = 0; i < ids.length; i++) {
+    sel.value = ids[i]; vueDire('Capture ' + (i+1) + ' / ' + ids.length + '… gardez cet onglet ouvert.'); showVue();
+    try { await vuePrete(); zip.file(vueFichier(), await vueImage()); } catch(e){ echecs.push(sel.options[sel.selectedIndex].text); }
+  }
+  const n = ids.length - echecs.length;
+  if (n) { const a = document.getElementById('vueAct'); vueSauver(await zip.generateAsync({type:'blob'}), 'Tableaux_' + vueNom(a.options[a.selectedIndex].text) + '_' + new Date().toISOString().slice(0,10) + '.zip'); }
+  sel.value = avant; showVue(); vueBoutons(false);
+  vueDire(n + ' capture(s) enregistrée(s)' + (echecs.length ? ' · échec pour : ' + echecs.join(', ') : '') + '.');
+}
+
 /* v47 : paiements des enquêteurs par activité */
 const payEsc = s => String(s==null?'':s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const payNum = n => Number(n||0).toLocaleString('fr-FR');
@@ -610,12 +705,13 @@ function setupForAccount(){
   const lvl = acct.level || '';
   const full = ['admin','national','superviseur'].includes(lvl);
   const resp = lvl === 'responsable', rm = resp ? ((acct.droits && acct.droits.mods) || []) : [];
-  const zoneTabs = ['p-commune','p-global','p-usagers','p-personnels','p-cogecs'];
+  const zoneTabs = ['p-global','p-usagers','p-personnels','p-cogecs'];
   const HOSP_NEED = {u:'dash_h_usagers', p:'dash_h_personnel', c:'dash_h_comm', cmp:'dash_h_compare'};
   const showZone = resp ? ['dash_global','dash_usagers','dash_personnels','dash_cogecs'].some(x=>rm.includes(x)) : lvl !== 'hopital';
   const showHosp = resp ? Object.values(HOSP_NEED).some(x=>rm.includes(x)) : lvl !== 'commune';
   document.querySelectorAll('.tab').forEach(t=>{
     const p = t.dataset.panel;
+    if (p === 'p-enq') { t.style.display = lvl === 'admin' ? '' : 'none'; return; }
     if (resp) {
       const m = (acct.droits && acct.droits.mods) || [];
       const need = {'p-commune':'dash_global','p-global':'dash_global','p-usagers':'dash_usagers','p-personnels':'dash_personnels','p-cogecs':'dash_cogecs','p-hopital':(t.dataset.hs?HOSP_NEED[t.dataset.hs]:'dash_h_usagers'),'p-carte':'dash_carte','p-trend':'dash_trend','p-paiements':'compta_view'}[p];

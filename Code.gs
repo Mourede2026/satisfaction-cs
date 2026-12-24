@@ -94,6 +94,7 @@ function doPost(e) {
     else if (action === "setEnqAdmis") out = handleSetEnqAdmis(d.token, d.ids, d.admis);
     else if (action === "pendingAlerts") out = handlePendingAlerts(d.token);
     else if (action === "myCounts") out = handleMyCounts(d);
+    else if (action === "adminVoirEnq") out = handleAdminVoirEnq(d.token, d.actId, d.enqId);
     else if (action === "setMomo") out = handleSetMomo(d);
     else if (action === "comptaGet") out = handleComptaGet(d.token, d.actId);
     else if (action === "comptaPay") out = handleComptaPay(d.token, d.actId, d.enqId, d.paid, d.montant, d.date, d.manuel);
@@ -1874,11 +1875,17 @@ function handleSetMomo(d) {
   var lock = LockService.getScriptLock(); lock.waitLock(30000);
   try { enqSetMomo_(a.id, en.id, m); SpreadsheetApp.flush(); return { ok: true, momo: m }; } finally { lock.releaseLock(); }
 }
-function handleMyCounts(d) {
-  var a = activityForInvoice_(d.code); if (!a) return { ok: false, error: 'ACT_INVALID' };
+/** L'administrateur voit le tableau de bord d'un enquêteur tel que son téléphone principal l'affiche (lecture seule : aucun téléphone enregistré). */
+function handleAdminVoirEnq(token, actId, enqId) {
+  var c = suiviAccess_(token, actId, 'conf'); if (!c.ok) return c;
+  if (!c.admin) return { ok: false, error: "Réservé à l'administrateur." };
+  return handleMyCounts({ id: enqId }, actById_(actId));
+}
+function handleMyCounts(d, vue) {   // vue : activité consultée par l'administrateur (jamais fournie par le client)
+  var a = vue || activityForInvoice_(d.code); if (!a) return { ok: false, error: 'ACT_INVALID' };
   var en = enqById_(a.id, d.id); if (!en) return { ok: false, error: 'ENQ_INVALID' };
   var act = actById_(a.id); if (!act) return { ok: false, error: 'ACT_INVALID' };
-  var appareil = devCheck_(a.id, en.id, d.dev), c = suiviCompute_(act), me = null, pay = paymentOf_(a.id, en.id);
+  var appareil = vue ? 'OK' : devCheck_(a.id, en.id, d.dev), c = suiviCompute_(act), me = null, pay = paymentOf_(a.id, en.id);
   c.enqueteurs.forEach(function (e) { if (String(e.id) === String(en.id)) me = e; });
   var pst = me ? payStatusOf_(me, pay, payCentresMap_(a.id)[String(en.id)] || {}) : null, centresOut = [];
   if (me && me.centresDetail) me.centresDetail.forEach(function (cd, i) { var o = {}; Object.keys(cd).forEach(function (k) { o[k] = cd[k]; }); o.paye = !!(pst && pst.centres[i] && pst.centres[i].paye); o.datePaye = pst && pst.centres[i] ? pst.centres[i].date : ''; centresOut.push(o); });
@@ -1894,7 +1901,7 @@ function handleMyCounts(d) {
     if (tel) (me.appareilsCentres || []).forEach(function (ac) { if (ac.code === tel.code) tel.centres.push({ centre: ac.centre, cibles: ac.cibles }); });
   }
   // v82 : un téléphone ASSOCIÉ ne voit que son propre travail ; le téléphone PRINCIPAL voit le travail de tous les téléphones du compte (objectifs, centres, paiement, MoMo)
-  var isP = isPrincipal_(a.id, en.id, d.dev);
+  var isP = vue ? true : isPrincipal_(a.id, en.id, d.dev);
   var secOut = null;   // v104 : sections de l'enquêteur, avec quota, reçus et reste (pour l'informer)
   try {
     if (c.sections && c.sections.actif) {
