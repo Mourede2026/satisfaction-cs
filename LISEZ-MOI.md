@@ -1,6 +1,10 @@
 ## v109
 - **Bande latérale repliable** (toutes les pages d'administration, sur ordinateur) : bouton « ‹ » en haut de la bande pour la replier, bouton ☰ en haut à gauche pour la déplier. Quand elle est repliée, le contenu (par exemple l'aperçu de l'attestation en paysage) prend toute la largeur de l'écran. Le choix est mémorisé d'une page à l'autre. Sur téléphone et tablette, le fonctionnement reste celui d'avant (menu ☰ qui s'ouvre par-dessus la page). Fichiers : `sidebar.js`, `sw.js` (cache `sat-v109`).
 
+## v121
+- **PowerPoint hôpital, « Environnement de séjour » (usagers)** : 2 diapositives au plus (au lieu de 4), avec les 13 variables. Colonne des libellés élargie et police ajustée.
+- **Installation** : déposez `rapport_modele_pptx.js` et `sw.js` (cache `sat-v121`). `Code.gs` est inchangé depuis la v120.
+
 ## v120
 - **Rapport hôpital, « Environnement de séjour » (usagers)** : les 13 variables sont prises en compte, avec les mêmes libellés dans le Word et le PowerPoint. PowerPoint : diapositive 31 (8 variables des conditions de séjour), diapositive 32 (5 variables d'accès et d'orientation + taux du domaine). Libellés répétés corrigés dans les tableaux.
 - **Installation** : remplacez `Code.gs` dans Apps Script et déployez une **nouvelle version**, puis déposez `rapport_modele_pptx.js` et `sw.js` (cache `sat-v120`).

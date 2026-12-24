@@ -332,6 +332,7 @@
         var rows = its.map(function (it, j) { return [it.t, NAv(ih[j] && ih[j].s), NAv(ia[j] && ia[j].s), NAv(it.s)]; });
         var dom = x[4] ? [cn, NAv(spo ? Uo.hospitalise.cats[cn] : null), NAv(spo ? Uo.ambulatoire.cats[cn] : null), NAv(Uo.all.cats[cn])] : null;
         fillTable(shape(d, 2), 2, rows, dom, x[1] !== 7); /* environnement : libellés des variables, comme dans le Word */
+        if (x[1] === 7) tenirSurUnePage(shape(d, 2), 2); /* v121 : « Environnement de séjour » = 2 diapositives au plus */
         if (nom) tagService(d, nom);
       };
     }
@@ -495,7 +496,7 @@
       return Promise.all(tasks);
     }).then(function () {
       /* tableaux de domaine trop hauts : suite sur une ou plusieurs slides, l'une après l'autre */
-      var tables = PAT.map(function (x) { return [x[0], 2]; }).concat([39, 40, 41, 42, 43, 44, 45, 46, 47].map(function (n) { return [n, 1]; }), [51, 52, 53, 54, 55].map(function (n) { return [n, 1]; }), tabsSvc.map(function (n) { return [n, 2]; }));
+      var tables = PAT.filter(function (x) { return x[1] !== 7; }).map(function (x) { return [x[0], 2]; }).concat([39, 40, 41, 42, 43, 44, 45, 46, 47].map(function (n) { return [n, 1]; }), [51, 52, 53, 54, 55].map(function (n) { return [n, 1]; }), tabsSvc.filter(function (n) { var rang = (n - 300) % 20; return PAT[rang - 1][1] !== 7; }).map(function (n) { return [n, 2]; }));
       return tables.reduce(function (p, t) { return p.then(function () { return del[t[0]] ? null : decouper(pkg, t[0], t[1], suites); }); }, Promise.resolve());
     }).then(function () {
       /* remplacements globaux (nom de l'hôpital, année) */
@@ -583,6 +584,25 @@
     });
     return Math.round(h);
   }
+  /** v121 : fait tenir un tableau sur sa diapositive (colonne des libellés élargie, police des lignes réduite juste ce qu'il faut). */
+  function tenirSurUnePage(gf, tetes) {
+    var tbl = all(gf, NA, 'tbl')[0], gc = kids(kids(tbl, NA, 'tblGrid')[0], NA, 'gridCol'), xf = all(gf, NP, 'xfrm')[0];
+    if (gc.length !== 4) return;
+    var FW = 11350000, larg = [0, 1112302, 1066800, 1300000]; larg[0] = FW - larg[1] - larg[2] - larg[3];
+    gc.forEach(function (g, i) { g.setAttribute('w', String(larg[i])); });
+    kids(xf, NA, 'off')[0].setAttribute('x', '421000'); kids(xf, NA, 'ext')[0].setAttribute('cx', String(FW));
+    var trs = kids(tbl, NA, 'tr'), y = Number(kids(xf, NA, 'off')[0].getAttribute('y'));
+    var place = 6320000 - y - trs.slice(0, tetes).reduce(function (a, tr) { return a + hauteurLigne(tr, larg); }, 0);
+    [1800, 1600, 1400, 1200, 1100].some(function (sz) {
+      var somme = 0;
+      trs.slice(tetes).forEach(function (tr) {
+        all(tr, NA, 'rPr').concat(all(tr, NA, 'endParaRPr')).forEach(function (r) { r.setAttribute('sz', String(sz)); });
+        var h = hauteurLigne(tr, larg); tr.setAttribute('h', String(h)); somme += h;
+      });
+      return somme <= place;
+    });
+  }
+
   /** Répartit les questions d'un domaine sur plusieurs slides si le tableau dépasse la page. La ligne du score (dernière)
    *  reste sur la dernière slide, accompagnée d'au moins 2 questions. */
   function decouper(pkg, n, tetes, suites) {
