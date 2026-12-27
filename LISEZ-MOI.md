@@ -422,3 +422,8 @@ Nouvelle page (lien « 📑 Rapports » dans les pages admin) qui rédige le **r
 - Les enquêteurs déjà inscrits avant cette version sont considérés comme admis.
 - **Plage des numéros** : dans Administration → activité, champs « Numéros d'enquêteurs : de … à … » (ex. 1 à 20). Un numéro déjà pris disparaît de la liste. Sans plage, la saisie reste libre.
 - `Code.gs` : à redéployer ; les nouvelles colonnes (NumMin, NumMax, Admis) sont ajoutées automatiquement aux feuilles existantes.
+
+## Hôpitaux : verbatims multiples et recommandations prioritaires (v122)
+- Verbatims regroupés par domaine d'insatisfaction, avec plusieurs citations numérotées (Word et PowerPoint ; diapositives de suite au besoin).
+- Recommandations automatiques : une par domaine prioritaire (scores, questions les plus faibles, plaintes, actions, responsable proposé). Si le champ « Recommandations » est rempli, c'est lui qui est utilisé : le vider pour obtenir les nouvelles.
+- À déposer sur GitHub : `verbatims.js`, `rapport.js`, `rapport_modele_pptx.js`, `sw.js`. `Code.gs` est inchangé.

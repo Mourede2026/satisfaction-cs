@@ -274,6 +274,7 @@
     var NAv = function (v) { return isNum(v) ? f1(v) : 'NA'; };
     var colorsOf = function (vals, mean) { return vals.map(function (v) { return isNum(v) && isNum(mean) && v >= mean ? GREEN : RED; }); };
 
+    var extra = [], plan = [], tabsSvc = [];
     /* --- cibles absentes --- */
     if (!CO) drop(38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49);
     if (!PE) drop(50, 51, 52, 53, 54, 55, 56, 57);
@@ -436,21 +437,60 @@
     /* --- verbatims --- */
     var V = root.RapportVerb, ICO = [[/attente|file|caisse|circuit|orientation/i, '⏳'], [/co[uû]t|prix|tarif|paiement|rémun|prime/i, '💰'], [/accueil|comportement|cris|parol|respect|commun|écoute/i, '🗣️'], [/h[ée]bergement|hygi|moustiq|literie|toilet|infrastr|salle|confort|environn/i, '🛏️'], [/personnel|effectif|spécialiste|ressources|m[ée]decin/i, '👥'], [/médicament|produit|pharmacie/i, '💊'], [/intimit/i, '🔒'], [/formation/i, '🎓'], [/merci|remerci/i, '🙏']];
     function icon(s) { for (var i = 0; i < ICO.length; i++) if (ICO[i][0].test(s)) return ICO[i][1]; return '📌'; }
+    var numVerb = 400;
+    /* Une ligne par domaine d'insatisfaction, plusieurs verbatims énumérés ; diapositives de suite si le tableau dépasse la page. */
     function verb(n, t, kind, titre, colonne) {
       var sp = V ? V.split(t && t.texts) : { neg: [], sug: [] };
-      var th = V ? V.analyse(sp[kind], kind).slice(0, 5) : [];
-      E(n, function (d) {
-        if (titre) { replaceDoc(d, 'Ce que proposent les communautés pour améliorer la satisfaction', titre); replaceDoc(d, 'Proposition des communautés', colonne); }
-        var gf = shape(d, 8); if (n === 65) all(gf, NA, 'off').concat(all(gf, NP, 'xfrm').reduce(function (r, x) { return r.concat(all(x, NA, 'off')); }, [])).slice(0, 1).forEach(function (o) { o.setAttribute('y', String(Number(o.getAttribute('y')) + 230000)); }); fillTable(gf, 1, th.length ? th.map(function (x) { return [icon(x.motif) + '  ' + x.motif, x.n + ' réponse(s)' + (x.services && x.services !== '—' ? ' — ' + x.services : ''), x.verbatim ? '« ' + x.verbatim + ' »' : '—']; }) : [['Aucune réponse recueillie', '—', '—']], null, false);
+      var th = V ? V.parDomaine(sp[kind], kind, 3) : [];
+      var lignes = th.length ? th.map(function (g) { return [icon(g.domaine) + '  ' + g.domaine + ' (' + g.n + ')', V.motifsTexte(g), V.enumerer(g.verbatims)]; }) : [['Aucune réponse recueillie', '—', '—']];
+      /* répartition en pages selon la hauteur probable de chaque ligne */
+      var pages = [[]], h = 0;
+      lignes.forEach(function (l) {
+        var hl = Math.max.apply(null, [[l[0], 24], [l[1], 30], [l[2], 48]].map(function (x) { return String(x[0]).split('\n').reduce(function (a, p) { return a + Math.max(1, Math.ceil(p.length / x[1])); }, 0); })) * 182880 + 91440;
+        if (pages[pages.length - 1].length && h + hl > 3900000) { pages.push([]); h = 0; }
+        pages[pages.length - 1].push(l); h += hl;
+      });
+      var apres = n;
+      pages.forEach(function (lg, p) {
+        var num = n;
+        if (p) { num = numVerb++; plan.push({ src: n === 72 ? 67 : n, neuf: num, apres: apres }); extra.push(num); apres = num; }
+        E(num, function (d) {
+          if (titre) { replaceDoc(d, 'Ce que proposent les communautés pour améliorer la satisfaction', titre); replaceDoc(d, 'Proposition des communautés', colonne); }
+          var gf = shape(d, 8); if (n === 65) all(gf, NA, 'off').concat(all(gf, NP, 'xfrm').reduce(function (r, x) { return r.concat(all(x, NA, 'off')); }, [])).slice(0, 1).forEach(function (o) { o.setAttribute('y', String(Number(o.getAttribute('y')) + 230000)); });
+          var tete = kids(all(gf, NA, 'tbl')[0], NA, 'tr')[0];
+          (kind === 'neg' ? ['Domaine d’insatisfaction', 'Motifs cités', 'Verbatims'] : ['Domaine concerné', 'Propositions', 'Verbatims']).forEach(function (v, j) { setCell(kids(tete, NA, 'tc')[j], v); });
+          fillTable(gf, 1, lg, null, false);
+          kids(all(gf, NA, 'tbl')[0], NA, 'tr').slice(1).forEach(function (tr) {
+            kids(tr, NA, 'tc').forEach(function (tc) {
+              var tb = txBody(tc), p0 = kids(tb, NA, 'p')[0], parts = all(p0, NA, 't').map(function (x) { return x.textContent; }).join('').split('\n');
+              all(p0, NA, 'rPr').concat(all(p0, NA, 'endParaRPr')).forEach(function (r) { r.setAttribute('sz', '1200'); });
+              var pp = kids(p0, NA, 'pPr')[0]; if (pp) pp.setAttribute('algn', 'l');
+              var modele = p0.cloneNode(true);
+              parts.forEach(function (txt, i) { var q = i ? modele.cloneNode(true) : p0; setPText(q, txt); if (i) tb.appendChild(q); });
+            });
+            tr.setAttribute('h', '370840');
+          });
+          if (pages.length > 1) all(d.documentElement, NA, 'p').some(function (q) { var tx = all(q, NA, 't').map(function (x) { return x.textContent; }).join(''); if (/^(Ce qui|Ce que)/.test(tx)) { setPText(q, tx + ' (' + (p + 1) + '/' + pages.length + ')'); return true; } return false; });
+        });
       });
     }
     verb(63, U, 'neg'); verb(64, U, 'sug'); verb(65, PE, 'neg'); verb(66, PE, 'sug'); verb(72, CO, 'neg', 'Ce que les communautés ont critiqué', 'Constat des communautés'); verb(67, CO, 'sug');
     if (!PE) drop(65, 66); if (!CO) drop(67, 72); if (!U) drop(63, 64);
     /* --- recommandations, conclusion --- */
-    E(68, function (d) {
-      var rc = (res.recos || []).slice(0, 4).map(function (x) { x = String(x).replace(/\s+/g, ' ').trim().split(/, en traitant| ; |\. /)[0]; return (x.length > 105 ? x.slice(0, 102).replace(/\s+\S*$/, '') + '…' : x).replace(/\.$/, ''); }), s = shape(d, 2); if (!s || !rc.length) return;
-      setParas(s, [rc.length + ' axes de recommandations pour améliorer la satisfaction des usagers'].concat(rc));
-    });
+    (function () {
+      var rc = (res.recos || []).map(function (x) { return String(x).replace(/\s+/g, ' ').trim(); }).filter(Boolean), nb = Math.ceil(rc.length / 2), apres = 68;
+      for (var p = 0; p < nb; p++) (function (p) {
+        var num = 68;
+        if (p) { num = 450 + p; plan.push({ src: 68, neuf: num, apres: apres }); extra.push(num); apres = num; }
+        E(num, function (d) {
+          var sh = shape(d, 2); if (!sh) return;
+          setParas(sh, ['Recommandations prioritaires' + (nb > 1 ? ' (' + (p + 1) + '/' + nb + ')' : '')].concat(rc.slice(p * 2, p * 2 + 2)));
+          all(sh, NA, 'normAutofit').forEach(function (a) { a.removeAttribute('fontScale'); a.removeAttribute('lnSpcReduction'); });
+          paras(sh).slice(1).forEach(function (q) { all(q, NA, 'spcPct').forEach(function (x) { x.setAttribute('val', '100000'); }); });
+          paras(sh).slice(1).forEach(function (q) { all(q, NA, 'rPr').concat(all(q, NA, 'endParaRPr')).forEach(function (r) { r.setAttribute('sz', '1600'); }); });
+        });
+      })(p);
+    })();
     E(69, function (d) {
       var s = shape(d, 2), low = null; [U, PE, CO].forEach(function (t) { if (!t) return; t.cats.forEach(function (n, i) { var v = t.all.cats[n]; if (isNum(v) && (!low || v < low.v)) low = { v: v, n: n }; }); });
       var dn = U ? U.cats.filter(function (n) { return isNum(U.all.cats[n]) && U.all.cats[n] < U.all.o; }).sort(function (a, b) { return U.all.cats[a] - U.all.cats[b]; }).slice(0, 3) : [];
@@ -462,7 +502,7 @@
     });
 
     /* --- v99 : diapositives par service (clonées des diapositives « Patients » du canevas) --- */
-    var extra = [], plan = [], tabsSvc = [];
+    
     if (PSV) {
       var cursor = 22, parts = [], k0;
       for (k0 = 0; k0 < PSV.length; k0 += 7) parts.push(PSV.slice(k0, k0 + 7));
