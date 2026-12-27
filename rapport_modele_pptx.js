@@ -441,15 +441,19 @@
     /* Une ligne par domaine d'insatisfaction, plusieurs verbatims énumérés ; diapositives de suite si le tableau dépasse la page. */
     function verb(n, t, kind, titre, colonne) {
       var sp = V ? V.split(t && t.texts) : { neg: [], sug: [] };
-      var th = V ? V.parDomaine(sp[kind], kind, 3) : [];
-      var lignes = th.length ? th.map(function (g) { return [icon(g.domaine) + '  ' + g.domaine + ' (' + g.n + ')', V.motifsTexte(g), V.enumerer(g.verbatims)]; }) : [['Aucune réponse recueillie', '—', '—']];
-      /* répartition en pages selon la hauteur probable de chaque ligne */
-      var pages = [[]], h = 0;
-      lignes.forEach(function (l) {
-        var hl = Math.max.apply(null, [[l[0], 24], [l[1], 30], [l[2], 48]].map(function (x) { return String(x[0]).split('\n').reduce(function (a, p) { return a + Math.max(1, Math.ceil(p.length / x[1])); }, 0); })) * 182880 + 91440;
-        if (pages[pages.length - 1].length && h + hl > 3900000) { pages.push([]); h = 0; }
-        pages[pages.length - 1].push(l); h += hl;
-      });
+      var th = V ? V.parDomaine(sp[kind], kind, 3) : [], LARG = kind === 'sug' ? [3100000, 4300000, 3750000] : [2500000, 3000000, 5650000];
+      var faire = function (vmax, mmax) { return th.length ? th.map(function (g) { return [icon(g.domaine) + ' ' + g.domaine + ' (' + g.n + ')', V.motifsTexte({ motifs: g.motifs.slice(0, mmax) }), V.enumerer(g.verbatims.slice(0, vmax))]; }) : [['Aucune réponse recueillie', '—', '—']]; };
+      /* une diapositive si possible, deux au plus : on réduit la police, puis le nombre de motifs et de verbatims */
+      var place = BAS - 1691640 - 420000, pages = null, taille = 1200;
+      var haut = function (pg, sz) { return pg.reduce(function (a, r) { return a + hauteurTextes(r, LARG, sz); }, 0); };
+      var repartir = function (l, nb, sz) {
+        if (nb === 1) return haut(l, sz) <= place ? [l] : null;
+        var best = null, score = Infinity;
+        for (var i = 1; i < l.length; i++) { var m = Math.max(haut(l.slice(0, i), sz), haut(l.slice(i), sz)); if (m < score) { score = m; best = [l.slice(0, i), l.slice(i)]; } }
+        return score <= place ? best : null;
+      };
+      [1, 2].some(function (nb) { return [[3, 3], [2, 3], [2, 2]].some(function (c) { return (nb === 1 ? [1800, 1600, 1400, 1200] : [1800, 1600, 1400]).some(function (sz) { var r = repartir(faire(c[0], c[1]), nb, sz); if (r) { pages = r; taille = sz; } return !!r; }); }); });
+      if (!pages) { var l = faire(2, 2), moitie = Math.ceil(l.length / 2); pages = [l.slice(0, moitie), l.slice(moitie)].filter(function (x) { return x.length; }); }
       var apres = n;
       pages.forEach(function (lg, p) {
         var num = n;
@@ -460,15 +464,23 @@
           var tete = kids(all(gf, NA, 'tbl')[0], NA, 'tr')[0];
           (kind === 'neg' ? ['Domaine d’insatisfaction', 'Motifs cités', 'Verbatims'] : ['Domaine concerné', 'Propositions', 'Verbatims']).forEach(function (v, j) { setCell(kids(tete, NA, 'tc')[j], v); });
           fillTable(gf, 1, lg, null, false);
-          kids(all(gf, NA, 'tbl')[0], NA, 'tr').slice(1).forEach(function (tr) {
-            kids(tr, NA, 'tc').forEach(function (tc) {
+          all(d.documentElement, NP, 'sp').forEach(function (sh) {
+            var tx = all(sh, NA, 't').map(function (x) { return x.textContent; }).join(''); if (!/^(Ce qui|Ce que)/.test(tx)) return;
+            var off = all(sh, NA, 'off')[0], ext = all(sh, NA, 'ext').filter(function (x) { return x.hasAttribute('cx'); })[0];
+            if (off && ext) { off.setAttribute('x', '421000'); ext.setAttribute('cx', '11150000'); }
+          });
+          var tbl = all(gf, NA, 'tbl')[0];
+          kids(kids(tbl, NA, 'tblGrid')[0], NA, 'gridCol').forEach(function (g, j) { g.setAttribute('w', String(LARG[j])); });
+          var xf = all(gf, NP, 'xfrm')[0]; kids(xf, NA, 'off')[0].setAttribute('x', '421000'); kids(xf, NA, 'ext')[0].setAttribute('cx', '11150000');
+          kids(tbl, NA, 'tr').forEach(function (tr, r) {
+            if (r) kids(tr, NA, 'tc').forEach(function (tc) {
               var tb = txBody(tc), p0 = kids(tb, NA, 'p')[0], parts = all(p0, NA, 't').map(function (x) { return x.textContent; }).join('').split('\n');
-              all(p0, NA, 'rPr').concat(all(p0, NA, 'endParaRPr')).forEach(function (r) { r.setAttribute('sz', '1200'); });
               var pp = kids(p0, NA, 'pPr')[0]; if (pp) pp.setAttribute('algn', 'l');
               var modele = p0.cloneNode(true);
               parts.forEach(function (txt, i) { var q = i ? modele.cloneNode(true) : p0; setPText(q, txt); if (i) tb.appendChild(q); });
             });
-            tr.setAttribute('h', '370840');
+            habiller(d, tr, r ? taille : 1600, r ? hauteurTextes(lg[r - 1], LARG, taille) : 500000);
+            if (!r) all(tr, NA, 'p').forEach(function (p) { interligne(d, p, 100000); });
           });
           if (pages.length > 1) all(d.documentElement, NA, 'p').some(function (q) { var tx = all(q, NA, 't').map(function (x) { return x.textContent; }).join(''); if (/^(Ce qui|Ce que)/.test(tx)) { setPText(q, tx + ' (' + (p + 1) + '/' + pages.length + ')'); return true; } return false; });
         });
@@ -478,18 +490,28 @@
     if (!PE) drop(65, 66); if (!CO) drop(67, 72); if (!U) drop(63, 64);
     /* --- recommandations, conclusion --- */
     (function () {
-      var rc = (res.recos || []).map(function (x) { return String(x).replace(/\s+/g, ' ').trim(); }).filter(Boolean), nb = Math.ceil(rc.length / 2), apres = 68;
-      for (var p = 0; p < nb; p++) (function (p) {
+      var rc = (res.recos || []).map(function (x) { return String(x).replace(/\s+/g, ' ').trim(); }).filter(Boolean); if (!rc.length) return;
+      var W = 11150000, H = 4950000, pages = null, taille = 1400;
+      var repartir = function (nb, sz) {
+        var out = [], par = Math.ceil(rc.length / nb);
+        for (var i = 0; i < rc.length; i += par) out.push(rc.slice(i, i + par));
+        return out.every(function (pg) { return pg.reduce(function (a, t) { return a + hauteurTextes([t], [W - 350000], sz) - 63500; }, 500000) <= H; }) ? out : null;
+      };
+      for (var nb = 1; nb <= rc.length && !pages; nb++) [2000, 1800, 1600, 1400].some(function (sz) { pages = repartir(nb, sz); if (pages) taille = sz; return !!pages; });
+      if (!pages) pages = rc.map(function (t) { return [t]; });
+      var apres = 68;
+      pages.forEach(function (lg, p) {
         var num = 68;
         if (p) { num = 450 + p; plan.push({ src: 68, neuf: num, apres: apres }); extra.push(num); apres = num; }
         E(num, function (d) {
           var sh = shape(d, 2); if (!sh) return;
-          setParas(sh, ['Recommandations prioritaires' + (nb > 1 ? ' (' + (p + 1) + '/' + nb + ')' : '')].concat(rc.slice(p * 2, p * 2 + 2)));
+          setParas(sh, ['Recommandations prioritaires' + (pages.length > 1 ? ' (' + (p + 1) + '/' + pages.length + ')' : '')].concat(lg));
           all(sh, NA, 'normAutofit').forEach(function (a) { a.removeAttribute('fontScale'); a.removeAttribute('lnSpcReduction'); });
-          paras(sh).slice(1).forEach(function (q) { all(q, NA, 'spcPct').forEach(function (x) { x.setAttribute('val', '100000'); }); });
-          paras(sh).slice(1).forEach(function (q) { all(q, NA, 'rPr').concat(all(q, NA, 'endParaRPr')).forEach(function (r) { r.setAttribute('sz', '1600'); }); });
+          paras(sh).forEach(function (q, i) { interligne(d, q, i ? 150000 : 100000); if (i) all(q, NA, 'rPr').concat(all(q, NA, 'endParaRPr')).forEach(function (r) { r.setAttribute('sz', String(taille)); }); });
+          var off = all(sh, NA, 'off')[0], ext = all(sh, NA, 'ext').filter(function (x) { return x.hasAttribute('cx'); })[0];
+          if (off && ext) { off.setAttribute('x', '421000'); off.setAttribute('y', '1650000'); ext.setAttribute('cx', String(W)); ext.setAttribute('cy', String(H)); }
         });
-      })(p);
+      });
     })();
     E(69, function (d) {
       var s = shape(d, 2), low = null; [U, PE, CO].forEach(function (t) { if (!t) return; t.cats.forEach(function (n, i) { var v = t.all.cats[n]; if (isNum(v) && (!low || v < low.v)) low = { v: v, n: n }; }); });
@@ -536,12 +558,16 @@
       return Promise.all(tasks);
     }).then(function () {
       /* tableaux de domaine trop hauts : suite sur une ou plusieurs slides, l'une après l'autre */
-      var tables = PAT.filter(function (x) { return x[1] !== 7; }).map(function (x) { return [x[0], 2]; }).concat([39, 40, 41, 42, 43, 44, 45, 46, 47].map(function (n) { return [n, 1]; }), [51, 52, 53, 54, 55].map(function (n) { return [n, 1]; }), tabsSvc.filter(function (n) { var rang = (n - 300) % 20; return PAT[rang - 1][1] !== 7; }).map(function (n) { return [n, 2]; }));
-      return tables.reduce(function (p, t) { return p.then(function () { return del[t[0]] ? null : decouper(pkg, t[0], t[1], suites); }); }, Promise.resolve());
+      var tables = PAT.map(function (x) { return [x[0], 2]; }).concat([39, 40, 41, 42, 43, 44, 45, 46, 47].map(function (n) { return [n, 1]; }), [51, 52, 53, 54, 55].map(function (n) { return [n, 1]; }), tabsSvc.filter(function (n) { var rang = (n - 300) % 20; return PAT[rang - 1][1] !== 7; }).map(function (n) { return [n, 2]; }));
+      return tables.reduce(function (p, t) { return p.then(function () { return del[t[0]] ? null : decouper(pkg, t[0], t[1], suites, t[0] === 31 || t[0] === 32); }); }, Promise.resolve());
     }).then(function () {
       /* remplacements globaux (nom de l'hôpital, année) */
       var rest = [];
-      function globaux(n, d) { replaceDoc(d, oldNM.toUpperCase(), NAME); replaceDoc(d, oldNM, nm); if (oldNM !== 'Kandi') { replaceDoc(d, 'KANDI', NAME); replaceDoc(d, 'Kandi', nm); } if (Y !== oldY && n !== 60 && n !== 1) replaceDoc(d, new RegExp(oldY), Y); pkg.touch(slidePath(n)); }
+      function globaux(n, d) { if (n === 59) all(d.documentElement, NP, 'sp').forEach(function (sh) { /* score global : à droite du titre, sans chevauchement en Arial */
+          var tx = all(sh, NA, 't').map(function (x) { return x.textContent; }).join(''), off = all(sh, NA, 'off')[0];
+          if (off && /^\s*Evaluation globale/.test(tx)) { all(sh, NA, 'p').forEach(function (q) { var t = all(q, NA, 't').map(function (x) { return x.textContent; }).join(''); setPText(q, t.trim()); var pp = kids(q, NA, 'pPr')[0]; if (pp) pp.setAttribute('algn', 'l'); }); }
+          else if (off && /^\s*[\d,]+\s*%\s*$/.test(tx)) off.setAttribute('x', '10200000');
+        }); replaceDoc(d, oldNM.toUpperCase(), NAME); replaceDoc(d, oldNM, nm); if (oldNM !== 'Kandi') { replaceDoc(d, 'KANDI', NAME); replaceDoc(d, 'Kandi', nm); } if (Y !== oldY && n !== 60 && n !== 1) replaceDoc(d, new RegExp(oldY), Y); pkg.touch(slidePath(n)); }
       for (var n = 1; n <= 72; n++) (function (n) { if (del[n]) return; rest.push(S(n).then(function (d) { if (!d) return; globaux(n, d); })); })(n);
       suites.concat(extra).forEach(function (n) { rest.push(S(n).then(function (d) { if (!d) return; globaux(n, d); })); });
       return Promise.all(rest);
@@ -555,6 +581,7 @@
     }).then(function () { return removeSlides(pkg, zip, Object.keys(del).map(Number)); })
       .then(function () { return retirerImagesOrphelines(zip, pkg); })
       .then(function () { return renumber(pkg); })
+      .then(function () { return toutArial(pkg, zip); })
       .then(function () { if (opt.notes && echecs.length) opt.notes.push('Diapositives dont la mise en forme ne correspond pas au canevas, laissées telles quelles (à vérifier) : ' + echecs.sort(function (x, z) { return x - z; }).join(', ') + '.'); if (opt.notes && manquantes.length) opt.notes.push('Diapositives du canevas absentes de l’ancien fichier, donc non générées : ' + manquantes.filter(function (n, i, a) { return a.indexOf(n) === i; }).sort(function (x, z) { return x - z; }).join(', ') + '.'); pkg.flush(); return zip.generateAsync({ type: opt.out || 'blob', mimeType: 'application/vnd.openxmlformats-officedocument.presentationml.presentation', compression: 'DEFLATE' }); });
   }
 
@@ -628,7 +655,7 @@
   function tenirSurUnePage(gf, tetes) {
     var tbl = all(gf, NA, 'tbl')[0], gc = kids(kids(tbl, NA, 'tblGrid')[0], NA, 'gridCol'), xf = all(gf, NP, 'xfrm')[0];
     if (gc.length !== 4) return;
-    var FW = 11350000, larg = [0, 1112302, 1066800, 1300000]; larg[0] = FW - larg[1] - larg[2] - larg[3];
+    var FW = 11150000, larg = [0, 1112302, 1066800, 1300000]; larg[0] = FW - larg[1] - larg[2] - larg[3];
     gc.forEach(function (g, i) { g.setAttribute('w', String(larg[i])); });
     kids(xf, NA, 'off')[0].setAttribute('x', '421000'); kids(xf, NA, 'ext')[0].setAttribute('cx', String(FW));
     var trs = kids(tbl, NA, 'tr'), y = Number(kids(xf, NA, 'off')[0].getAttribute('y'));
@@ -643,48 +670,92 @@
     });
   }
 
-  /** Répartit les questions d'un domaine sur plusieurs slides si le tableau dépasse la page. La ligne du score (dernière)
-   *  reste sur la dernière slide, accompagnée d'au moins 2 questions. */
-  function decouper(pkg, n, tetes, suites) {
+  /* ---------- v123 : diapositives denses, Arial, interligne 1,5 ---------- */
+  var BAS = 6650000, TAILLES = [2200, 2000, 1800, 1600, 1400];
+  function lignesTexte(txt, wPt, pt) { var par = Math.max(1, Math.floor((wPt - 14) / (pt * 0.47))); return String(txt).split('\n').reduce(function (a, p) { return a + Math.max(1, Math.ceil(p.length / par)); }, 0); }
+  /** Hauteur probable (EMU) d'une ligne de texte simple : cellules [textes], largeurs en EMU. */
+  function hauteurTextes(cells, cols, sz) { var pt = sz / 100; /* marge de sûreté : gras et retours à la ligne */
+    return Math.round((Math.max.apply(null, cells.map(function (t, j) { return lignesTexte(t, cols[j] / 12700, cols.length > 1 ? pt * (j ? 1.04 : 1.14) : pt); })) * pt * (cols.length > 1 ? 1.74 : 1.68) + 6) * 12700); }
+  function hauteurAt(tr, cols, sz) {
+    var pt = sz / 100, h = 0;
+    kids(tr, NA, 'tc').forEach(function (tc, j) {
+      if (tc.getAttribute('hMerge') || tc.getAttribute('vMerge')) return;
+      var span = Number(tc.getAttribute('gridSpan') || 1), w = 0; for (var k = j; k < j + span; k++) w += cols[k] || 0;
+      var n = all(tc, NA, 'p').reduce(function (a, p) { return a + lignesTexte(all(p, NA, 't').map(function (t) { return t.textContent; }).join(''), w / 12700, pt); }, 0);
+      h = Math.max(h, n * pt * 1.68 + 4);
+    });
+    return Math.round(h * 12700);
+  }
+  function interligne(doc, p, val) {
+    var pp = kids(p, NA, 'pPr')[0]; if (!pp) { pp = mk(doc, NA, 'a:pPr'); p.insertBefore(pp, p.firstChild); }
+    kids(pp, NA, 'lnSpc').concat(kids(pp, NA, 'spcBef'), kids(pp, NA, 'spcAft')).forEach(function (x) { pp.removeChild(x); });
+    var l = mk(doc, NA, 'a:lnSpc'), v = mk(doc, NA, 'a:spcPct'); v.setAttribute('val', String(val)); l.appendChild(v); pp.insertBefore(l, pp.firstChild);
+  }
+  function habiller(doc, tr, sz, h) {
+    all(tr, NA, 'rPr').concat(all(tr, NA, 'endParaRPr')).forEach(function (r) { r.setAttribute('sz', String(sz)); });
+    all(tr, NA, 'p').forEach(function (p) { interligne(doc, p, 150000); });
+    all(tr, NA, 'tcPr').forEach(function (c) { c.setAttribute('marT', '22860'); c.setAttribute('marB', '22860'); });
+    tr.setAttribute('h', String(h));
+  }
+  /* Le tableau reste sur UNE diapositive en réduisant la police (22 → 14 pt) ; il n'est coupé que s'il ne tient pas à 14 pt. */
+  function decouper(pkg, n, tetes, suites, unePage) {
     return pkg.load(slidePath(n)).then(function (d) {
       if (!d) return;
       var gf = all(d.documentElement, NP, 'graphicFrame')[0]; if (!gf) return;
       var tbl = all(gf, NA, 'tbl')[0], cols = kids(kids(tbl, NA, 'tblGrid')[0], NA, 'gridCol').map(function (g) { return Number(g.getAttribute('w')); });
-      var trs = kids(tbl, NA, 'tr'), hs = trs.map(function (tr) { return hauteurLigne(tr, cols); });
       var y = Number(kids(all(gf, NP, 'xfrm')[0], NA, 'off')[0].getAttribute('y'));
-      var place = 6320000 - y - hs.slice(0, tetes).reduce(function (a, b) { return a + b; }, 0);
-      var items = hs.slice(tetes, -1), dom = hs[hs.length - 1], total = function (a, b) { var t = 0; for (var i = a; i < b; i++) t += items[i]; return t; };
-      var N = items.length;
-      if (total(0, N) + dom <= place || N < 3) return;
-      /* découpes possibles en k pages d'au moins 2 questions : on garde la plus équilibrée, avec le moins de pages */
-      function chercher(debut, k) {
-        if (k === 1) { var h = total(debut, N) + dom; return N - debut >= 2 ? { max: h, fins: [N] } : null; }
-        var best = null;
-        for (var f = debut + 2; f <= N - 2 * (k - 1); f++) {
-          var r = chercher(f, k - 1); if (!r) continue;
-          var m = Math.max(total(debut, f), r.max); if (!best || m < best.max) best = { max: m, fins: [f].concat(r.fins) };
-        }
-        return best;
+      var basTitre = 0; all(d.documentElement, NP, 'sp').forEach(function (sh) { /* le tableau ne doit pas passer sous le titre */
+        var o = all(sh, NA, 'off')[0], e = all(sh, NA, 'ext').filter(function (x) { return x.hasAttribute('cy'); })[0]; if (!o || !e) return;
+        var oy = Number(o.getAttribute('y')), fin = oy + Number(e.getAttribute('cy')); if (oy > 500000 && oy < 1800000 && fin < 2100000 && all(sh, NA, 't').length) basTitre = Math.max(basTitre, fin);
+      });
+      if (basTitre + 40000 > y) { y = basTitre + 40000; kids(all(gf, NP, 'xfrm')[0], NA, 'off')[0].setAttribute('y', String(y)); pkg.touch(slidePath(n)); }
+      if (cols.length >= 2 && cols.length <= 4) { /* colonnes chiffrées assez larges pour « Hospitalisé » ; le reste va aux libellés */
+        var FW = 11150000, num = cols.length === 4 ? 1750000 : 1900000, xf = all(gf, NP, 'xfrm')[0];
+        cols = cols.map(function (w, j) { return j ? num : FW - num * (cols.length - 1); });
+        kids(kids(tbl, NA, 'tblGrid')[0], NA, 'gridCol').forEach(function (g, j) { g.setAttribute('w', String(cols[j])); });
+        kids(xf, NA, 'off')[0].setAttribute('x', '421000'); kids(xf, NA, 'ext')[0].setAttribute('cx', String(FW)); pkg.touch(slidePath(n));
       }
-      var plan = null;
-      for (var k = 2; k <= Math.floor(N / 2); k++) { var c = chercher(0, k); if (!c) break; plan = c; if (c.max <= place) break; }
-      if (!plan) return;
+      var trs = kids(tbl, NA, 'tr'), tailles = unePage ? TAILLES.concat([1200, 1100]) : TAILLES;
+      var hauts = function (sz) { return trs.map(function (tr, r) { return hauteurAt(tr, cols, sz) * (r < tetes ? 0.68 : 1); }).map(Math.round); };
+      var somme = function (a) { return a.reduce(function (t, x) { return t + x; }, 0); };
+      var sz = tailles.filter(function (z) { return y + somme(hauts(z)) <= BAS; })[0];
+      var N = trs.length - tetes - 1;
+      if (sz || unePage || N < 4) {
+        sz = sz || tailles[tailles.length - 1];
+        var hz = hauts(sz); trs.forEach(function (tr, r) { habiller(d, tr, sz, hz[r]); if (r < tetes) all(tr, NA, 'p').forEach(function (p) { interligne(d, p, 100000); }); }); pkg.touch(slidePath(n)); return;
+      }
+      /* coupure : le moins de pages possible à 14 pt, puis la plus grande police qui tient */
+      var h14 = hauts(1400), place = BAS - y - somme(h14.slice(0, tetes)), dom = h14[h14.length - 1], fins = null;
+      for (var k = 2; k <= Math.floor(N / 2) && !fins; k++) {
+        var f = []; for (var q = 1; q <= k; q++) f.push(Math.round(N * q / k));
+        if (f.every(function (fin, p) { var deb = p ? f[p - 1] : 0; return somme(h14.slice(tetes + deb, tetes + fin)) + (p === k - 1 ? dom : 0) <= place; })) fins = f;
+      }
+      if (!fins) fins = [Math.ceil(N / 2), N];
       var complet = ser(d), numeros = [n];
-      for (var i = 1; i < plan.fins.length; i++) numeros.push(100 + suites.length + i - 1);
+      for (var i = 1; i < fins.length; i++) numeros.push(100 + suites.length + i - 1);
       var chaine = Promise.resolve();
       numeros.slice(1).forEach(function (num, i) { chaine = chaine.then(function () { suites.push(num); return dupliquerDiapo(pkg, n, num, numeros[i]); }); });
       return chaine.then(function () {
         numeros.forEach(function (num, p) {
           var doc = parse(complet), t = all(doc.documentElement, NA, 'tbl')[0], lignes = kids(t, NA, 'tr');
-          var debut = p ? plan.fins[p - 1] : 0, fin = plan.fins[p], derniere = p === numeros.length - 1;
-          lignes.forEach(function (tr, r) {
+          var debut = p ? fins[p - 1] : 0, fin = fins[p], derniere = p === numeros.length - 1;
+          var gardees = lignes.filter(function (tr, r) {
             var i = r - tetes, garder = r < tetes || (r === lignes.length - 1 ? derniere : i >= debut && i < fin);
-            if (!garder) t.removeChild(tr); else tr.setAttribute('h', String(hs[r]));
+            if (!garder) t.removeChild(tr); return garder;
           });
+          var taille = TAILLES.filter(function (z) { return y + somme(gardees.map(function (tr) { return hauteurAt(tr, cols, z); })) <= BAS; })[0] || 1400;
+          gardees.forEach(function (tr, r) { habiller(doc, tr, taille, hauteurAt(tr, cols, taille)); if (r < tetes) all(tr, NA, 'p').forEach(function (p) { interligne(doc, p, 100000); }); });
           pkg.docs[slidePath(num)] = doc; pkg.touch(slidePath(num));
         });
       });
     });
+  }
+
+  /** Police du document : Arial partout (diapositives et graphiques). */
+  function toutArial(pkg, zip) {
+    pkg.flush();
+    var ps = []; zip.forEach(function (p) { if (/^ppt\/(slides\/slide|charts\/chart)\d+\.xml$/.test(p)) ps.push(p); });
+    return Promise.all(ps.map(function (p) { return zip.file(p).async('string').then(function (t) { zip.file(p, t.replace(/typeface="Arial Narrow"/g, 'typeface="Arial"')); }); })).then(function () { pkg.docs = {}; pkg.dirty = {}; });
   }
 
   /** Retire un graphique d'une slide (relation, fichier, déclaration). */

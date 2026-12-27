@@ -427,3 +427,7 @@ Nouvelle page (lien « 📑 Rapports » dans les pages admin) qui rédige le **r
 - Verbatims regroupés par domaine d'insatisfaction, avec plusieurs citations numérotées (Word et PowerPoint ; diapositives de suite au besoin).
 - Recommandations automatiques : une par domaine prioritaire (scores, questions les plus faibles, plaintes, actions, responsable proposé). Si le champ « Recommandations » est rempli, c'est lui qui est utilisé : le vider pour obtenir les nouvelles.
 - À déposer sur GitHub : `verbatims.js`, `rapport.js`, `rapport_modele_pptx.js`, `sw.js`. `Code.gs` est inchangé.
+
+## PowerPoint hôpital plus dense (v123)
+- Police Arial, interligne 1,5 pour les tableaux et les recommandations ; la police est réduite (14 pt, exceptionnellement 12 pt) avant d'ajouter une diapositive.
+- À déposer sur GitHub : `rapport_modele_pptx.js`, `sw.js`.
