@@ -54,6 +54,14 @@
     return any;
   }
   function replaceDoc(doc, search, to) { all(doc.documentElement, NA, 'p').forEach(function (p) { replaceAcross(p, search, to); }); }
+  /* remplace l'ancien nom sans le dupliquer quand le nouveau le contient déjà (« Kandi » → « Kandi-Gogounou ») */
+  function renommer(doc, ancien, nouveau) {
+    all(doc.documentElement, NA, 'p').forEach(function (p) {
+      var t = all(p, NA, 't').map(function (x) { return x.textContent; }).join('');
+      if (ancien === nouveau || (nouveau.indexOf(ancien) >= 0 && t.indexOf(nouveau) >= 0)) return;
+      replaceAcross(p, ancien, nouveau);
+    });
+  }
   function txBody(el) { for (var n = el.firstChild; n; n = n.nextSibling) if (n.nodeType === 1 && n.localName === 'txBody') return n; return null; }
   function paras(sp) { var tb = txBody(sp); return tb ? kids(tb, NA, 'p') : []; }
   /** Remplace les paragraphes d'une forme : texts[i] -> paragraphe i (clone du dernier si besoin), l'excédent est supprimé. */
@@ -490,26 +498,37 @@
     if (!PE) drop(65, 66); if (!CO) drop(67, 72); if (!U) drop(63, 64);
     /* --- recommandations, conclusion --- */
     (function () {
-      var rc = (res.recos || []).map(function (x) { return String(x).replace(/\s+/g, ' ').trim(); }).filter(Boolean); if (!rc.length) return;
-      var W = 11150000, H = 4950000, pages = null, taille = 1400;
+      var rc = [];
+      root.RapportHosp.groupes(res.recos || []).forEach(function (g) { g.items.forEach(function (t, i) { rc.push({ t: t.replace(/\s+/g, ' ').trim(), qui: g.qui, premier: i === 0 }); }); });
+      if (!rc.length) return;
+      var W = 11150000, H = 4650000, pages = null, taille = 1400;
+      /* paragraphes d'une page : le destinataire est rappelé en tête de page */
+      var paragraphes = function (lg) { var out = []; lg.forEach(function (r, i) { if (r.qui && (r.premier || i === 0)) out.push({ t: r.qui, titre: true }); out.push({ t: r.t }); }); return out; };
       var repartir = function (nb, sz) {
         var out = [], par = Math.ceil(rc.length / nb);
         for (var i = 0; i < rc.length; i += par) out.push(rc.slice(i, i + par));
-        return out.every(function (pg) { return pg.reduce(function (a, t) { return a + hauteurTextes([t], [W - 350000], sz) - 63500; }, 500000) <= H; }) ? out : null;
+        return out.every(function (pg) { return paragraphes(pg).reduce(function (a, q) { return a + hauteurTextes([q.t], [W - 350000], sz) - 63500; }, 500000) <= H; }) ? out : null;
       };
-      for (var nb = 1; nb <= rc.length && !pages; nb++) [2000, 1800, 1600, 1400].some(function (sz) { pages = repartir(nb, sz); if (pages) taille = sz; return !!pages; });
-      if (!pages) pages = rc.map(function (t) { return [t]; });
+      for (var nb = 1; nb <= rc.length && !pages; nb++) [2200, 2000, 1800, 1600, 1400].some(function (sz) { pages = repartir(nb, sz); if (pages) taille = sz; return !!pages; });
+      if (!pages) pages = rc.map(function (r) { return [r]; });
       var apres = 68;
       pages.forEach(function (lg, p) {
         var num = 68;
         if (p) { num = 450 + p; plan.push({ src: 68, neuf: num, apres: apres }); extra.push(num); apres = num; }
         E(num, function (d) {
           var sh = shape(d, 2); if (!sh) return;
-          setParas(sh, ['Recommandations prioritaires' + (pages.length > 1 ? ' (' + (p + 1) + '/' + pages.length + ')' : '')].concat(lg));
+          var qs = paragraphes(lg);
+          setParas(sh, ['Recommandations' + (pages.length > 1 ? ' (' + (p + 1) + '/' + pages.length + ')' : '')].concat(qs.map(function (q) { return q.t; })));
           all(sh, NA, 'normAutofit').forEach(function (a) { a.removeAttribute('fontScale'); a.removeAttribute('lnSpcReduction'); });
-          paras(sh).forEach(function (q, i) { interligne(d, q, i ? 150000 : 100000); if (i) all(q, NA, 'rPr').concat(all(q, NA, 'endParaRPr')).forEach(function (r) { r.setAttribute('sz', String(taille)); }); });
+          paras(sh).forEach(function (q, i) {
+            interligne(d, q, i ? 150000 : 100000); if (!i) return;
+            all(q, NA, 'rPr').concat(all(q, NA, 'endParaRPr')).forEach(function (r) { r.setAttribute('sz', String(taille)); if (qs[i - 1].titre) r.setAttribute('b', '1'); });
+            if (!qs[i - 1].titre) return;
+            var pp = kids(q, NA, 'pPr')[0]; ['buNone', 'buAutoNum', 'buChar', 'buBlip', 'buFont', 'buSzPct', 'buClr'].forEach(function (nom) { kids(pp, NA, nom).forEach(function (x) { pp.removeChild(x); }); });
+            var bu = mk(d, NA, 'a:buNone'), apresBu = kids(pp, NA, 'tabLst')[0] || kids(pp, NA, 'defRPr')[0] || null; pp.insertBefore(bu, apresBu); pp.setAttribute('marL', '0'); pp.setAttribute('indent', '0');
+          });
           var off = all(sh, NA, 'off')[0], ext = all(sh, NA, 'ext').filter(function (x) { return x.hasAttribute('cx'); })[0];
-          if (off && ext) { off.setAttribute('x', '421000'); off.setAttribute('y', '1650000'); ext.setAttribute('cx', String(W)); ext.setAttribute('cy', String(H)); }
+          if (off && ext) { off.setAttribute('x', '421000'); off.setAttribute('y', '1780000'); ext.setAttribute('cx', String(W)); ext.setAttribute('cy', '4850000'); }
         });
       });
     })();
@@ -563,11 +582,11 @@
     }).then(function () {
       /* remplacements globaux (nom de l'hôpital, année) */
       var rest = [];
-      function globaux(n, d) { if (n === 59) all(d.documentElement, NP, 'sp').forEach(function (sh) { /* score global : à droite du titre, sans chevauchement en Arial */
+      function globaux(n, d) { if (c.type !== 'hz') rest.push(Promise.resolve().then(function () { all(d.documentElement, NA, 'p').forEach(function (p) { var t = all(p, NA, 't').map(function (x) { return x.textContent; }).join(''); var v = c.fix(t.split('HZ-Kandi').join('HZ-' + nm)); if (v !== t && /(HZ-|[Hh]ôpital de zone|HÔPITAL DE ZONE|CHD)/.test(t)) setPText(p, v); }); })); if (n === 59) all(d.documentElement, NP, 'sp').forEach(function (sh) { /* score global : à droite du titre, sans chevauchement en Arial */
           var tx = all(sh, NA, 't').map(function (x) { return x.textContent; }).join(''), off = all(sh, NA, 'off')[0];
           if (off && /^\s*Evaluation globale/.test(tx)) { all(sh, NA, 'p').forEach(function (q) { var t = all(q, NA, 't').map(function (x) { return x.textContent; }).join(''); setPText(q, t.trim()); var pp = kids(q, NA, 'pPr')[0]; if (pp) pp.setAttribute('algn', 'l'); }); }
           else if (off && /^\s*[\d,]+\s*%\s*$/.test(tx)) off.setAttribute('x', '10200000');
-        }); replaceDoc(d, oldNM.toUpperCase(), NAME); replaceDoc(d, oldNM, nm); if (oldNM !== 'Kandi') { replaceDoc(d, 'KANDI', NAME); replaceDoc(d, 'Kandi', nm); } if (Y !== oldY && n !== 60 && n !== 1) replaceDoc(d, new RegExp(oldY), Y); pkg.touch(slidePath(n)); }
+        }); renommer(d, oldNM.toUpperCase(), NAME); renommer(d, oldNM, nm); if (oldNM !== 'Kandi') { renommer(d, 'KANDI', NAME); renommer(d, 'Kandi', nm); } if (Y !== oldY && n !== 60 && n !== 1) replaceDoc(d, new RegExp(oldY), Y); pkg.touch(slidePath(n)); }
       for (var n = 1; n <= 72; n++) (function (n) { if (del[n]) return; rest.push(S(n).then(function (d) { if (!d) return; globaux(n, d); })); })(n);
       suites.concat(extra).forEach(function (n) { rest.push(S(n).then(function (d) { if (!d) return; globaux(n, d); })); });
       return Promise.all(rest);
@@ -581,14 +600,6 @@
     }).then(function () { return removeSlides(pkg, zip, Object.keys(del).map(Number)); })
       .then(function () { return retirerImagesOrphelines(zip, pkg); })
       .then(function () { return renumber(pkg); })
-      .then(function () {
-        if (!res.ctx.cht) return;
-        var R = root.RapportHosp.chtRules(res.ctx), ps = [];
-        zip.forEach(function (f) { if (/^ppt\/slides\/slide\d+\.xml$/.test(f)) ps.push(f); });
-        return Promise.all(ps.map(function (f) { return pkg.load(f).then(function (d) {
-          all(d.documentElement, NA, 'p').forEach(function (q) { R.forEach(function (r) { if (replaceAcross(q, r[0], r[1])) pkg.touch(f); }); });
-        }); }));
-      })
       .then(function () { return toutArial(pkg, zip); })
       .then(function () { if (opt.notes && echecs.length) opt.notes.push('Diapositives dont la mise en forme ne correspond pas au canevas, laissées telles quelles (à vérifier) : ' + echecs.sort(function (x, z) { return x - z; }).join(', ') + '.'); if (opt.notes && manquantes.length) opt.notes.push('Diapositives du canevas absentes de l’ancien fichier, donc non générées : ' + manquantes.filter(function (n, i, a) { return a.indexOf(n) === i; }).sort(function (x, z) { return x - z; }).join(', ') + '.'); pkg.flush(); return zip.generateAsync({ type: opt.out || 'blob', mimeType: 'application/vnd.openxmlformats-officedocument.presentationml.presentation', compression: 'DEFLATE' }); });
   }
@@ -760,10 +771,41 @@
   }
 
   /** Police du document : Arial partout (diapositives et graphiques). */
+  function lignesMots(t, parLigne) { var n = 1, l = 0; String(t).split(/\s+/).filter(Boolean).forEach(function (m) { if (!l) l = m.length; else if (l + 1 + m.length <= parLigne) l += 1 + m.length; else { n++; l = m.length; } }); return n; }
+  /** Aucun titre ne déborde de son cadre : bandeau élargi puis police réduite ; grands titres réduits ou cadre agrandi. */
+  function ajusterTitres(xml) {
+    var d = parse(xml), change = false;
+    all(d.documentElement, NP, 'sp').forEach(function (sh) {
+      var xf = all(sh, NA, 'xfrm')[0], tb = txBody(sh); if (!xf || !tb) return;
+      var off = kids(xf, NA, 'off')[0], ext = kids(xf, NA, 'ext')[0]; if (!off || !ext) return;
+      var textes = kids(tb, NA, 'p').map(function (p) { return all(p, NA, 't').map(function (x) { return x.textContent; }).join('').replace(/\s+/g, ' ').trim(); }).filter(Boolean);
+      var tout = textes.join(' '), runs = all(tb, NA, 'rPr'), max = Math.max.apply(null, [0].concat(runs.map(function (r) { return Number(r.getAttribute('sz') || 0); })));
+      if (!tout || max < 2400 || tout.length > 220 || textes.length > 2 || all(tb, NA, 'spcPct').some(function (x) { return Number(x.getAttribute('val')) >= 130000; })) return;
+      var lettres = tout.replace(/[^A-Za-zÀ-ÿ]/g, ''), maj = lettres && lettres === lettres.toUpperCase(), k = maj ? 0.7 : 0.6;
+      var cx = Number(ext.getAttribute('cx')), cy = Number(ext.getAttribute('cy')), x = Number(off.getAttribute('x'));
+      var lignes = function (sz, w) { return textes.reduce(function (a, t) { return a + lignesMots(t, Math.max(8, Math.floor((w / 12700 - 16) / (sz / 100 * k)))); }, 0); };
+      var haut = function (sz, w) { return Math.round((lignes(sz, w) * sz / 100 * 1.2 + 10) * 12700); };
+      var sz = max, w = cx;
+      if (max < 3200) { /* bandeau : une seule ligne */
+        if (lignes(sz, w) > textes.length) { w = Math.max(cx, Math.min(11150000, Math.round((tout.length * sz / 100 * k + 30) * 12700))); while (sz > 1800 && lignes(sz, w) > textes.length) sz -= 100; }
+      } else {
+        var limite = Math.max(cy, max >= 4000 ? cy : 1900000);
+        while (sz > 2400 && haut(sz, w) > limite) sz -= 200;
+      }
+      var h = Math.max(cy, haut(sz, w));
+      if (sz === max && w === cx && h === cy) return;
+      change = true;
+      if (w !== cx) { off.setAttribute('x', String(Math.max(400000, Math.min(11560000 - w, Math.round(x + cx / 2 - w / 2))))); ext.setAttribute('cx', String(w)); }
+      ext.setAttribute('cy', String(h));
+      runs.concat(all(tb, NA, 'endParaRPr'), all(tb, NA, 'defRPr')).forEach(function (r) { if (Number(r.getAttribute('sz') || 0) > sz) r.setAttribute('sz', String(sz)); });
+      if (max >= 3200) kids(tb, NA, 'p').forEach(function (p) { interligne(d, p, 100000); });
+    });
+    return change ? ser(d) : xml;
+  }
   function toutArial(pkg, zip) {
     pkg.flush();
     var ps = []; zip.forEach(function (p) { if (/^ppt\/(slides\/slide|charts\/chart)\d+\.xml$/.test(p)) ps.push(p); });
-    return Promise.all(ps.map(function (p) { return zip.file(p).async('string').then(function (t) { zip.file(p, t.replace(/typeface="Arial Narrow"/g, 'typeface="Arial"')); }); })).then(function () { pkg.docs = {}; pkg.dirty = {}; });
+    return Promise.all(ps.map(function (p) { return zip.file(p).async('string').then(function (t) { t = t.replace(/typeface="Arial Narrow"/g, 'typeface="Arial"'); zip.file(p, /slides/.test(p) ? ajusterTitres(t) : t); }); })).then(function () { pkg.docs = {}; pkg.dirty = {}; });
   }
 
   /** Retire un graphique d'une slide (relation, fichier, déclaration). */

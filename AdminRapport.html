@@ -101,7 +101,7 @@
     <h2>Rapport et période</h2>
     <label class="l" for="titre">Titre du rapport (pour la liste)</label><input id="titre" placeholder="Ex. ZS ZoBoZa — année 2026">
     <div class="grid g3">
-     <div><label class="l" for="niveau">Type de structure</label><select id="niveau" onchange="onNiveau()"><option value="zone">Zone sanitaire (format ZoBoZa 2026)</option><option value="hopital">Hôpital de zone ou CHT (canevas hôpital 2026)</option></select></div>
+     <div><label class="l" for="niveau">Type de structure</label><select id="niveau" onchange="onNiveau()"><option value="zone">Zone sanitaire (format ZoBoZa 2026)</option><option value="hopital">Hôpital : HZ, CHD… (canevas 2026)</option></select></div>
      <div><label class="l" for="structure" id="lbStruct">Zone sanitaire</label><select id="structure" onchange="onStruct()"></select></div>
      <div><label class="l" for="statut">Statut</label><select id="statut"><option value="brouillon">Brouillon (collecte en cours)</option><option value="final">Version finale</option></select></div>
     </div>
@@ -133,7 +133,8 @@
     <p class="hint">Ces informations sont reprises automatiquement pour la même structure lors des prochaines évaluations. La densité se calcule toute seule.</p>
     <div class="row" style="margin-top:0"><button class="alt" onclick="importFiche(true)">↺ Reprendre les informations du dernier rapport de cette structure</button></div>
     <div class="grid g3">
-     <div><label class="l" for="f-nom">Nom affiché de la structure</label><input id="f-nom" placeholder="Ex. ZoBoZa ou Kandi"></div>
+     <div id="typeBox" style="display:none"><label class="l" for="f-type">Type de structure</label><select id="f-type"><option value="">Automatique (d’après le nom)</option><option value="cs">Centre de santé</option><option value="hz">Hôpital de zone</option><option value="chd">Centre hospitalier départemental (CHD)</option><option value="chud">Centre hospitalier universitaire départemental (CHUD)</option></select></div>
+     <div><label class="l" for="f-nom">Nom de la structure (sans le type)</label><input id="f-nom" placeholder="Ex. ZoBoZa ou Kandi"></div>
      <div><label class="l" for="f-dep">Département</label><input id="f-dep" placeholder="Ex. Zou"></div>
      <div id="zsOnly" style="display:none"><label class="l" for="f-zs">Zone sanitaire de l'hôpital</label><input id="f-zs" placeholder="Ex. Kandi-Gogounou-Ségbana"></div>
     </div>
@@ -181,7 +182,7 @@
     <p class="hint">Laissez vide pour utiliser le texte automatique du canevas 2026.</p>
     <div id="hospTxt" style="display:none">
      <label class="l" for="f-pz">Présentation de la zone sanitaire (chapitre « Cadre d'étude »)</label><textarea id="f-pz"></textarea>
-     <label class="l" for="f-ph">Présentation de l'hôpital de zone</label><textarea id="f-ph"></textarea>
+     <label class="l" for="f-ph">Présentation de l'hôpital ou du centre</label><textarea id="f-ph"></textarea>
     </div>
     <label class="l" for="f-intro">Paragraphe complémentaire pour l'introduction</label><textarea id="f-intro"></textarea>
     <label class="l" for="f-cadre">Cadre d'étude — zone sanitaire (remplace le texte automatique ; un paragraphe par ligne)</label><textarea id="f-cadre"></textarea>
@@ -257,7 +258,7 @@
 
  /* ---------- Éditeur ---------- */
  function chkHtml(name,items,sel,idf,lab){return items.length?items.map(function(it){var id=idf(it);return '<label><input type="checkbox" name="'+name+'" value="'+esc(id)+'"'+(sel.indexOf(id)>=0?' checked':'')+'>'+esc(lab(it))+'</label>';}).join(''):'<span class="hint">Aucun (créez-en dans Administration)</span>';}
- var FM={'f-nom':'nomAffiche','f-edition':'edition','f-periode':'periodeTexte','f-pop':'population','f-popc':'populationCible','f-sup':'superficie','f-dep':'departement','f-quota':'quotaUsagers','f-pub':'nbFsPub','f-priv':'nbFsPriv','f-cons':'consultant','f-cmd':'commanditaire','f-pres':'presentateur','f-date':'dateRapport','f-zs':'nomZoneSanitaire','f-cov':'nomCouverture','f-intro':'introExtra','f-pz':'presZone','f-ph':'presHopital','f-cadre':'cadreTexte','f-conc':'conclusionTexte'};
+ var FM={'f-type':'typeStructure','f-nom':'nomAffiche','f-edition':'edition','f-periode':'periodeTexte','f-pop':'population','f-popc':'populationCible','f-sup':'superficie','f-dep':'departement','f-quota':'quotaUsagers','f-pub':'nbFsPub','f-priv':'nbFsPriv','f-cons':'consultant','f-cmd':'commanditaire','f-pres':'presentateur','f-date':'dateRapport','f-zs':'nomZoneSanitaire','f-cov':'nomCouverture','f-intro':'introExtra','f-pz':'presZone','f-ph':'presHopital','f-cadre':'cadreTexte','f-conc':'conclusionTexte'};
  function showEditor(){
   $('listBox').style.display='none';$('editor').style.display='block';
   var p=R.params||{};
@@ -319,7 +320,7 @@
  function onStruct(){if(R&&!R.id){importFiche(false);}drawHist();}
  function onNiveau(keep){
   var n=$('niveau').value,sel=$('structure');
-  $('lbStruct').textContent=n==='hopital'?'Hôpital':'Zone sanitaire';$('zoneOnly').style.display=n==='hopital'?'none':'grid';$('zsOnly').style.display=n==='hopital'?'block':'none';$('hospTxt').style.display=n==='hopital'?'block':'none';$('covOnly').style.display=n==='hopital'?'none':'block';$('svcBox').style.display=n==='hopital'?'block':'none';if(n!=='hopital'&&IMP.ppt&&IMP.ppt.canevas)impClear('ppt');
+  $('lbStruct').textContent=n==='hopital'?'Hôpital':'Zone sanitaire';$('zoneOnly').style.display=n==='hopital'?'none':'grid';$('zsOnly').style.display=n==='hopital'?'block':'none';$('typeBox').style.display=n==='hopital'?'block':'none';$('hospTxt').style.display=n==='hopital'?'block':'none';$('covOnly').style.display=n==='hopital'?'none':'block';$('svcBox').style.display=n==='hopital'?'block':'none';if(n!=='hopital'&&IMP.ppt&&IMP.ppt.canevas)impClear('ppt');
   var items=n==='hopital'?opts.hospitals:opts.zones.map(function(z){return z.name;});
   sel.innerHTML=(items.length?'':'<option value="">Aucune structure trouvée</option>')+items.map(function(x){return '<option value="'+esc(x)+'">'+esc(x)+'</option>';}).join('');
   if(keep&&R&&R.structure&&items.indexOf(R.structure)>=0)sel.value=R.structure;else if(!keep&&R&&!R.id)importFiche(false);
@@ -504,7 +505,7 @@
    if(lib.carte&&(manual||!R.carte))R.carte=lib.carte;if(lib.photo&&(manual||!R.photo))R.photo=lib.photo;
    updDens();renderImgs();toast('Présentation reprise de la bibliothèque : '+lib.nom+'.');return;
   }
-  var p=prev.params||{},keys=['f-nom','f-pop','f-popc','f-sup','f-dep','f-quota','f-pub','f-priv','f-cons','f-cmd','f-pres','f-zs','f-cov','f-pz','f-ph'];
+  var p=prev.params||{},keys=['f-type','f-nom','f-pop','f-popc','f-sup','f-dep','f-quota','f-pub','f-priv','f-cons','f-cmd','f-pres','f-zs','f-cov','f-pz','f-ph'];
   keys.forEach(function(k){if(manual||!$(k).value)$(k).value=p[FM[k]]||$(k).value;});
   ['logo','carte','photo'].forEach(function(w){if(prev[w]&&(manual||!R[w]))R[w]=prev[w];});
   R.params=R.params||{};

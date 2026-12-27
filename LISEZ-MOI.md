@@ -1,8 +1,3 @@
-## v124 : CHT et recommandations
-
-- Une structure dont le nom commence par « CHT » reste « CHT » dans le Word et le PowerPoint (ni « HZ » ni « hôpital de zone »).
-- Recommandations reformulées : « À l’endroit de… : action, afin de… », sans reprise des scores ni des plaintes.
-
 ## v109
 - **Bande latérale repliable** (toutes les pages d'administration, sur ordinateur) : bouton « ‹ » en haut de la bande pour la replier, bouton ☰ en haut à gauche pour la déplier. Quand elle est repliée, le contenu (par exemple l'aperçu de l'attestation en paysage) prend toute la largeur de l'écran. Le choix est mémorisé d'une page à l'autre. Sur téléphone et tablette, le fonctionnement reste celui d'avant (menu ☰ qui s'ouvre par-dessus la page). Fichiers : `sidebar.js`, `sw.js` (cache `sat-v109`).
 
@@ -436,3 +431,17 @@ Nouvelle page (lien « 📑 Rapports » dans les pages admin) qui rédige le **r
 ## PowerPoint hôpital plus dense (v123)
 - Police Arial, interligne 1,5 pour les tableaux et les recommandations ; la police est réduite (14 pt, exceptionnellement 12 pt) avant d'ajouter une diapositive.
 - À déposer sur GitHub : `rapport_modele_pptx.js`, `sw.js`.
+
+## CHD et recommandations (v124)
+- Un CHD est nommé « CHD … » / « Centre Hospitalier Départemental … », jamais « hôpital de zone ».
+- Recommandations formulées en actions, regroupées par destinataire.
+- À déposer sur GitHub : `rapport.js`, `rapport_modele_pptx.js`, `AdminRapport.html`, `sw.js`.
+
+## Recommandations synthétiques (v125)
+- Liste sans destinataire ; chaque recommandation regroupe plusieurs améliorations tirées des plaintes, des propositions et des domaines faibles.
+- À déposer sur GitHub : `rapport.js`, `sw.js`.
+
+## Type de structure, commanditaire, titres (v126)
+- Onglet « Structure évaluée » : choisir le type (centre de santé, hôpital de zone, CHD, CHUD) puis écrire le nom sans le type.
+- Commanditaire sans doublon ; titres ajustés à leur cadre.
+- À déposer sur GitHub : `rapport.js`, `rapport_modele_pptx.js`, `AdminRapport.html`, `sw.js`.
