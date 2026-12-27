@@ -581,6 +581,14 @@
     }).then(function () { return removeSlides(pkg, zip, Object.keys(del).map(Number)); })
       .then(function () { return retirerImagesOrphelines(zip, pkg); })
       .then(function () { return renumber(pkg); })
+      .then(function () {
+        if (!res.ctx.cht) return;
+        var R = root.RapportHosp.chtRules(res.ctx), ps = [];
+        zip.forEach(function (f) { if (/^ppt\/slides\/slide\d+\.xml$/.test(f)) ps.push(f); });
+        return Promise.all(ps.map(function (f) { return pkg.load(f).then(function (d) {
+          all(d.documentElement, NA, 'p').forEach(function (q) { R.forEach(function (r) { if (replaceAcross(q, r[0], r[1])) pkg.touch(f); }); });
+        }); }));
+      })
       .then(function () { return toutArial(pkg, zip); })
       .then(function () { if (opt.notes && echecs.length) opt.notes.push('Diapositives dont la mise en forme ne correspond pas au canevas, laissées telles quelles (à vérifier) : ' + echecs.sort(function (x, z) { return x - z; }).join(', ') + '.'); if (opt.notes && manquantes.length) opt.notes.push('Diapositives du canevas absentes de l’ancien fichier, donc non générées : ' + manquantes.filter(function (n, i, a) { return a.indexOf(n) === i; }).sort(function (x, z) { return x - z; }).join(', ') + '.'); pkg.flush(); return zip.generateAsync({ type: opt.out || 'blob', mimeType: 'application/vnd.openxmlformats-officedocument.presentationml.presentation', compression: 'DEFLATE' }); });
   }

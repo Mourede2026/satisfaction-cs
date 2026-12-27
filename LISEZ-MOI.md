@@ -1,3 +1,8 @@
+## v124 : CHT et recommandations
+
+- Une structure dont le nom commence par « CHT » reste « CHT » dans le Word et le PowerPoint (ni « HZ » ni « hôpital de zone »).
+- Recommandations reformulées : « À l’endroit de… : action, afin de… », sans reprise des scores ni des plaintes.
+
 ## v109
 - **Bande latérale repliable** (toutes les pages d'administration, sur ordinateur) : bouton « ‹ » en haut de la bande pour la replier, bouton ☰ en haut à gauche pour la déplier. Quand elle est repliée, le contenu (par exemple l'aperçu de l'attestation en paysage) prend toute la largeur de l'écran. Le choix est mémorisé d'une page à l'autre. Sur téléphone et tablette, le fonctionnement reste celui d'avant (menu ☰ qui s'ouvre par-dessus la page). Fichiers : `sidebar.js`, `sw.js` (cache `sat-v109`).
 
